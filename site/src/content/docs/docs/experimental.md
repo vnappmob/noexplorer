@@ -13,14 +13,24 @@ Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**
 
 ## Sync folders
 
-Keep a folder on this computer and a remote folder the same, both ways. Open both folders in the panes, then the **Sync folders** button at the top right (or <kbd>⌘ K</kbd> → **Sync folders…**) → **Add the current folders as a pair**. Choose when it runs:
+Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**.
+
+**Folders.** **Choose…** a folder on this computer (or take the one the left pane shows), then the account, bucket and folder on the server (or **Right pane**).
+
+**When** it runs (any mix):
 
 - **When files change here**: a few seconds after the last change.
 - **Every … minutes**: picks up changes on the server.
 - **Daily at**: times like `08:00, 20:30`.
-- **Sync now**, any time.
+- When NoExplorer starts, and with **Sync now**.
 
-A file changed on one side is copied to the other. Changed on both sides, both are kept: the older one is renamed `name (conflict date)`. A file deleted on one side isn't deleted on the other until you say so: the pair shows it, with **Delete them on the other side too** or **Keep them (copy back)**. Files replaced or deleted on this computer go to the Trash. Empty folders aren't synced.
+**Rules.**
+
+- **Direction**: both ways; only upload (the server copy follows this computer, which is never changed); or only download (the other way round).
+- **Deleted on one side**: *Ask me each time* (the pair shows the files, with **Delete them on the other side too** or **Keep them (copy back)**), or *Delete on the other side too*. Even then, more than half of a side's files at once waits for you (an unplugged disk looks like that).
+- **Skip**: names or patterns, comma-separated: `*.tmp, node_modules, .git`. A pattern with `/` counts from the pair's top: `build/*`.
+
+Changed on both sides, both are kept: the older one is renamed `name (conflict date)`. Files replaced or deleted on this computer go to the Trash. Empty folders aren't synced.
 
 ## Backup pairs
 

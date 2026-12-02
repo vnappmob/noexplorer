@@ -46,7 +46,7 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
   {
     key: "sync",
     title: "Sync folders",
-    desc: "Keep a folder on this computer and a remote folder the same, both ways: when files change here, every few minutes, and at set times of day. Files changed on both sides are kept as two copies; deletions wait for your OK. Runs while NoExplorer is in the menu bar / tray. In the This computer menu and ⌘K.",
+    desc: "Keep a folder on this computer and a folder on a server the same: pick both folders, when it runs (on changes here, every few minutes, at set times) and the rules (both ways or one way, deletions, files to skip). Files changed on both sides are kept as two copies. Runs while NoExplorer is in the menu bar / tray. The Sync button at the top right and ⌘K.",
   },
 ];
 
@@ -55,6 +55,7 @@ export function renderExperimental() {
   const g = app.settings.general;
   $("exp-list").innerHTML = EXPERIMENTS.map(
     (e) => `<label class="set-row"><span><b>${esc(e.title)}</b><small>${esc(e.desc)}</small></span>
+      ${e.key === "sync" && g.experimental?.sync ? `<button type="button" data-open-sync>Open…</button>` : ""}
       <input type="checkbox" class="switch" name="${e.key}"${g.experimental?.[e.key] ? " checked" : ""} /></label>`,
   ).join("");
 }
@@ -69,6 +70,7 @@ async function save() {
       general: { ...app.settings.general, experimental },
     });
     window.dispatchEvent(new Event("experimental"));
+    renderExperimental();
   } catch (e) {
     fail(e);
     renderExperimental();

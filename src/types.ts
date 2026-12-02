@@ -197,6 +197,12 @@ export type SyncPair = {
   on_change: boolean;
   every_min: number;
   at: string[];
+  /** Which way files go: both, this computer → server only, server → this computer only. */
+  direction: "both" | "up" | "down";
+  /** Deletions are applied to the other side without asking (a mass deletion still waits). */
+  auto_delete: boolean;
+  /** Names or `*`/`?` patterns never synced; with `/` they match the path from the top. */
+  skip: string[];
 };
 
 /** A deletion waiting for the user: `side` is where it would happen. */

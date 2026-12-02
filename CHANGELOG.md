@@ -5,6 +5,14 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Sync folders has real settings.** A new pair's form lets you choose the folder on this
+  computer (**Choose…**) and the account, bucket and folder on the server, instead of taking the
+  open panes. New rules: direction (both ways, only upload, only download), deletions (ask each
+  time, or apply them on the other side too, except when more than half the files go at once)
+  and files to skip (`*.tmp, node_modules, build/*`). Sync folders also opens from Settings →
+  Experimental.
+
 ## [0.4.44] - 2026-12-02
 
 ### Added

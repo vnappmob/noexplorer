@@ -55,6 +55,27 @@ pub struct Pair {
     pub every_min: u32,
     /// Daily run times, "HH:MM" in local time.
     pub at: Vec<String>,
+    /// Which way files go (rules).
+    pub direction: Direction,
+    /// Deletions on one side are applied to the other without asking (false = they wait for an OK).
+    pub auto_delete: bool,
+    /// Names (or `*`/`?` patterns) never synced, files or folders, case-insensitive; a pattern
+    /// with `/` matches the path from the pair's top ("build/*").
+    pub skip: Vec<String>,
+}
+
+/// Which way a pair moves files.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    /// Changes go both ways.
+    #[default]
+    Both,
+    /// This computer → server only: the server copy follows the local folder, the local folder is
+    /// never changed.
+    Up,
+    /// Server → this computer only: the local copy follows the server, the server is never changed.
+    Down,
 }
 
 /// Size and a change tag: local = modified time (ms); remote = the server's hash or modified time.
@@ -122,6 +143,8 @@ pub enum Act {
     DeleteLocal,
     /// Gone from both sides: forget it.
     Forget,
+    /// Left alone by a one-way pair (the side it may not change); the base stays as it was.
+    Ignore,
 }
 
 /// One side's view of a file: its stamp and modified time (ms, for "newer").
@@ -189,6 +212,50 @@ fn conflict_rel(rel: &str, taken: impl Fn(&str) -> bool) -> String {
     (2..).map(|n| format!("{dir}{stem} (conflict {day} {n}){ext}")).find(|c| !taken(c)).unwrap()
 }
 
+/// A one-way pair never changes its source side: what would change it is ignored, and the source
+/// wins where both changed or the copy lost a file.
+pub fn one_way(acts: Vec<(String, Act)>, d: Direction) -> Vec<(String, Act)> {
+    acts.into_iter()
+        .map(|(rel, a)| {
+            let a = match (d, a) {
+                (Direction::Both, a) => a,
+                (Direction::Up, Act::Download) | (Direction::Down, Act::Upload) => Act::Ignore,
+                (Direction::Up, Act::Conflict { .. } | Act::DeleteLocal) => Act::Upload,
+                (Direction::Down, Act::Conflict { .. } | Act::DeleteRemote) => Act::Download,
+                (_, a) => a,
+            };
+            (rel, a)
+        })
+        .collect()
+}
+
+/// The pair's skip rules, lowercased, ready for `skipped`.
+fn skip_rules(p: &Pair) -> Vec<Vec<char>> {
+    p.skip
+        .iter()
+        .map(|s| s.trim().trim_matches('/').to_lowercase())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().collect())
+        .collect()
+}
+
+/// Whether `rel` ("a/b/c.txt") is skipped: a rule without `/` matches any one name on the way,
+/// a rule with `/` the path from the top (or a folder above it).
+fn skipped(rules: &[Vec<char>], rel: &str) -> bool {
+    if rules.is_empty() {
+        return false;
+    }
+    let rel = rel.to_lowercase();
+    let parts: Vec<&str> = rel.split('/').collect();
+    rules.iter().any(|r| {
+        if r.contains(&'/') {
+            (1..=parts.len()).any(|n| crate::search::glob(r, &parts[..n].join("/").chars().collect::<Vec<_>>()))
+        } else {
+            parts.iter().any(|n| crate::search::glob(r, &n.chars().collect::<Vec<_>>()))
+        }
+    })
+}
+
 // ---------- storage ----------
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -252,22 +319,27 @@ fn skip_name(name: &str) -> bool {
 }
 
 /// Files below `root` (relative, "/"-separated), without junk, links and our temp files.
-fn walk(root: &Path) -> Result<Seen, String> {
+fn walk(root: &Path, rules: &[Vec<char>]) -> Result<Seen, String> {
     if !root.is_dir() {
         return Err(format!("{} isn't there (an unplugged disk?)", root.display()));
     }
+    let rel_of = |p: &Path| {
+        p.strip_prefix(root)
+            .ok()
+            .map(|r| r.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
+    };
     let mut out = Seen::new();
-    for e in walkdir::WalkDir::new(root).follow_links(false).into_iter() {
+    // Skipped folders are pruned, not walked.
+    let entries = walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| {
+        e.depth() == 0
+            || !(skip_name(&e.file_name().to_string_lossy()) || rel_of(e.path()).is_some_and(|r| skipped(rules, &r)))
+    });
+    for e in entries {
         let e = e.map_err(|e| e.to_string())?;
-        let name = e.file_name().to_string_lossy();
-        if e.depth() > 0 && skip_name(&name) {
-            continue;
-        }
         if !e.file_type().is_file() {
             continue;
         }
-        let Ok(rel) = e.path().strip_prefix(root) else { continue };
-        let rel = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        let Some(rel) = rel_of(e.path()) else { continue };
         let md = e.metadata().map_err(|e| e.to_string())?;
         out.insert(rel, local_stamp(&md));
     }
@@ -280,10 +352,11 @@ fn local_stamp(md: &std::fs::Metadata) -> (Stamp, i64) {
 }
 
 async fn list_remote(remote: &Remote, p: &Pair) -> Result<Seen, String> {
+    let rules = skip_rules(p);
     let mut out = Seen::new();
     for e in remote.list_files(&p.bucket, &p.prefix).await? {
         let Some(rel) = e.key.strip_prefix(&p.prefix) else { continue };
-        if e.dir || rel.is_empty() || rel.ends_with('/') || rel.split('/').any(skip_name) {
+        if e.dir || rel.is_empty() || rel.ends_with('/') || rel.split('/').any(skip_name) || skipped(&rules, rel) {
             continue;
         }
         let m = e.modified.unwrap_or(0);
@@ -434,11 +507,11 @@ type StartJob = Box<dyn FnOnce(&str) -> (Arc<Job>, Box<dyn FnOnce() + Send>) + S
 /// One run against `remote` (see the module docs).
 async fn execute(remote: &Arc<Remote>, p: &Pair, start: StartJob) -> Result<String, String> {
     let root = PathBuf::from(&p.local);
-    let r2 = root.clone();
-    let local = tokio::task::spawn_blocking(move || walk(&r2)).await.map_err(|e| e.to_string())??;
+    let (r2, rules) = (root.clone(), skip_rules(p));
+    let local = tokio::task::spawn_blocking(move || walk(&r2, &rules)).await.map_err(|e| e.to_string())??;
     let listed = list_remote(remote, p).await?;
     let mut st = load_state(&p.id);
-    let acts = plan(&local, &listed, &st.base);
+    let acts = one_way(plan(&local, &listed, &st.base), p.direction);
 
     let moving: Vec<&(String, Act)> =
         acts.iter().filter(|(_, a)| matches!(a, Act::Upload | Act::Download | Act::Conflict { .. })).collect();
@@ -518,6 +591,7 @@ async fn execute(remote: &Arc<Remote>, p: &Pair, start: StartJob) -> Result<Stri
             Act::Forget => {
                 st.base.remove(rel);
             }
+            Act::Ignore => {}
             Act::DeleteLocal => {
                 pending.push(Pending { rel: rel.clone(), side: "local".into(), size: local[rel].0.size })
             }
@@ -558,6 +632,12 @@ async fn execute(remote: &Arc<Remote>, p: &Pair, start: StartJob) -> Result<Stri
     if cancelled {
         return Err("Stopped".into());
     }
+    // Automatic deletions, unless it looks like a whole side went missing: those still wait.
+    let mut deleted = 0;
+    if p.auto_delete && !st.pending.is_empty() && !mass_delete(&st.pending, local.len(), listed.len()) {
+        resolve_inner(remote, p, true).await?;
+        deleted = std::mem::take(&mut st.pending).len();
+    }
     let mut parts = vec![];
     if up > 0 {
         parts.push(format!("↑ {up}"));
@@ -567,6 +647,9 @@ async fn execute(remote: &Arc<Remote>, p: &Pair, start: StartJob) -> Result<Stri
     }
     if conflicts > 0 {
         parts.push(format!("{conflicts} kept as two copies"));
+    }
+    if deleted > 0 {
+        parts.push(format!("{deleted} deleted"));
     }
     if !st.pending.is_empty() {
         parts.push(match st.pending.len() {
@@ -581,6 +664,16 @@ async fn execute(remote: &Arc<Remote>, p: &Pair, start: StartJob) -> Result<Stri
         ));
     }
     Ok(if parts.is_empty() { format!("Up to date ({} files)", local.len()) } else { parts.join(", ") })
+}
+
+/// More than half of a side's files (and over 20) at once: a disk or folder that went missing
+/// rather than files someone deleted, so automatic deletion holds them for the user.
+fn mass_delete(pending: &[Pending], local: usize, remote: usize) -> bool {
+    let on = |side: &str, total: usize| {
+        let n = pending.iter().filter(|x| x.side == side).count();
+        n > 20 && n * 2 > total
+    };
+    on("local", local) || on("remote", remote)
 }
 
 /// Applies the waiting deletions (`delete`), or copies those files back to where they were deleted.
@@ -709,6 +802,9 @@ pub fn sync_save(app: AppHandle, mut pair: Pair) -> Result<Vec<PairView>, String
     if pair.local.trim().is_empty() || !Path::new(&pair.local).is_dir() {
         return Err("Pick a folder on this computer".into());
     }
+    if pair.account.is_empty() {
+        return Err("Pick an account".into());
+    }
     if !pair.prefix.is_empty() && !pair.prefix.ends_with('/') {
         pair.prefix.push('/');
     }
@@ -777,6 +873,50 @@ mod tests {
 
     fn seen(items: &[(&str, (Stamp, i64))]) -> Seen {
         items.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+    }
+
+    #[test]
+    fn one_way_never_changes_the_source() {
+        let acts = |d| {
+            one_way(
+                vec![
+                    ("d".into(), Act::Download),
+                    ("u".into(), Act::Upload),
+                    ("c".into(), Act::Conflict { local_newer: false }),
+                    ("dl".into(), Act::DeleteLocal),
+                    ("dr".into(), Act::DeleteRemote),
+                ],
+                d,
+            )
+            .into_iter()
+            .map(|(_, a)| a)
+            .collect::<Vec<_>>()
+        };
+        use Act::*;
+        assert_eq!(acts(Direction::Up), vec![Ignore, Upload, Upload, Upload, DeleteRemote]);
+        assert_eq!(acts(Direction::Down), vec![Download, Ignore, Download, DeleteLocal, Download]);
+        assert_eq!(acts(Direction::Both)[2], Conflict { local_newer: false });
+    }
+
+    #[test]
+    fn skip_rules_match_names_and_paths() {
+        let p = Pair {
+            skip: vec!["*.TMP".into(), "node_modules".into(), "build/*".into(), " ".into()],
+            ..Default::default()
+        };
+        let r = skip_rules(&p);
+        assert!(skipped(&r, "a/x.tmp"));
+        assert!(skipped(&r, "web/node_modules/react/index.js"));
+        assert!(skipped(&r, "build/out.bin"));
+        assert!(!skipped(&r, "src/build/out.bin"));
+        assert!(!skipped(&r, "notes.txt"));
+        assert!(!skipped(&[], "x.tmp"));
+        let pend = |n: usize| {
+            (0..n).map(|i| Pending { rel: i.to_string(), side: "local".into(), size: 0 }).collect::<Vec<_>>()
+        };
+        assert!(!mass_delete(&pend(20), 20, 0));
+        assert!(mass_delete(&pend(21), 30, 0));
+        assert!(!mass_delete(&pend(21), 100, 0));
     }
 
     #[test]

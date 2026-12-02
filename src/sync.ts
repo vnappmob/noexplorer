@@ -5,11 +5,13 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open as pickDir } from "@tauri-apps/plugin-dialog";
 import { icon } from "./icons";
-import { local, remote } from "./panes";
+import { local, remote, remotes } from "./panes";
+import { hasContainers } from "./providers";
 import { openRemote } from "./settings";
 import { app, exp } from "./state";
-import type { SyncPair, SyncPairView } from "./types";
+import type { BucketInfo, SyncPair, SyncPairView } from "./types";
 import { $, esc, fail, fmtSize, plural, toast } from "./util";
 
 let list: SyncPairView[] = [];
@@ -36,12 +38,26 @@ function when(t: number) {
         : new Date(t).toLocaleString();
 }
 
+const DIRS = {
+  both: "Both ways",
+  up: "Only upload (this computer → server)",
+  down: "Only download (server → this computer)",
+};
+const ARROW = { both: "⇄", up: "→", down: "←" };
+
 function triggers(p: SyncPair) {
   const t = [];
   if (p.on_change) t.push("on changes here");
   if (p.every_min) t.push(`every ${p.every_min} min`);
   if (p.at.length) t.push(`daily at ${p.at.join(", ")}`);
   return t.length ? t.join(" · ") : "only with Sync now";
+}
+
+function rules(p: SyncPair) {
+  const r = [p.direction === "both" ? "two-way" : p.direction === "up" ? "upload only" : "download only"];
+  r.push(p.auto_delete ? "deletions follow" : "deletions ask");
+  if (p.skip.length) r.push(`skips ${p.skip.join(", ")}`);
+  return r.join(" · ");
 }
 
 function dlg() {
@@ -96,10 +112,10 @@ function render() {
           : "Never run";
       return `<li class="sy-item${p.enabled ? "" : " off"}">
         <div class="sy-top">
-          <div class="sy-name"><b>${esc(p.name)}</b><small>${esc(baseName(p.local))} ⇄ ${esc(remotePath(p))}</small></div>
+          <div class="sy-name"><b>${esc(p.name)}</b><small title="${esc(p.local)}">${esc(baseName(p.local))} ${ARROW[p.direction]} ${esc(remotePath(p))}</small></div>
           <label class="sy-on" title="${p.enabled ? "On" : "Paused"}"><input type="checkbox" class="switch" data-act="toggle" data-id="${p.id}"${p.enabled ? " checked" : ""} /></label>
         </div>
-        <div class="sy-meta"><span>${icon("refresh")} ${esc(triggers(p))}</span>${last}</div>
+        <div class="sy-meta"><span>${icon("refresh")} ${esc(triggers(p))}<br />${esc(rules(p))}</span>${last}</div>
         ${pend}
         <div class="sy-btns">
           <button type="button" class="primary" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>Sync now</button>
@@ -114,29 +130,120 @@ function render() {
   body.innerHTML = `${
     list.length
       ? `<ul class="sy-list">${items}</ul>`
-      : `<p class="sy-empty">No sync pairs yet. Open a folder on the left and a remote folder on the right, then add them as a pair.</p>`
+      : `<p class="sy-empty">No sync pairs yet. Add one: pick a folder on this computer and a folder on a server, then when and how they sync.</p>`
   }
-    <div class="sy-foot"><button type="button" data-act="new">${icon("plus")} Add the current folders as a pair…</button></div>
+    <div class="sy-foot"><button type="button" class="primary" data-act="new">${icon("plus")} New sync pair…</button></div>
     <p class="sy-note">Changed on one side → copied to the other. Changed on both → both kept (“name (conflict date)”). Deleted on one side → waits for your OK here. Replaced files on this computer go to the Trash; empty folders aren't synced.</p>`;
 }
 
+const opt = (v: string, label: string, on: boolean) =>
+  `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
+
 function renderForm(body: HTMLElement, p: SyncPair) {
+  const accounts = app.settings.profiles.map((x) => opt(x.id, x.name, x.id === p.account)).join("");
   body.innerHTML = `<form class="sy-form" id="sy-form">
-    <label class="set-row"><span>Name</span><input name="name" value="${esc(p.name)}" required spellcheck="false" /></label>
-    <div class="sy-where">
-      <div><small>This computer</small><code>${esc(p.local)}</code></div>
-      <span>⇄</span>
-      <div><small>Remote</small><code>${esc(remotePath(p))}</code></div>
+    <label class="set-row"><span>Name</span><input name="name" value="${esc(p.name)}" placeholder="Photos" spellcheck="false" /></label>
+
+    <h4 class="sy-h">Folders</h4>
+    <div class="sy-sec">
+      <div class="sy-field">
+        <small>On this computer</small>
+        <div class="sy-line">
+          <input name="local" value="${esc(p.local)}" placeholder="Choose a folder…" readonly />
+          <button type="button" data-act="pick-local">Choose…</button>
+          <button type="button" data-act="from-left" title="The folder the left pane shows">Left pane</button>
+        </div>
+      </div>
+      <div class="sy-field">
+        <small>On the server</small>
+        <div class="sy-line">
+          <select name="account" aria-label="Account">${accounts || opt("", "No accounts yet", true)}</select>
+          <select name="bucket" aria-label="Bucket"><option>${esc(p.bucket)}</option></select>
+        </div>
+        <div class="sy-line">
+          <input name="prefix" value="${esc(p.prefix)}" placeholder="Folder (empty = the top)" spellcheck="false" />
+          <button type="button" data-act="from-right" title="The folder the focused remote view shows">Right pane</button>
+        </div>
+      </div>
     </div>
-    <label class="set-row"><span>When files change here<small>Runs a few seconds after the last change</small></span><input type="checkbox" class="switch" name="on_change"${p.on_change ? " checked" : ""} /></label>
-    <label class="set-row"><span>Every … minutes<small>Picks up changes on the server. 0 = off</small></span><input type="number" name="every_min" min="0" max="1440" value="${p.every_min}" /></label>
-    <label class="set-row"><span>Daily at<small>Times like 08:00, 20:30 (this computer's time)</small></span><input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" /></label>
+
+    <h4 class="sy-h">When</h4>
+    <div class="sy-sec">
+      <label class="set-row"><span>When files change here<small>A few seconds after the last change</small></span><input type="checkbox" class="switch" name="on_change"${p.on_change ? " checked" : ""} /></label>
+      <label class="set-row"><span>Every … minutes<small>Picks up changes on the server. 0 = off</small></span><input type="number" name="every_min" min="0" max="1440" value="${p.every_min}" /></label>
+      <label class="set-row"><span>Daily at<small>Times like 08:00, 20:30 (this computer's time)</small></span><input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" /></label>
+      <small class="sy-hint">Also when NoExplorer starts, and any time with Sync now.</small>
+    </div>
+
+    <h4 class="sy-h">Rules</h4>
+    <div class="sy-sec">
+      <label class="set-row"><span>Direction<small>One-way pairs never change the source side</small></span><select name="direction">${(["both", "up", "down"] as const).map((d) => opt(d, DIRS[d], p.direction === d)).join("")}</select></label>
+      <label class="set-row"><span>Deleted on one side<small>Over half the files at once always waits for you</small></span><select name="auto_delete">${opt("ask", "Ask me each time", !p.auto_delete)}${opt("auto", "Delete on the other side too", p.auto_delete)}</select></label>
+      <label class="set-row"><span>Skip<small>Names or patterns, comma-separated; <code>build/*</code> = from the top</small></span><input name="skip" value="${esc(p.skip.join(", "))}" placeholder="*.tmp, node_modules" spellcheck="false" /></label>
+      <small class="sy-hint">Changed on both sides → both kept (“name (conflict date)”). Replaced or deleted files on this computer go to the Trash.</small>
+    </div>
+
     <div class="sy-btns">
       <span class="spacer"></span>
       <button type="button" data-act="cancel">Cancel</button>
       <button type="submit" class="primary">Save${p.id ? "" : " and sync"}</button>
     </div>
   </form>`;
+  const f = body.querySelector<HTMLFormElement>("#sy-form")!;
+  const acct = f.elements.namedItem("account") as HTMLSelectElement;
+  acct.onchange = () => {
+    editing = { ...readForm(f), bucket: "", prefix: "" };
+    (f.elements.namedItem("prefix") as HTMLInputElement).value = "";
+    fillBuckets(f, "");
+  };
+  fillBuckets(f, p.bucket);
+}
+
+const buckets = new Map<string, BucketInfo[]>();
+
+/** Buckets of the chosen account; hidden for providers without containers (one root). */
+async function fillBuckets(f: HTMLFormElement, want: string) {
+  const id = (f.elements.namedItem("account") as HTMLSelectElement).value;
+  const sel = f.elements.namedItem("bucket") as HTMLSelectElement;
+  const prof = app.settings.profiles.find((x) => x.id === id);
+  sel.hidden = !hasContainers(prof);
+  if (!prof) return;
+  try {
+    if (!buckets.has(id)) buckets.set(id, await invoke<BucketInfo[]>("list_buckets", { account: id }));
+  } catch (e) {
+    return fail(e);
+  }
+  if ((f.elements.namedItem("account") as HTMLSelectElement).value !== id) return; // changed meanwhile
+  const list = buckets.get(id)!;
+  // Without containers the account has one root: always that, never a stale saved bucket name.
+  const pick = hasContainers(prof) ? want || prof.bucket || list[0]?.name || "" : (list[0]?.name ?? "");
+  sel.innerHTML = list.map((b) => opt(b.name, b.name, b.name === pick)).join("");
+  if (pick && !list.some((b) => b.name === pick)) sel.add(new Option(pick, pick, true, true));
+}
+
+/** The pair as the form shows it now. */
+function readForm(f: HTMLFormElement): SyncPair {
+  const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+  const folder = val("prefix").replace(/^\/+/, "");
+  return {
+    ...editing!,
+    name: val("name"),
+    local: val("local"),
+    account: val("account"),
+    bucket: val("bucket"),
+    prefix: folder && !folder.endsWith("/") ? `${folder}/` : folder,
+    on_change: (f.elements.namedItem("on_change") as HTMLInputElement).checked,
+    every_min: Math.max(0, Math.min(1440, Number(val("every_min")) || 0)),
+    at: val("at")
+      .split(/[,\s]+/)
+      .filter(Boolean),
+    direction: val("direction") as SyncPair["direction"],
+    auto_delete: val("auto_delete") === "auto",
+    skip: val("skip")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean),
+  };
 }
 
 async function refresh() {
@@ -158,11 +265,13 @@ async function onClick(ev: Event) {
   const p = list.find((x) => x.id === t.dataset.id);
   const act = t.dataset.act;
   try {
-    if (act === "new") return newFromPanes();
+    if (act === "new") return newPair();
     if (act === "cancel") {
       editing = null;
       return render();
     }
+    const form = document.getElementById("sy-form") as HTMLFormElement | null;
+    if (form && (act === "pick-local" || act === "from-left" || act === "from-right")) return fillFrom(form, act);
     if (!p) return;
     if (act === "toggle")
       list = await invoke("sync_save", { pair: { ...p, enabled: (t as HTMLInputElement).checked } });
@@ -190,20 +299,13 @@ async function onClick(ev: Event) {
 async function onSubmit(ev: SubmitEvent) {
   ev.preventDefault();
   if (!editing) return;
-  const f = ev.target as HTMLFormElement;
-  const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-  const at = val("at")
-    .split(/[,\s]+/)
-    .filter(Boolean);
-  const bad = at.find((t) => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(t));
+  const pair = readForm(ev.target as HTMLFormElement);
+  if (!pair.local) return toast("Choose a folder on this computer", true);
+  if (!pair.account) return toast("Choose an account (add one in Settings → Accounts)", true);
+  const bad = pair.at.find((t) => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(t));
   if (bad) return toast(`“${bad}” isn't a time like 08:00`, true);
-  const pair: SyncPair = {
-    ...editing,
-    name: val("name") || editing.name,
-    on_change: (f.elements.namedItem("on_change") as HTMLInputElement).checked,
-    every_min: Math.max(0, Math.min(1440, Number(val("every_min")) || 0)),
-    at: at.map((t) => t.padStart(5, "0")),
-  };
+  pair.at = pair.at.map((t) => t.padStart(5, "0"));
+  pair.name ||= defaultName(pair);
   const isNew = !pair.id;
   try {
     list = await invoke<SyncPairView[]>("sync_save", { pair });
@@ -219,22 +321,52 @@ async function onSubmit(ev: SubmitEvent) {
   await refresh();
 }
 
-function newFromPanes() {
-  if (!remote.profile() || !remote.bucket || !local.cwd)
-    return toast("Open a local folder on the left and a remote folder on the right first", true);
+const defaultName = (p: SyncPair) => {
+  const prof = app.settings.profiles.find((x) => x.id === p.account);
+  return `${baseName(p.local) || "Folder"} ${ARROW[p.direction]} ${prof?.name ?? "server"}${p.prefix ? `/${baseName(p.prefix)}` : ""}`;
+};
+
+/** A new pair, starting from the folders the panes show (all of it can be changed in the form). */
+function newPair() {
+  const view = remote.profile() ? remote : remotes.find((v) => v.profile());
   editing = {
     id: "",
-    name: `${baseName(local.cwd)} ⇄ ${remote.profile()!.name}${remote.cwd ? `/${baseName(remote.cwd)}` : ""}`,
-    local: local.cwd,
-    account: remote.account,
-    bucket: remote.bucket,
-    prefix: remote.cwd,
+    name: "",
+    local: local.cwd ?? "",
+    account: view?.account ?? app.settings.profiles[0]?.id ?? "",
+    bucket: view?.bucket ?? "",
+    prefix: view?.cwd ?? "",
     enabled: true,
     on_change: true,
     every_min: 15,
     at: [],
+    direction: "both",
+    auto_delete: false,
+    skip: [],
   };
   render();
+}
+
+/** Choose… (system folder picker) or the folder a pane shows. */
+async function fillFrom(f: HTMLFormElement, act: string) {
+  const set = (n: string, v: string) => ((f.elements.namedItem(n) as HTMLInputElement).value = v);
+  if (act === "pick-local") {
+    const cur = (f.elements.namedItem("local") as HTMLInputElement).value;
+    const dir = (await pickDir({
+      directory: true,
+      defaultPath: cur || local.cwd || undefined,
+      title: "Folder to sync",
+    })) as string | null;
+    if (dir) set("local", dir);
+  } else if (act === "from-left") {
+    if (local.cwd) set("local", local.cwd);
+  } else {
+    const view = remote.profile() ? remote : remotes.find((v) => v.profile());
+    if (!view) return toast("Open a remote folder on the right first", true);
+    (f.elements.namedItem("account") as HTMLSelectElement).value = view.account;
+    set("prefix", view.cwd);
+    await fillBuckets(f, view.bucket);
+  }
 }
 
 /** Opens the Sync folders window. */
@@ -265,6 +397,12 @@ export function setupSync() {
     if (exp("sync")) refresh();
   };
   $("btn-sync").onclick = () => openSync();
+  // Settings → Experimental → Sync folders → Open… (a button inside the row's label).
+  document.addEventListener("click", (ev) => {
+    if (!(ev.target as HTMLElement).closest("[data-open-sync]")) return;
+    ev.preventDefault(); // don't flip the label's switch
+    openSync();
+  });
   window.addEventListener("experimental", () => {
     invoke("sync_restart").catch(fail);
     show();

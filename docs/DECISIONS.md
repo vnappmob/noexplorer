@@ -1363,7 +1363,14 @@ changes, on server changes, on a schedule.
 - Scheduler: one sleeping tokio task per enabled pair, restarted when pairs or the experiment
   change. Nothing ticks while idle (ADR-057): timers sleep until due and the watcher only wakes on
   real changes.
-**Rejected.** Mirror one way (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
+**Update 2026-12-02 (rules).** Each pair also has a direction (`both` / `up` / `down`: a one-way
+pair never changes its source side; the source wins conflicts and copies back what the other side
+lost, `one_way`), automatic deletions (`auto_delete`, applied after the run unless more than half
+of a side's files (and over 20) would go: `mass_delete` holds those for the user) and skip
+patterns (names or `*`/`?` globs, case-insensitive; with `/` matched from the pair's top; skipped
+folders aren't walked). The form picks both folders itself (system folder picker; account, bucket,
+folder) instead of taking the open panes.
+**Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
 Deleting automatically (one bad mount or an emptied folder would wipe the other side).
 **Consequences.** Server changes are seen only at the next timer or run (no push from servers).
 Two-sided renames show as delete + new (the delete waits for the user). The first run of a new

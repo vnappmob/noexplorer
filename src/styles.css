@@ -3629,3 +3629,42 @@ button.danger.subtle:hover:not(:disabled) {
   border-radius: 50%;
   background: var(--danger);
 }
+.sy-h {
+  margin: 6px 0 -4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sy-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.sy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sy-field > small,
+.sy-hint {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sy-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sy-line input,
+.sy-line select {
+  flex: 1;
+  min-width: 0;
+}
+.sy-sec .set-row select {
+  max-width: 55%;
+}
