@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.47] - 2026-12-02
+
 ### Changed
 - **Sync folders: renames are moves, not re-uploads.** A file or a whole folder renamed or moved
   on one side is moved the same way on the other, on the server itself (a renamed folder of 50
