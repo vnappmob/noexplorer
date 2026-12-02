@@ -13,7 +13,7 @@
 //! - Choose what syncs (`Pair.modes`): a folder or file can be "only on the server" (the copy here
 //!   goes to the Trash once the server copy is known to match; it shows as ☁ in the left pane) or
 //!   "only on this computer" (never uploaded; a copy on the server is put aside as a version).
-//!   The deepest setting on a path wins.
+//!   A folder's setting holds for everything inside it (the outermost one on a path counts).
 //! - Speed: a change here runs only the changed files (`scope`): one stat each and one listing
 //!   per folder on the server, no full walk. Timers and anything bigger run the full comparison.
 //! - Local files are never overwritten: a newer server version is downloaded beside the file,
@@ -115,6 +115,16 @@ pub enum Mode {
     Server,
     /// Only on this computer: never uploaded.
     Local,
+}
+
+impl Mode {
+    fn label(self) -> &'static str {
+        match self {
+            Mode::Sync => "synced",
+            Mode::Server => "only on the server",
+            Mode::Local => "only on this computer",
+        }
+    }
 }
 
 /// Size and a change tag: local = modified time (ms); remote = the server's hash or modified time.
@@ -418,14 +428,20 @@ pub fn one_way(acts: Vec<(String, Act)>, d: Direction) -> Vec<(String, Act)> {
         .collect()
 }
 
-/// Where `rel` lives: the deepest `modes` entry on its path.
+/// Is `rel` the folder `dir` or inside it?
+fn within(rel: &str, dir: &str) -> bool {
+    rel == dir || rel.strip_prefix(dir).is_some_and(|r| r.starts_with('/'))
+}
+
+/// The folder setting `rel` follows: the outermost `modes` entry on its path. A folder's choice
+/// applies to everything inside it, so nothing below can choose otherwise.
+fn mode_entry(p: &Pair, rel: &str) -> Option<(String, Mode)> {
+    p.modes.iter().map(|(k, m)| (nfc(k), *m)).filter(|(k, _)| within(rel, k)).min_by_key(|(k, _)| k.len())
+}
+
+/// Where `rel` lives (see `mode_entry`); everything is synced unless chosen otherwise.
 pub fn mode_of(p: &Pair, rel: &str) -> Mode {
-    p.modes
-        .iter()
-        .map(|(k, m)| (nfc(k), m))
-        .filter(|(k, _)| rel == k.as_str() || rel.strip_prefix(k.as_str()).is_some_and(|r| r.starts_with('/')))
-        .max_by_key(|(k, _)| k.len())
-        .map_or(Mode::Sync, |(_, m)| *m)
+    mode_entry(p, rel).map_or(Mode::Sync, |(_, m)| m)
 }
 
 /// Applies "choose what syncs" and leaves files being written for the next run.
@@ -1932,28 +1948,44 @@ fn scope_of(p: &Pair, paths: &HashSet<PathBuf>) -> Option<HashSet<String>> {
     if paths.len() > SCOPE_MAX {
         return None;
     }
-    let root = Path::new(&p.local);
-    let rules = skip_rules(p);
-    let st = load_state(&p.id);
+    scope_in(Path::new(&p.local), &skip_rules(p), &load_state(&p.id).base, paths)
+}
+
+fn scope_in(
+    root: &Path,
+    rules: &[Vec<char>],
+    base: &BTreeMap<String, Base>,
+    paths: &HashSet<PathBuf>,
+) -> Option<HashSet<String>> {
     let mut out = HashSet::new();
     for path in paths {
         let rel = rel_of(root, path)?;
         if rel.is_empty() {
             return None;
         }
-        if ignored(&rules, &rel) {
+        if ignored(rules, &rel) {
             continue;
         }
+        let pre = format!("{rel}/");
+        let known_dir = || base.range(pre.clone()..).next().is_some_and(|(k, _)| k.starts_with(&pre));
         match std::fs::symlink_metadata(path) {
-            Ok(m) if m.is_dir() => return None,
+            // A folder the last run knew (our own downloads made it, or a file inside changed):
+            // its files bring their own events. A new or renamed folder needs the full run.
+            Ok(m) if m.is_dir() => {
+                if !known_dir() {
+                    return None;
+                }
+            }
             Ok(m) if m.is_file() => {
-                out.insert(rel);
+                // Unchanged since the last run (our own download, a permissions or tag change).
+                if base.get(&rel).is_none_or(|b| b.l != local_stamp(&m).0) {
+                    out.insert(rel);
+                }
             }
             Ok(_) => {}
             Err(_) => {
                 // Gone: a folder (files under it in the base) needs the full run.
-                let pre = format!("{rel}/");
-                if st.base.keys().any(|k| k.starts_with(&pre)) {
+                if known_dir() {
                     return None;
                 }
                 out.insert(rel);
@@ -1963,21 +1995,31 @@ fn scope_of(p: &Pair, paths: &HashSet<PathBuf>) -> Option<HashSet<String>> {
     Some(out)
 }
 
+/// How soon files that were still being written are looked at again.
+const BUSY_AGAIN: Duration = Duration::from_secs(3);
+
 /// The scheduler of one pair: waits for a local change, a timer or nothing, then runs. It reads
 /// the pair again before each run, so settings changes apply without a restart.
 async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
     let changed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let root = PathBuf::from(&local);
     let _watcher = if on_change {
         use notify::{RecursiveMode, Watcher};
         let seen = changed.clone();
+        let top = root.clone();
         let mut w = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
             let Ok(ev) = ev else { return };
             if matches!(ev.kind, notify::EventKind::Access(_)) {
                 return;
             }
-            let ours = |x: &PathBuf| x.components().any(|c| skip_name(&c.as_os_str().to_string_lossy()));
-            let news: Vec<PathBuf> = ev.paths.into_iter().filter(|x| !ours(x)).collect();
+            // The system dropped events (too many at once): only a full run can tell what changed.
+            let news: Vec<PathBuf> = if ev.need_rescan() {
+                vec![top.clone()]
+            } else {
+                let ours = |x: &PathBuf| x.components().any(|c| skip_name(&c.as_os_str().to_string_lossy()));
+                ev.paths.into_iter().filter(|x| !ours(x)).collect()
+            };
             if !news.is_empty() {
                 seen.lock().unwrap().extend(news);
                 let _ = tx.send(());
@@ -1985,47 +2027,61 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
         })
         .ok();
         if let Some(w) = w.as_mut() {
-            let _ = w.watch(Path::new(&local), RecursiveMode::Recursive);
+            let _ = w.watch(&root, RecursiveMode::Recursive);
         }
         w
     } else {
         None
     };
+    // Files a run skipped because they were still being written.
+    let mut again: HashSet<PathBuf> = HashSet::new();
     // A run at start catches up with what changed while the app was closed.
     let mut due_now = true;
     loop {
         let mut scope = None;
         if !due_now {
             let Some(p) = pair(&id) else { return };
-            let wait = next_due(&p, chrono::Local::now())
+            let timer = next_due(&p, chrono::Local::now())
                 .map(|t| (t - chrono::Local::now()).to_std().unwrap_or_default())
                 .unwrap_or(Duration::from_secs(60 * 60 * 24 * 365));
+            let retry = !again.is_empty() && BUSY_AGAIN < timer;
+            // Changes that came in during the last run are still waiting: no need to wait for more.
+            let pending = !changed.lock().unwrap().is_empty();
             tokio::select! {
-                _ = tokio::time::sleep(wait) => {}
-                Some(()) = rx.recv() => {
+                _ = tokio::time::sleep(if retry { BUSY_AGAIN } else { timer }), if !pending => {
+                    if retry {
+                        changed.lock().unwrap().extend(again.drain());
+                        scope = Some(std::mem::take(&mut *changed.lock().unwrap()));
+                    }
+                }
+                _ = async {
+                    if !pending {
+                        rx.recv().await;
+                    }
                     // Wait until the folder has been quiet for a moment.
                     while let Ok(Some(())) = tokio::time::timeout(SETTLE, rx.recv()).await {}
+                } => {
+                    changed.lock().unwrap().extend(again.drain());
                     scope = Some(std::mem::take(&mut *changed.lock().unwrap()));
                 }
             }
         }
         due_now = false;
         let Some(p) = pair(&id) else { return };
-        if sync_on(&app) && p.enabled {
-            match scope.map(|paths| scope_of(&p, &paths)) {
-                Some(Some(s)) if s.is_empty() => {}
-                Some(s) => {
-                    let _ = run(&app, &p, s).await;
-                }
-                None => {
-                    let _ = run(&app, &p, None).await;
-                }
-            }
+        if !(sync_on(&app) && p.enabled) {
+            continue;
         }
-        // Our own downloads changed the folder: those events aren't news.
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        while rx.try_recv().is_ok() {}
-        changed.lock().unwrap().clear();
+        let started = now_ms();
+        let ran = match scope.map(|paths| scope_of(&p, &paths)) {
+            Some(Some(s)) if s.is_empty() => false,
+            Some(s) => run(&app, &p, s).await.is_ok(),
+            None => run(&app, &p, None).await.is_ok(),
+        };
+        // Changes made during the run stay in `changed` for the next turn; our own downloads
+        // among them are dropped there (unchanged since the run). Busy files get another look.
+        if ran && let Some(last) = load_state(&id).runs.last().filter(|r| r.at >= started) {
+            again.extend(last.items.iter().filter(|i| i.what == "waits").map(|i| root.join(safe_rel(&i.rel))));
+        }
     }
 }
 
@@ -2167,18 +2223,28 @@ pub fn sync_set_mode(app: AppHandle, id: String, rel: String, mode: Mode) -> Res
     }
     let mut list = pairs();
     let p = list.iter_mut().find(|p| p.id == id).ok_or("That sync pair no longer exists")?;
-    set_mode(p, &rel, mode);
+    set_mode(p, &rel, mode)?;
     save_pairs(&list)?;
     kick(&app, &id);
     Ok(sync_pairs())
 }
 
-/// `rel` → `mode`, writing as little as needed: "sync" under a synced parent removes the entry.
-fn set_mode(p: &mut Pair, rel: &str, mode: Mode) {
-    p.modes.remove(rel);
-    if mode_of(p, rel) != mode {
-        p.modes.insert(rel.to_string(), mode);
+/// `rel` → `mode`. A folder's choice applies to everything inside it: the choices made below it
+/// go, and something inside a folder kept on the server (or on this computer) can't choose
+/// otherwise; change the folder instead. "Sync" is the default, so it removes the entry.
+fn set_mode(p: &mut Pair, rel: &str, mode: Mode) -> Result<(), String> {
+    let rel = nfc(rel);
+    if let Some((dir, m)) = mode_entry(p, &rel).filter(|(k, _)| *k != rel) {
+        if m == mode {
+            return Ok(());
+        }
+        return Err(format!("“{dir}” decides for everything inside it ({}): change that folder instead", m.label()));
     }
+    p.modes.retain(|k, _| !within(&nfc(k), &rel));
+    if mode != Mode::Sync {
+        p.modes.insert(rel, mode);
+    }
+    Ok(())
 }
 
 /// One row of the "Choose what syncs" tree.
@@ -2229,7 +2295,7 @@ pub async fn sync_tree(state: tauri::State<'_, AppState>, pair: Pair, rel: Strin
         .into_iter()
         .map(|(name, (dir, here, server))| {
             let r = join(&name);
-            let set = pair.modes.keys().any(|k| nfc(k) == r);
+            let set = mode_entry(&pair, &r).is_some_and(|(k, _)| k == r);
             TreeRow { mode: mode_of(&pair, &r), set, name, rel: r, dir, here, server }
         })
         .collect();

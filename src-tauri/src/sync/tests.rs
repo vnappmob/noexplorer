@@ -168,17 +168,24 @@ fn a_renamed_folder_is_one_move() {
 #[test]
 fn modes_choose_where_things_live() {
     let mut p = Pair::default();
-    set_mode(&mut p, "Projects", Mode::Server);
-    set_mode(&mut p, "Projects/2026", Mode::Sync);
-    set_mode(&mut p, "secret.txt", Mode::Local);
-    set_mode(&mut p, "Other", Mode::Sync); // already synced: nothing written
-    assert_eq!(p.modes.len(), 3);
+    // Choices inside a folder go when the folder itself chooses: the folder decides for all of it.
+    set_mode(&mut p, "Projects/2026/raw", Mode::Local).unwrap();
+    set_mode(&mut p, "Projects", Mode::Server).unwrap();
+    assert!(!p.modes.contains_key("Projects/2026/raw"));
+    assert!(set_mode(&mut p, "Projects/2026", Mode::Sync).is_err(), "the folder above decides");
+    assert!(set_mode(&mut p, "Projects/2026", Mode::Local).is_err());
+    set_mode(&mut p, "Projects/2026", Mode::Server).unwrap(); // what it is already: nothing written
+    set_mode(&mut p, "secret.txt", Mode::Local).unwrap();
+    set_mode(&mut p, "Other", Mode::Sync).unwrap(); // already synced: nothing written
+    assert_eq!(p.modes.len(), 2);
     assert_eq!(mode_of(&p, "Projects/old/a.psd"), Mode::Server);
-    assert_eq!(mode_of(&p, "Projects/2026/a.psd"), Mode::Sync);
+    assert_eq!(mode_of(&p, "Projects/2026/a.psd"), Mode::Server);
     assert_eq!(mode_of(&p, "Projects2/a"), Mode::Sync, "a prefix of a name isn't its folder");
     assert_eq!(mode_of(&p, "secret.txt"), Mode::Local);
-    set_mode(&mut p, "Projects/2026", Mode::Server); // same as the parent: the entry goes
-    assert!(!p.modes.contains_key("Projects/2026"));
+    // An entry left below a folder by an older version doesn't count.
+    p.modes.insert("Projects/keep".into(), Mode::Sync);
+    assert_eq!(mode_of(&p, "Projects/keep/a"), Mode::Server);
+    p.modes.remove("Projects/keep");
 
     let local = seen(&[
         ("Projects/a", s(1, "10")),
@@ -268,6 +275,38 @@ fn quiet_runs_fold_into_one_log_entry() {
     }
     assert_eq!(st.runs.len(), LOG_RUNS);
     assert_eq!(st.runs.last().unwrap().at, 109);
+}
+
+#[test]
+fn local_changes_scope_only_what_changed() {
+    let root = std::env::temp_dir().join(format!("nx-scope-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(root.join("a")).unwrap();
+    std::fs::write(root.join("a/synced.txt"), "same").unwrap();
+    // A copied file keeps its old modification time (Finder does that).
+    std::fs::write(root.join("a/copied.jpg"), "new").unwrap();
+    let stamp = |rel: &str| local_stamp(&std::fs::metadata(root.join(rel)).unwrap()).0;
+    let mut base = BTreeMap::new();
+    let none = || s(0, "0").0;
+    base.insert("a/synced.txt".to_string(), Base { l: stamp("a/synced.txt"), r: none() });
+    base.insert("old/gone.txt".to_string(), Base { l: none(), r: none() });
+    let paths = |xs: &[&str]| xs.iter().map(|x| root.join(x)).collect::<HashSet<PathBuf>>();
+    let rules = Vec::new();
+    let scope = |xs: &[&str]| scope_in(&root, &rules, &base, &paths(xs));
+
+    // The new file counts; an unchanged one (our own download, a chmod) and junk don't.
+    let got = scope(&["a/copied.jpg", "a/synced.txt", "a/.DS_Store"]).unwrap();
+    assert_eq!(got, HashSet::from(["a/copied.jpg".to_string()]));
+    // A folder the last run knew brings its files' own events; a gone file is a change.
+    assert_eq!(scope(&["a", "a/gone.txt"]).unwrap(), HashSet::from(["a/gone.txt".to_string()]));
+    // A new folder, a gone folder or the pair's own folder: only a full run can tell.
+    std::fs::create_dir_all(root.join("b")).unwrap();
+    assert!(scope(&["b"]).is_none());
+    assert!(scope(&["old"]).is_none());
+    assert!(scope(&[""]).is_none());
+    // An edited file counts again.
+    std::fs::write(root.join("a/synced.txt"), "changed!").unwrap();
+    assert_eq!(scope(&["a/synced.txt"]).unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -477,20 +516,20 @@ async fn roundtrip() {
     assert_eq!(execute(&remote, &pair, start, Some(&scope)).await.unwrap_err(), FULL);
 
     // 7. "sub" only on the server: the copy here goes; it is listed as ☁.
-    set_mode(&mut pair, "sub", Mode::Server);
+    set_mode(&mut pair, "sub", Mode::Server).unwrap();
     assert!(run(pair.clone(), None).await.contains("1 now only on the server"));
     assert!(!root.join("sub/b.txt").exists());
     assert!(read_remote("sub/b.txt").await.is_some(), "still on the server");
     assert!(load_state(&pair.id).cloud.contains_key("sub/b.txt"));
     assert!(run(pair.clone(), None).await.starts_with("Up to date"), "not downloaded again");
     // Synced again: it comes back.
-    set_mode(&mut pair, "sub", Mode::Sync);
+    set_mode(&mut pair, "sub", Mode::Sync).unwrap();
     run(pair.clone(), None).await;
     assert_eq!(std::fs::read(root.join("sub/b.txt")).unwrap(), b"local b");
     assert!(load_state(&pair.id).cloud.is_empty());
 
     // 8. "a.txt" only on this computer: the server copy is put aside, this one stays.
-    set_mode(&mut pair, "a.txt", Mode::Local);
+    set_mode(&mut pair, "a.txt", Mode::Local).unwrap();
     run(pair.clone(), None).await;
     assert!(read_remote("a.txt").await.is_none());
     assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"quick edit");

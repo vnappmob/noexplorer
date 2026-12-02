@@ -69,6 +69,18 @@ export const ICONS: Record<string, string> = {
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   ),
   // Large faint watermarks that tell the panes apart at a glance (styles.css .mark).
+  lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  bolt: svg('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  calendar: svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
+  shield: svg('<path d="M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>'),
+  alert: svg(
+    '<path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 10v4M12 17h.01"/>',
+  ),
+  history: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/>'),
+  filter: svg('<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z"/>'),
+  swap: svg('<path d="M4 9h15l-4-4M20 15H5l4 4"/>'),
+  laptop: svg('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>'),
   markComputer: `<svg class="mark-svg" viewBox="0 0 230 200" fill="none" aria-hidden="true"><rect x="22" y="14" width="186" height="124" rx="14" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".09" stroke-width="3"/><rect x="38" y="30" width="154" height="92" rx="6" fill="currentColor" fill-opacity=".03"/><path d="M96 138v26M134 138v26" stroke="currentColor" stroke-opacity=".09" stroke-width="3"/><rect x="72" y="164" width="86" height="10" rx="5" fill="currentColor" fill-opacity=".07"/></svg>`,
   markCloud: `<svg class="mark-svg" viewBox="0 0 24 16" fill="none" aria-hidden="true"><path d="M6.5 15a5 5 0 1 1 .9-9.9A6 6 0 0 1 18.5 7a4 4 0 0 1-1 8z" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".12" stroke-width=".22"/></svg><svg class="mark-svg mark-mini" viewBox="0 0 24 16" fill="none" aria-hidden="true"><path d="M6.5 15a5 5 0 1 1 .9-9.9A6 6 0 0 1 18.5 7a4 4 0 0 1-1 8z" fill="currentColor" fill-opacity=".06"/></svg>`,
 };

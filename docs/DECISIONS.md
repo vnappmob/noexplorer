@@ -1381,7 +1381,7 @@ folder) instead of taking the open panes.
   parent folders). Kept 30 days, vault ≤ 2 GB per pair (newest kept); expired vault files go to
   the Trash, so ADR-006 holds: a local file leaves only to the Trash or into the vault, and the
   vault only to the Trash. Only a mass deletion (> half of a side, > 20 files) still waits.
-- *Choose what syncs* (`Pair.modes`, deepest path wins): `server` = the copy here goes to the
+- *Choose what syncs* (`Pair.modes`; since 2026-12-02 the outermost folder decides, see below): `server` = the copy here goes to the
   Trash once base + (when given) the server hash say it matches, listed as ☁ rows in the left pane
   from the last listing (`sync_cloud`); `local` = never uploaded, a server copy is put aside.
   One-way pairs keep their source untouched (no freeing in upload-only, no shelving in download-only).
@@ -1435,6 +1435,26 @@ macOS local paths are normalized (APFS/HFS+ open a file by either form); on Wind
 names are bytes, they stay as they are. Server names that aren't NFC (S3 keys written from a Mac)
 are remembered per pair (`rnames`, saved with the state) so downloads and deletes use the real
 key. Saved state is converted once (the snapshot and the check are dropped).
+**Update 2026-12-02 (schedulers, folder choices, the window).**
+- *Schedulers never started at launch.* `sync::init` ran before `set_settings`, so it saw the
+  experiment off and started nothing: no run on changes, no timer, until a settings change called
+  `restart`. A Finder copy showed in the left pane and never reached the server. `init` now runs
+  after the settings are in place.
+- *Events during a run are kept.* The scheduler used to drop everything that arrived while a run
+  was busy (to ignore its own downloads), so a copy that finished meanwhile was lost until the
+  timer. Now nothing is dropped: `scope_in` skips files whose stamp equals the base (our own
+  downloads, a chmod) and folders the base knows (their files bring their own events), so the
+  follow-up costs nothing when nothing changed. A Rescan event means a full run. Files a run left
+  waiting (still being written) are looked at again 3 s later.
+- *A folder decides for everything inside it.* "Deepest wins" let `Projects/2026` stay synced inside
+  a `Projects` kept only on the server; the maintainer found that wrong (a folder choice should
+  hold for all of it). `mode_entry` takes the outermost entry; setting a folder removes the choices
+  below it, and something inside a decided folder can't choose (`set_mode` refuses; the tree shows a
+  lock and the right-click items go away). Entries left below a folder by older versions are ignored.
+- *The window* was redrawn: pair cards with a route (this computer → server) and status, icon
+  buttons, trigger chips; the detail view gets a status banner, segmented tabs, stat tiles and a
+  timeline for runs; the form puts both folders side by side, direction as a segmented control, and
+  three icon buttons per row in the tree.
 **Not yet.** OneDrive delta queries, push from servers (Nextcloud notify_push), merging text
 edited on both sides, a real-network comparison with the Nextcloud client.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).

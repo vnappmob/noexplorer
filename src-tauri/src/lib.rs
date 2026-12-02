@@ -113,10 +113,11 @@ pub fn run() {
             thumbs::init(app.handle());
             iphone_backup::init(app.handle());
             diag::init(app.handle());
-            sync::init(app.handle());
             let g = &settings.general;
             resume::set_speed_limit(g.speed_limit_kbps);
             app.state::<state::AppState>().set_settings(settings.clone());
+            // After set_settings: the schedulers start only when the sync experiment is on.
+            sync::init(app.handle());
             // Clean previews left over from earlier sessions.
             let _ = std::fs::remove_dir_all(transfer::temp_root());
             tray::setup(app.handle(), &settings)?;

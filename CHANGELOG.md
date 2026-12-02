@@ -17,8 +17,16 @@ versions: [SemVer](https://semver.org/).
   whose content differs although size and time match can be fixed with one click.
 - **Failed files try again by themselves** after 1, 4 and 16 minutes, and stay listed with their
   error until they sync.
+- **Choose what syncs: a folder decides for everything inside it.** Setting a folder to only on the
+  server (or only on this computer) applies to all of it; what's inside follows and shows a lock.
+- **A redesigned Sync folders window**: pair cards with where each side lives and its status, a
+  detail view with a status banner, tiles and a timeline of runs, and a cleaner form.
 
 ### Fixed
+- **Sync folders: "When files change here" and the timer work from launch.** They only started
+  after a settings change, so a file copied in with Finder waited until then. Changes that arrive
+  while a sync is running are no longer dropped, and files still being written are picked up a few
+  seconds later.
 - **Sync folders: names with accents (Vietnamese, French, …) are one file again.** macOS writes
   such names in a different Unicode form than Nextcloud, so each one looked like two files: one
   only here, one only on the server, uploaded again on every run and listed as "not synced yet"
