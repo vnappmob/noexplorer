@@ -19,6 +19,11 @@ versions: [SemVer](https://semver.org/).
   error until they sync.
 
 ### Fixed
+- **Sync folders: names with accents (Vietnamese, French, …) are one file again.** macOS writes
+  such names in a different Unicode form than Nextcloud, so each one looked like two files: one
+  only here, one only on the server, uploaded again on every run and listed as "not synced yet"
+  by Verify. Names are now compared in one form; a check after the next sync is clean.
+- Problems from an older check say so when files were synced since, with **Check again**.
 - An unreadable file no longer leaves a partial copy on WebDAV servers that keep broken uploads.
 - Buttons with icons in the Sync folders window keep the icon beside the label.
 

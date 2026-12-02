@@ -192,6 +192,8 @@ struct PairState {
     issues: BTreeMap<String, Issue>,
     runs: Vec<RunLog>,
     check: Option<Check>,
+    /// Server names that aren't NFC: NFC path → name on the server (see `RNAMES`).
+    rnames: BTreeMap<String, String>,
 }
 
 impl PairState {
@@ -420,6 +422,7 @@ pub fn one_way(acts: Vec<(String, Act)>, d: Direction) -> Vec<(String, Act)> {
 pub fn mode_of(p: &Pair, rel: &str) -> Mode {
     p.modes
         .iter()
+        .map(|(k, m)| (nfc(k), m))
         .filter(|(k, _)| rel == k.as_str() || rel.strip_prefix(k.as_str()).is_some_and(|r| r.starts_with('/')))
         .max_by_key(|(k, _)| k.len())
         .map_or(Mode::Sync, |(_, m)| *m)
@@ -599,6 +602,28 @@ fn mass_delete(pending: &[Pending], local: usize, remote: usize) -> bool {
 
 // ---------- storage ----------
 
+/// A path in the one Unicode form sync compares (NFC, composed). macOS file names come
+/// decomposed (NFD: "a" + a combining hook for "ả"), Nextcloud and most servers keep them
+/// composed; compared as bytes, "hình ảnh" here and on the server would be two files.
+pub(crate) fn nfc(s: &str) -> String {
+    use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
+    if is_nfc_quick(s.chars()) == IsNormalized::Yes { s.to_string() } else { s.nfc().collect() }
+}
+
+/// Server names that aren't in NFC (keys written from a Mac by other tools or older versions,
+/// servers that keep names as sent): pair → NFC path → the name on the server.
+static RNAMES: Mutex<Option<HashMap<String, BTreeMap<String, String>>>> = Mutex::new(None);
+
+fn rnames_of(id: &str) -> BTreeMap<String, String> {
+    RNAMES.lock().unwrap().get_or_insert_default().get(id).cloned().unwrap_or_default()
+}
+
+/// The server key of `rel` (an NFC path) in the pair.
+fn rkey(p: &Pair, rel: &str) -> String {
+    let real = RNAMES.lock().unwrap().get_or_insert_default().get(&p.id).and_then(|m| m.get(rel).cloned());
+    format!("{}{}", p.prefix, real.as_deref().unwrap_or(rel))
+}
+
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 /// Pairs being run right now.
 static RUNNING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -640,7 +665,32 @@ fn state_path(id: &str) -> PathBuf {
 }
 
 fn load_state(id: &str) -> PairState {
-    read(&state_path(id))
+    let mut st: PairState = read(&state_path(id));
+    // State written before names were compared in NFC: the same file may be under two names.
+    let old = |k: &String| nfc(k) != *k;
+    if st.base.keys().any(old) || st.rsnap.keys().any(old) || st.cloud.keys().any(old) || st.issues.keys().any(old) {
+        st.base = std::mem::take(&mut st.base).into_iter().map(|(k, v)| (nfc(&k), v)).collect();
+        st.cloud = std::mem::take(&mut st.cloud).into_iter().map(|(k, v)| (nfc(&k), v)).collect();
+        st.issues = std::mem::take(&mut st.issues)
+            .into_iter()
+            .map(|(k, mut v)| {
+                v.rel = nfc(&k);
+                (v.rel.clone(), v)
+            })
+            .collect();
+        st.rsnap.clear();
+        st.rtags.clear();
+        st.check = None;
+    }
+    // Server names that aren't NFC, from the last full listing (the snapshot doesn't hold them).
+    if !st.rnames.is_empty() {
+        let mut all = RNAMES.lock().unwrap();
+        let m = all.get_or_insert_default().entry(id.to_string()).or_default();
+        for (k, v) in &st.rnames {
+            m.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    }
+    st
 }
 
 fn vault_dir(id: &str) -> PathBuf {
@@ -716,9 +766,12 @@ fn walk(root: &Path, rules: &[Vec<char>]) -> Result<Seen, String> {
     Ok(out)
 }
 
+/// `p` below `root` as a sync path. On macOS in NFC: its file systems find a file by either
+/// form, so the NFC path still opens it. Elsewhere names are bytes and stay as they are.
 fn rel_of(root: &Path, p: &Path) -> Option<String> {
     let r = p.strip_prefix(root).ok()?;
-    Some(r.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
+    let rel = r.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+    Some(if cfg!(target_os = "macos") { nfc(&rel) } else { rel })
 }
 
 fn local_stamp(md: &std::fs::Metadata) -> (Stamp, i64) {
@@ -740,14 +793,19 @@ fn stat_scope(root: &Path, rules: &[Vec<char>], scope: &HashSet<String>) -> Seen
 }
 
 fn add_remote(out: &mut Seen, p: &Pair, rules: &[Vec<char>], e: &Entry) -> Option<String> {
-    let rel = e.key.strip_prefix(&p.prefix)?;
-    if e.dir || rel.is_empty() || rel.ends_with('/') || ignored(rules, rel) {
+    let real = e.key.strip_prefix(&p.prefix)?;
+    let rel = nfc(real);
+    if e.dir || rel.is_empty() || rel.ends_with('/') || ignored(rules, &rel) {
         return None;
+    }
+    if rel != real {
+        let mut all = RNAMES.lock().unwrap();
+        all.get_or_insert_default().entry(p.id.clone()).or_default().insert(rel.clone(), real.to_string());
     }
     let m = e.modified.unwrap_or(0);
     let tag = e.hash.clone().unwrap_or_else(|| m.to_string());
-    out.insert(rel.to_string(), (Stamp { size: e.size, tag }, m));
-    Some(rel.to_string())
+    out.insert(rel.clone(), (Stamp { size: e.size, tag }, m));
+    Some(rel)
 }
 
 /// Everything below the pair's server folder, with the folder tags it was listed at. On servers
@@ -803,7 +861,8 @@ async fn list_remote(remote: &Remote, p: &Pair, known: (&Seen, &Tags)) -> Result
                 add_remote(&mut out, p, &rules, &e);
                 continue;
             }
-            let Some(rel) = e.key.strip_prefix(&p.prefix) else { continue };
+            let Some(rel) = e.key.strip_prefix(&p.prefix).map(nfc) else { continue };
+            let rel = rel.as_str();
             if rel.is_empty() || ignored(&rules, rel.trim_end_matches('/')) {
                 continue;
             }
@@ -994,7 +1053,7 @@ async fn shelve_remote(
     let dirpart = rel.rsplit_once('/').map(|(d, _)| format!("{} › ", d.replace('/', " › "))).unwrap_or_default();
     let id = uuid::Uuid::new_v4().simple().to_string();
     let key = format!("{folder}{dirpart}{flat} {}", &id[..6]);
-    remote.transfer_within(&p.bucket, &format!("{}{rel}", p.prefix), &key, false, None).await?;
+    remote.transfer_within(&p.bucket, &rkey(p, rel), &key, false, None).await?;
     Ok(Version {
         id,
         rel: rel.into(),
@@ -1101,7 +1160,7 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn key(&self, rel: &str) -> String {
-        format!("{}{rel}", self.p.prefix)
+        rkey(self.p, rel)
     }
 
     fn path(&self, rel: &str) -> PathBuf {
@@ -1739,6 +1798,9 @@ async fn execute(
     // The server listing to start from next time (a scoped run leaves it: its folders' tags
     // changed on the server, so the next full run lists them again anyway).
     if scope.is_none() {
+        // Only names still on the server are worth keeping.
+        st.rnames =
+            rnames_of(&p.id).into_iter().filter(|(k, _)| fresh.contains_key(k) || listed.contains_key(k)).collect();
         if fresh_tags.is_empty() {
             st.rsnap.clear();
             st.rtags.clear();
@@ -2143,7 +2205,7 @@ pub async fn sync_tree(state: tauri::State<'_, AppState>, pair: Pair, rel: Strin
     let mut rows: BTreeMap<String, (bool, bool, bool)> = BTreeMap::new(); // name → (dir, here, server)
     if let Ok(rd) = std::fs::read_dir(Path::new(&pair.local).join(safe_rel(&rel))) {
         for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
+            let name = nfc(&e.file_name().to_string_lossy());
             let Ok(ft) = e.file_type() else { continue };
             if ft.is_symlink() || ignored(&rules, &join(&name)) {
                 continue;
@@ -2155,7 +2217,7 @@ pub async fn sync_tree(state: tauri::State<'_, AppState>, pair: Pair, rel: Strin
         let prefix = if rel.is_empty() { pair.prefix.clone() } else { format!("{}{rel}/", pair.prefix) };
         if let Ok(list) = remote.list(&pair.bucket, &prefix).await {
             for e in list {
-                let name = e.name.trim_end_matches('/').to_string();
+                let name = nfc(e.name.trim_end_matches('/'));
                 if name.is_empty() || ignored(&rules, &join(&name)) {
                     continue;
                 }
@@ -2167,7 +2229,8 @@ pub async fn sync_tree(state: tauri::State<'_, AppState>, pair: Pair, rel: Strin
         .into_iter()
         .map(|(name, (dir, here, server))| {
             let r = join(&name);
-            TreeRow { mode: mode_of(&pair, &r), set: pair.modes.contains_key(&r), name, rel: r, dir, here, server }
+            let set = pair.modes.keys().any(|k| nfc(k) == r);
+            TreeRow { mode: mode_of(&pair, &r), set, name, rel: r, dir, here, server }
         })
         .collect();
     out.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
@@ -2225,7 +2288,7 @@ pub fn sync_cloud(path: String) -> Vec<CloudRow> {
                     rel: rel.clone(),
                     account: p.account.clone(),
                     bucket: p.bucket.clone(),
-                    remote_key: format!("{}{rel}", p.prefix),
+                    remote_key: rkey(&p, rel),
                 });
             }
         }

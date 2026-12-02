@@ -1427,6 +1427,14 @@ afresh (identical stays, else newer wins, the other kept as a version). Verify h
 run lock, so a run and a check never write the state at the same time. Checked against
 `rclone serve webdav` (which gives no hashes: all "by size and time") and in a browser mock;
 real Nextcloud checksums only by the maintainer.
+**Update 2026-12-02 (Unicode forms).** The maintainer's real Nextcloud pair showed 210 problems:
+105 files with Vietnamese names, each seen twice. macOS hands out names in NFD, Nextcloud keeps
+NFC; as bytes they differed, so every run uploaded them again. Every sync path is now NFC
+(`nfc`, the `unicode-normalization` crate: small, pure Rust, the standard implementation). On
+macOS local paths are normalized (APFS/HFS+ open a file by either form); on Windows/Linux, where
+names are bytes, they stay as they are. Server names that aren't NFC (S3 keys written from a Mac)
+are remembered per pair (`rnames`, saved with the state) so downloads and deletes use the real
+key. Saved state is converted once (the snapshot and the check are dropped).
 **Not yet.** OneDrive delta queries, push from servers (Nextcloud notify_push), merging text
 edited on both sides, a real-network comparison with the Nextcloud client.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).

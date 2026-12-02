@@ -684,8 +684,10 @@ function problemsTab(p: SyncPairView, s: SyncStatus) {
   const c = s.check;
   if (c?.problems.length) {
     const differs = c.problems.filter((x) => x.kind === "differs").length;
+    const stale = (p.changed ?? 0) > c.at;
     parts.push(`<div class="sy-sec">
       <b>Found by the check ${esc(when(c.at))}</b>
+      ${stale ? `<small class="sy-hint sy-stale">Files were synced since this check, so some of these may be done already. <button type="button" class="link" data-act="verify" data-id="${p.id}"${p.running ? " disabled" : ""}>Check again</button></small>` : ""}
       <ul class="sy-files">${c.problems
         .map(
           (x) => `<li>${fileRow(x.rel)}

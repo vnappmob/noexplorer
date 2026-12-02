@@ -4120,6 +4120,9 @@ button.danger.subtle:hover:not(:disabled) {
   color: var(--ok);
   padding: 16px 0;
 }
+.sy-stale {
+  color: var(--bucket-ink);
+}
 .sy-filter {
   font-size: var(--fs-sm);
   color: var(--muted);

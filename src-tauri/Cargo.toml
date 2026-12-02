@@ -32,6 +32,9 @@ aws-smithy-types = { version = "1.8.1", features = ["http-body-1-x"] }
 tokio = { version = "1.53.3", features = ["rt-multi-thread", "fs", "io-util", "sync", "macros", "process"] }
 futures = "0.3.34"
 walkdir = "2.5.0"
+# Sync compares names in one Unicode form: macOS writes accented letters decomposed (NFD),
+# Nextcloud and most servers composed (NFC); without it "hình ảnh" is two different files.
+unicode-normalization = "0.1"
 mime_guess = "2.0.5"
 dirs = "7.0.0"
 uuid = { version = "1.28.0", features = ["v4"] }

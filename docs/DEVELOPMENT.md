@@ -31,6 +31,16 @@ Vite serves the UI on port **14321**. The usual 1420 was moved because it often 
 other Tauri projects. Frontend edits hot-reload. A change to any Rust file rebuilds and
 restarts the app.
 
+**Keychain prompts after rebuilds (macOS).** A debug build is ad-hoc signed with a new code
+hash every time, and Keychain remembers apps by signature, so each rebuild used to ask again for
+every account's secret. `tauri dev` now builds through `scripts/dev-cargo.sh`
+(`src-tauri/tauri.macos.conf.json` → `build.runner`), which signs `target/debug/noexplorer` with a
+fixed identity and the identifier `com.vnappmob.noexplorer.dev` after each build. The first launch
+asks once per account: click **Always Allow** (not Allow). After that, rebuilds don't ask. The
+identity is the first valid "Apple Development" certificate in your keychain, or
+`NOEXPLORER_DEV_SIGN=<name or SHA-1>`; `NOEXPLORER_DEV_SIGN=-` turns signing off. Without a
+certificate nothing changes. Release builds (`--release`) pass straight through to cargo.
+
 To reset the app to first-run state, delete the config file (paths in
 [ARCHITECTURE.md → Persistence](ARCHITECTURE.md#persistence)) and clear localStorage (in
 devtools: `localStorage.clear()`).

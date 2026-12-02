@@ -271,6 +271,31 @@ fn quiet_runs_fold_into_one_log_entry() {
 }
 
 #[test]
+fn names_compare_in_one_unicode_form() {
+    let (nfd, composed) = ("h\u{0131}\u{0300}nh a\u{0309}nh".replace('\u{0131}', "i"), "hình ảnh");
+    assert_ne!(nfd, composed);
+    assert_eq!(nfc(&nfd), composed);
+    // A server name in the other form: compared as NFC, reached by its own name.
+    let p = Pair { id: "nfc-test".into(), prefix: "top/".into(), ..Default::default() };
+    let e = Entry {
+        key: format!("top/{nfd}/a.txt"),
+        name: "a.txt".into(),
+        size: 3,
+        modified: None,
+        dir: false,
+        hash: None,
+    };
+    let mut seen = Seen::new();
+    assert_eq!(add_remote(&mut seen, &p, &[], &e).as_deref(), Some(format!("{composed}/a.txt").as_str()));
+    assert_eq!(rkey(&p, &format!("{composed}/a.txt")), format!("top/{nfd}/a.txt"));
+    assert_eq!(rkey(&p, "plain.txt"), "top/plain.txt");
+    // Choose-what-syncs settings made with either form apply.
+    let mut q = Pair::default();
+    q.modes.insert(nfd.clone(), Mode::Server);
+    assert_eq!(mode_of(&q, &format!("{composed}/x.jpg")), Mode::Server);
+}
+
+#[test]
 fn next_due_picks_the_earliest() {
     use chrono::TimeZone;
     let now = chrono::Local.with_ymd_and_hms(2026, 12, 2, 7, 30, 0).unwrap();
@@ -287,9 +312,20 @@ fn next_due_picks_the_earliest() {
 /// End to end against a WebDAV server (`rclone serve webdav <empty dir> --addr 127.0.0.1:8092`):
 /// `NOEXPLORER_TEST_DAV_URL=http://127.0.0.1:8092 NOEXPLORER_TEST_DAV_USER=… NOEXPLORER_TEST_DAV_PASS=…
 /// cargo test sync_roundtrip -- --ignored --nocapture`.
-#[tokio::test]
+#[test]
 #[ignore]
-async fn sync_roundtrip() {
+fn sync_roundtrip() {
+    // Polling this one long async fn takes a big stack frame in debug builds (no slot reuse
+    // across its steps): run it on a thread with room. The app's own futures are small.
+    std::thread::Builder::new()
+        .stack_size(32 << 20)
+        .spawn(|| tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap().block_on(roundtrip()))
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+async fn roundtrip() {
     use crate::config::{Profile, ProviderKind};
     let env = |k: &str| std::env::var(k).unwrap();
     let work = std::env::temp_dir().join(format!("nx-sync-{}", uuid::Uuid::new_v4().simple()));
@@ -498,6 +534,14 @@ async fn sync_roundtrip() {
     assert!(read_remote("moved/s1.txt").await.is_none());
     assert_eq!(read_remote("renamed/deep/b2.txt").await.unwrap(), b"changed deep on the server");
     assert!(run(pair.clone(), None).await.starts_with("Up to date"));
+
+    // 11b. A name with Vietnamese marks written decomposed (as macOS does): synced once, then in step.
+    let nfd = "h\u{0069}\u{0300}nh a\u{0309}nh"; // "hình ảnh"
+    std::fs::create_dir_all(root.join(nfd)).unwrap();
+    std::fs::write(root.join(nfd).join("a\u{0309}.txt"), b"marks").unwrap();
+    assert_eq!(run(pair.clone(), None).await, "↑ 1");
+    assert_eq!(read_remote("hình ảnh/ả.txt").await.unwrap(), b"marks");
+    assert!(run(pair.clone(), None).await.starts_with("Up to date"), "not uploaded again, not downloaded twice");
 
     // 12. The log says what each run did, file by file; quiet runs fold into one entry.
     let runs = load_state(&pair.id).runs;
