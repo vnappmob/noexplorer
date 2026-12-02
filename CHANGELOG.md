@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.45] - 2026-12-02
+
 ### Changed
 - **Sync folders has real settings.** A new pair's form lets you choose the folder on this
   computer (**Choose…**) and the account, bucket and folder on the server, instead of taking the
