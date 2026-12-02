@@ -23,7 +23,7 @@ export const store = {
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 /** Size units: "decimal" = 1 KB is 1000 bytes (macOS Finder and Storage, most Linux file
  * managers), "binary" = 1024 (Windows Explorer); "system" = whatever this OS shows. Set in

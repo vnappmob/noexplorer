@@ -189,7 +189,113 @@ struct PairState {
     /// whose folder tags change with anything below (Nextcloud): unchanged folders aren't listed again.
     rsnap: Seen,
     rtags: Tags,
+    issues: BTreeMap<String, Issue>,
+    runs: Vec<RunLog>,
+    check: Option<Check>,
 }
+
+impl PairState {
+    /// Adds a run to the log; a quiet run after a quiet one is folded into it.
+    fn log(&mut self, run: RunLog) {
+        let quiet = |r: &RunLog| r.ok && r.items.is_empty();
+        if let Some(last) = self.runs.last_mut().filter(|l| quiet(l) && quiet(&run)) {
+            last.quiet += 1;
+            last.quiet_at = run.at;
+            last.text = run.text;
+            return;
+        }
+        self.runs.push(run);
+        let n = self.runs.len();
+        if n > LOG_RUNS {
+            self.runs.drain(..n - LOG_RUNS);
+        }
+    }
+}
+
+/// A file the last runs couldn't sync; retried by the next runs. Mirrors `SyncIssue` in `types.ts`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Issue {
+    pub rel: String,
+    /// What was being done ("upload", "download", …: `Act::verb`).
+    pub what: String,
+    pub error: String,
+    /// First and last failed try (ms) and how many.
+    pub since: i64,
+    pub at: i64,
+    pub tries: u32,
+}
+
+/// What a run did, file by file. Mirrors `SyncRun` in `types.ts`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct RunLog {
+    pub at: i64,
+    pub ms: u64,
+    /// The whole folder compared (else only files changed here).
+    pub full: bool,
+    pub ok: bool,
+    pub text: String,
+    pub items: Vec<RunItem>,
+    /// Items left out of `items` (over `LOG_ITEMS`).
+    pub more: usize,
+    /// Quiet runs (nothing to do) folded into this one since, and the last of them.
+    pub quiet: u32,
+    pub quiet_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct RunItem {
+    pub rel: String,
+    /// "uploaded", "downloaded", "kept-here", "kept-server", "moved", "deleted-server",
+    /// "deleted-here", "removed-server", "freed", "same", "waits", "held", "failed".
+    pub what: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}
+
+/// The last full check ("Verify"). Mirrors `SyncCheck` in `types.ts`.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Check {
+    pub at: i64,
+    pub ms: u64,
+    /// Files in sync, and how: content hash checked against the server's, or size + time only.
+    pub in_sync: usize,
+    pub by_hash: usize,
+    pub by_stamp: usize,
+    /// Kept on one side on purpose: only on the server (☁), only here, left by a one-way pair.
+    pub only_server: usize,
+    pub only_here: usize,
+    pub one_way: usize,
+    pub problems: Vec<CheckItem>,
+    pub more: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct CheckItem {
+    pub rel: String,
+    /// "differs" (same stamps, other content), "pending" (not synced yet), "failed", "held", "busy".
+    pub kind: String,
+    pub detail: String,
+}
+
+/// Everything the pair's detail view shows. Mirrors `SyncStatus` in `types.ts`.
+#[derive(Serialize)]
+pub struct Status {
+    pub files: usize,
+    pub issues: Vec<Issue>,
+    pub runs: Vec<RunLog>,
+    pub check: Option<Check>,
+}
+
+/// Runs kept in the log, and files per run.
+const LOG_RUNS: usize = 40;
+const LOG_ITEMS: usize = 500;
+/// Failed files are retried by themselves this many times (after 1, 4, 16 min).
+const AUTO_RETRIES: u32 = 3;
 
 /// Server folder ETags: folder ("" or "a/b/") → tag.
 type Tags = BTreeMap<String, String>;
@@ -204,6 +310,13 @@ pub struct PairView {
     pub running: bool,
     pub versions: usize,
     pub cloud: usize,
+    /// Files in sync after the last run, failed files, and the last check: when, and problems.
+    pub files: usize,
+    pub issues: usize,
+    pub checked: Option<i64>,
+    pub check_problems: usize,
+    /// When a run last changed or failed something (a check before that is out of date).
+    pub changed: Option<i64>,
 }
 
 // ---------- the plan ----------
@@ -342,6 +455,22 @@ pub fn apply_modes(acts: Vec<(String, Act)>, p: &Pair, local: &Seen, remote: &Se
             (rel, a)
         })
         .collect()
+}
+
+impl Act {
+    /// What a failed act was doing, for `Issue::what`.
+    fn verb(self) -> &'static str {
+        match self {
+            Act::Upload => "upload",
+            Act::Download => "download",
+            Act::Conflict { .. } => "edited on both sides",
+            Act::DeleteRemote | Act::ShelveRemote => "remove from the server",
+            Act::DeleteLocal => "delete here",
+            Act::FreeLocal => "free the copy here",
+            Act::MoveRemote | Act::MoveLocal => "move",
+            _ => "sync",
+        }
+    }
 }
 
 /// Renames and moves: a file gone on one side and a new one on the same side with the same size
@@ -532,6 +661,11 @@ fn view(p: Pair) -> PairView {
         running,
         versions: st.versions.len(),
         cloud: st.cloud.len(),
+        files: st.base.len(),
+        issues: st.issues.len(),
+        checked: st.check.as_ref().map(|c| c.at),
+        check_problems: st.check.as_ref().map_or(0, |c| c.problems.len() + c.more),
+        changed: st.runs.iter().rev().find(|r| !r.ok || !r.items.is_empty()).map(|r| r.at),
     }
 }
 
@@ -952,7 +1086,7 @@ enum Done {
     Ok(Option<Stamp>),
     /// Nothing to do after all (identical content found).
     Same,
-    Failed,
+    Failed(String),
 }
 
 /// A run's shared context: the pair, its job, the versions it puts aside.
@@ -1059,7 +1193,7 @@ impl Ctx<'_> {
     ) -> (String, Done) {
         let (rel, act) = (&rel, &act);
         if self.job.cancelled() {
-            return (rel.clone(), Done::Failed);
+            return (rel.clone(), Done::Failed("Stopped".into()));
         }
         let l = local.get(rel).map(|x| &x.0);
         let r = listed.get(rel).map(|x| &x.0);
@@ -1084,9 +1218,9 @@ impl Ctx<'_> {
             }
             Err(e) => {
                 if !self.job.cancelled() {
-                    self.job.fail(rel, e);
+                    self.job.fail(rel, e.clone());
                 }
-                Done::Failed
+                Done::Failed(e)
             }
         };
         (rel.clone(), done)
@@ -1175,21 +1309,31 @@ impl Ctx<'_> {
 
 /// One sync run of pair `p` (`scope` = only those changed files). Returns a one-line summary.
 pub async fn run(app: &AppHandle, p: &Pair, scope: Option<HashSet<String>>) -> Result<String, String> {
-    /// Takes the pair out of RUNNING however the run ends (also when its task is aborted).
-    struct Guard(String);
-    impl Drop for Guard {
-        fn drop(&mut self) {
-            RUNNING.lock().unwrap().get_or_insert_default().remove(&self.0);
-        }
-    }
-    if !RUNNING.lock().unwrap().get_or_insert_default().insert(p.id.clone()) {
-        return Err("Already syncing".into());
-    }
-    let guard = Guard(p.id.clone());
+    let guard = claim(&p.id).ok_or("Already syncing")?;
     let _ = app.emit("sync", &p.id);
+    let started = now_ms();
+    let full = scope.is_none();
     let res = run_inner(app, p, scope).await;
     drop(guard);
     let mut st = load_state(&p.id);
+    // A run that failed before it got to the files (no server, no folder) is logged here.
+    if let Err(e) = &res
+        && !st.runs.last().is_some_and(|r| r.at >= started)
+    {
+        st.log(RunLog { at: started, ms: (now_ms() - started) as u64, full, text: e.clone(), ..Default::default() });
+    }
+    // Failed files try again by themselves a few times, waiting longer each time.
+    let tries = st.issues.values().map(|i| i.tries).min().unwrap_or(0);
+    if (1..=AUTO_RETRIES).contains(&tries) {
+        let (app, id) = (app.clone(), p.id.clone());
+        let wait = Duration::from_secs(60 * 4u64.pow(tries - 1));
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(wait).await;
+            if load_state(&id).issues.values().any(|i| i.tries == tries) {
+                kick(&app, &id);
+            }
+        });
+    }
     st.last = Some(Last {
         at: now_ms(),
         text: match &res {
@@ -1237,6 +1381,120 @@ async fn run_inner(app: &AppHandle, p: &Pair, scope: Option<HashSet<String>>) ->
 /// Creates a run's job when it has files to move; calling the returned closure finishes the job.
 type StartJob = Box<dyn FnOnce(&str) -> (Arc<Job>, Box<dyn FnOnce() + Send>) + Send>;
 
+/// Takes the pair out of RUNNING however a run or check ends (also when its task is aborted).
+struct Guard(String);
+impl Drop for Guard {
+    fn drop(&mut self) {
+        RUNNING.lock().unwrap().get_or_insert_default().remove(&self.0);
+    }
+}
+
+/// Marks the pair busy (one run or check at a time); None when it already is.
+fn claim(id: &str) -> Option<Guard> {
+    RUNNING.lock().unwrap().get_or_insert_default().insert(id.to_string()).then(|| Guard(id.to_string()))
+}
+
+/// Compares both sides in full without changing anything: is every file in sync? Files the
+/// server gives a hash for are read here and checked against it; the others count by size and
+/// time (what the base remembers from the last transfer).
+async fn verify(remote: &Remote, p: &Pair, job: &Job) -> Result<Check, String> {
+    let started = (now_ms(), std::time::Instant::now());
+    let st = load_state(&p.id);
+    let root = PathBuf::from(&p.local);
+    let rules = skip_rules(p);
+    let (r2, rules2) = (root.clone(), rules.clone());
+    let walking = tokio::task::spawn_blocking(move || walk(&r2, &rules2));
+    // Listed in full: the saved listing is what's being checked.
+    let (none, no_tags) = (Seen::new(), Tags::new());
+    let (local, listed) = futures::join!(walking, list_remote(remote, p, (&none, &no_tags)));
+    let (local, (listed, _)) = (local.map_err(|e| e.to_string())??, listed?);
+    let mut acts = apply_modes(one_way(plan(&local, &listed, &st.base), p.direction), p, &local, &listed, now_ms());
+    let moves = find_moves(&mut acts, &local, &listed, &st.base);
+
+    let mut c = Check::default();
+    let mut problems = vec![];
+    let mut problem = |rel: &str, kind: &str, detail: String| {
+        problems.push(CheckItem { rel: rel.to_string(), kind: kind.into(), detail });
+    };
+    let mut hashed = vec![];
+    for (rel, act) in &acts {
+        if let Some(i) = st.issues.get(rel) {
+            problem(rel, "failed", format!("couldn't {} ({} tries): {}", i.what, i.tries, i.error));
+            continue;
+        }
+        let (here, there) = (local.contains_key(rel), listed.contains_key(rel));
+        let pending = |d: &str| d.to_string();
+        match act {
+            Act::Keep => match listed[rel].0.hash() {
+                Some(h) => hashed.push((rel.clone(), local[rel].0.size, h.to_string())),
+                None => c.by_stamp += 1,
+            },
+            Act::Forget if here && mode_of(p, rel) == Mode::Local => c.only_here += 1,
+            Act::Forget if there && !here => c.only_server += 1,
+            Act::Forget => {}
+            Act::Ignore => c.one_way += 1,
+            Act::Wait => problem(rel, "busy", pending("being written here; synced once it's done")),
+            Act::DeleteRemote | Act::DeleteLocal if st.pending.iter().any(|x| &x.rel == rel) => {
+                problem(rel, "held", pending("deleted on one side; waits for your OK with many others"))
+            }
+            Act::Upload => problem(rel, "pending", pending("new or changed here, not on the server yet")),
+            Act::Download => problem(rel, "pending", pending("new or changed on the server, not here yet")),
+            Act::Conflict { .. } => {
+                problem(rel, "pending", pending("changed on both sides; the next run keeps the newer"))
+            }
+            Act::DeleteRemote => problem(rel, "pending", pending("deleted here, still on the server")),
+            Act::DeleteLocal => problem(rel, "pending", pending("deleted on the server, still here")),
+            Act::ShelveRemote => problem(rel, "pending", pending("kept only here, but still on the server")),
+            Act::FreeLocal => problem(rel, "pending", pending("kept only on the server, but still here")),
+            Act::MoveRemote | Act::MoveLocal => {
+                let from = moves.get(rel).cloned().unwrap_or_default();
+                problem(rel, "pending", format!("moved from {from}; not moved on the other side yet"))
+            }
+        }
+    }
+    // Content checks, a few files at a time (each read once, in full).
+    job.files_total.store(hashed.len() as u64, Ordering::Relaxed);
+    job.bytes_total.store(hashed.iter().map(|h| h.1).sum(), Ordering::Relaxed);
+    let checks: Vec<(String, Option<bool>)> = futures::stream::iter(hashed)
+        .map(|(rel, size, h)| {
+            let path = root.join(safe_rel(&rel));
+            async move {
+                let ok =
+                    tokio::task::spawn_blocking(move || matches_server(&path, size, Some(&h))).await.ok().flatten();
+                (rel, size, ok)
+            }
+        })
+        .buffer_unordered(4)
+        .map(|(rel, size, ok)| {
+            job.files_done.fetch_add(1, Ordering::Relaxed);
+            job.bytes_done.fetch_add(size, Ordering::Relaxed);
+            (rel, ok)
+        })
+        .take_while(|_| std::future::ready(!job.cancelled()))
+        .collect()
+        .await;
+    if job.cancelled() {
+        return Err("Stopped".into());
+    }
+    for (rel, ok) in checks {
+        match ok {
+            Some(true) => c.by_hash += 1,
+            None => c.by_stamp += 1,
+            Some(false) => {
+                problem(&rel, "differs", "same size and time, but the content differs from the server's".into())
+            }
+        }
+    }
+    c.in_sync = c.by_hash + c.by_stamp;
+    let order = |k: &str| ["differs", "failed", "held", "pending", "busy"].iter().position(|x| *x == k);
+    problems.sort_by(|a, b| order(&a.kind).cmp(&order(&b.kind)).then(a.rel.cmp(&b.rel)));
+    c.more = problems.len().saturating_sub(LOG_ITEMS);
+    problems.truncate(LOG_ITEMS);
+    c.problems = problems;
+    (c.at, c.ms) = (started.0, started.1.elapsed().as_millis() as u64);
+    Ok(c)
+}
+
 /// One run against `remote` (see the module docs); `scope` = only these paths.
 async fn execute(
     remote: &Arc<Remote>,
@@ -1244,6 +1502,7 @@ async fn execute(
     start: StartJob,
     scope: Option<&HashSet<String>>,
 ) -> Result<String, String> {
+    let started = (now_ms(), std::time::Instant::now());
     let root = PathBuf::from(&p.local);
     let rules = skip_rules(p);
     let mut st = load_state(&p.id);
@@ -1367,6 +1626,11 @@ async fn execute(
     let mut pending = vec![];
     let (mut up, mut down, mut both, mut deleted, mut freed, mut failed) = (0, 0, 0, 0, 0, 0);
     let mut renamed = 0;
+    let mut items: Vec<RunItem> = vec![];
+    let mut item = |rel: &str, what: &str, detail: String| {
+        items.push(RunItem { rel: rel.to_string(), what: what.into(), detail });
+    };
+    let now = now_ms();
     for (rel, act) in &acts {
         let res = results.get(rel);
         match act {
@@ -1382,9 +1646,11 @@ async fn execute(
                     st.base.remove(rel);
                 }
             }
-            Act::Ignore | Act::Wait => {}
+            Act::Ignore => {}
+            Act::Wait => item(rel, "waits", "still being written; the next run takes it".into()),
             Act::DeleteRemote | Act::DeleteLocal if hold => {
                 pending.extend(deletions.iter().filter(|d| &d.rel == rel).cloned());
+                item(rel, "held", String::new());
             }
             Act::Upload | Act::Download | Act::Conflict { .. } | Act::MoveRemote | Act::MoveLocal => match res {
                 Some(Done::Ok(after)) => {
@@ -1392,32 +1658,58 @@ async fn execute(
                     if let (Some(l), Some(r)) = (l, fresh.get(rel)) {
                         st.base.insert(rel.clone(), Base { l, r: r.0.clone() });
                     }
+                    let from = || moves.get(rel).cloned().unwrap_or_default();
                     match act {
-                        Act::Upload => up += 1,
-                        Act::Download => down += 1,
-                        Act::MoveRemote | Act::MoveLocal => renamed += 1,
-                        _ => both += 1,
+                        Act::Upload => (up += 1, item(rel, "uploaded", String::new())).1,
+                        Act::Download => (down += 1, item(rel, "downloaded", String::new())).1,
+                        Act::MoveRemote | Act::MoveLocal => (renamed += 1, item(rel, "moved", from())).1,
+                        Act::Conflict { local_newer: true } => (both += 1, item(rel, "kept-here", String::new())).1,
+                        _ => (both += 1, item(rel, "kept-server", String::new())).1,
                     }
                 }
                 Some(Done::Same) => {
                     if let (Some(l), Some(r)) = (local.get(rel), listed.get(rel)) {
                         st.base.insert(rel.clone(), Base { l: l.0.clone(), r: r.0.clone() });
                     }
+                    item(rel, "same", String::new());
                 }
                 _ => failed += 1,
             },
             Act::DeleteRemote | Act::DeleteLocal | Act::ShelveRemote | Act::FreeLocal => match res {
                 Some(Done::Ok(_) | Done::Same) => {
                     st.base.remove(rel);
-                    if *act == Act::FreeLocal {
-                        freed += 1;
-                    } else {
-                        deleted += 1;
-                    }
+                    let what = match act {
+                        Act::FreeLocal => (freed += 1, "freed").1,
+                        Act::ShelveRemote => (deleted += 1, "removed-server").1,
+                        Act::DeleteRemote => (deleted += 1, "deleted-server").1,
+                        _ => (deleted += 1, "deleted-here").1,
+                    };
+                    item(rel, what, String::new());
                 }
                 _ => failed += 1,
             },
         }
+        // Failed files are remembered (and retried); anything else that ran clears its old failure.
+        match res {
+            Some(Done::Failed(e)) if !job.cancelled() => {
+                let i = st.issues.entry(rel.clone()).or_insert_with(|| Issue { since: now, ..Default::default() });
+                (i.rel, i.what, i.error, i.at) = (rel.clone(), act.verb().into(), e.clone(), now);
+                i.tries += 1;
+                item(rel, "failed", e.clone());
+            }
+            Some(Done::Failed(_)) => {}
+            Some(_) => {
+                st.issues.remove(rel);
+            }
+            None if matches!(act, Act::Keep | Act::Forget | Act::Ignore) => {
+                st.issues.remove(rel);
+            }
+            None => {}
+        }
+    }
+    // Failures of files that are gone from both sides.
+    if scope.is_none() {
+        st.issues.retain(|k, _| acts.iter().any(|(r, _)| r == k));
     }
 
     // Files only on the server, for the left pane's ☁ rows.
@@ -1462,10 +1754,6 @@ async fn execute(
         prune(remote, p, &mut st.versions).await;
     }
     finish();
-    write(&state_path(&p.id), &st)?;
-    if cancelled {
-        return Err("Stopped".into());
-    }
     let mut parts = vec![];
     if up > 0 {
         parts.push(format!("↑ {up}"));
@@ -1491,19 +1779,37 @@ async fn execute(
             n => format!("{n} deletions wait for you"),
         });
     }
-    if failed > 0 {
-        return Err(format!(
-            "{failed} files failed{}",
+    let res = if cancelled {
+        Err("Stopped".to_string())
+    } else if failed > 0 {
+        Err(format!(
+            "{} failed{}",
+            if failed == 1 { "1 file".to_string() } else { format!("{failed} files") },
             if parts.is_empty() { String::new() } else { format!(" ({})", parts.join(", ")) }
-        ));
-    }
-    Ok(if !parts.is_empty() {
-        parts.join(", ")
+        ))
+    } else if !parts.is_empty() {
+        Ok(parts.join(", "))
     } else if scope.is_some() {
-        "Up to date".into()
+        Ok("Up to date".into())
     } else {
-        format!("Up to date ({} files)", local.len())
-    })
+        Ok(format!("Up to date ({} files)", local.len()))
+    };
+    // Problems first, so a long run's log keeps them.
+    items.sort_by_key(|i| !matches!(i.what.as_str(), "failed" | "held" | "waits"));
+    let more = items.len().saturating_sub(LOG_ITEMS);
+    items.truncate(LOG_ITEMS);
+    st.log(RunLog {
+        at: started.0,
+        ms: started.1.elapsed().as_millis() as u64,
+        full: scope.is_none(),
+        ok: res.is_ok(),
+        text: res.clone().unwrap_or_else(|e| e),
+        items,
+        more,
+        ..Default::default()
+    });
+    write(&state_path(&p.id), &st)?;
+    res
 }
 
 /// Applies the waiting (mass) deletions — put aside as versions — or copies those files back.
@@ -1732,6 +2038,8 @@ pub fn sync_save(app: AppHandle, mut pair: Pair) -> Result<Vec<PairView>, String
                 st.cloud.clear();
                 st.rsnap.clear();
                 st.rtags.clear();
+                st.issues.clear();
+                st.check = None;
                 let _ = write(&state_path(&pair.id), &st);
             } else if slot.skip != pair.skip {
                 // Files skipped until now aren't in the saved server listing: list it all again.
@@ -1946,6 +2254,60 @@ pub fn sync_versions(id: String) -> Vec<Version> {
     let mut v = load_state(&id).versions;
     v.sort_by_key(|v| std::cmp::Reverse(v.at));
     v
+}
+
+/// The pair's detail view: failed files, the run log (newest first) and the last check.
+#[tauri::command]
+pub fn sync_status(id: String) -> Status {
+    let st = load_state(&id);
+    let mut runs = st.runs;
+    runs.reverse();
+    Status { files: st.base.len(), issues: st.issues.into_values().collect(), runs, check: st.check }
+}
+
+/// Checks the whole pair (see `verify`); shows as a job while it reads files.
+#[tauri::command]
+pub async fn sync_verify(app: AppHandle, id: String) -> Result<Check, String> {
+    let p = pair(&id).ok_or("That sync pair no longer exists")?;
+    let guard = claim(&id).ok_or("Wait for the running sync to finish")?;
+    let _ = app.emit("sync", &id);
+    let remote = app.state::<AppState>().remote(Some(&p.account))?;
+    let job = Job::new(&app, "sync", format!("Checking {}", p.name), remote.account(), &p.bucket, &p.prefix);
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    job.clone().spawn(app.clone(), async move {
+        let _ = rx.await;
+    });
+    let res = verify(&remote, &p, &job).await;
+    let _ = tx.send(());
+    if let Ok(c) = &res {
+        let mut st = load_state(&id);
+        st.check = Some(c.clone());
+        write(&state_path(&id), &st)?;
+    }
+    drop(guard);
+    let _ = app.emit("sync", &id);
+    res
+}
+
+/// Files whose two copies differ although the last sync matched them: forgotten, so the next run
+/// compares them afresh (identical content stays; otherwise the newer edit wins, the other kept
+/// as a version). Then that run starts.
+#[tauri::command]
+pub fn sync_repair(app: AppHandle, id: String, rels: Vec<String>) -> Result<(), String> {
+    if is_running(&id) {
+        return Err("Wait for the running sync to finish".into());
+    }
+    let mut st = load_state(&id);
+    for r in &rels {
+        st.base.remove(r);
+        st.issues.remove(r);
+    }
+    if let Some(c) = &mut st.check {
+        c.problems.retain(|x| !rels.contains(&x.rel));
+    }
+    write(&state_path(&id), &st)?;
+    kick(&app, &id);
+    Ok(())
 }
 
 /// Puts a version back at its place. The copy there now (if any) becomes a version itself, and the

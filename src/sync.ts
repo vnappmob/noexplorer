@@ -4,6 +4,9 @@
 // with Sync / Only on the server / Only on this computer), the Versions list with Restore, the
 // left pane's right-click items for files in a pair, and the ☁ rows of files kept only on the
 // server. Only a mass deletion waits for the user; everything else is decided and recoverable.
+// Each pair has a detail view: Overview (is it 100% in sync? Verify), Problems (failed files,
+// waiting deletions, differences the check found, with Fix), Activity (every run, file by file)
+// and Versions.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -14,14 +17,29 @@ import { hasContainers } from "./providers";
 import { openRemote } from "./settings";
 import { app, exp } from "./state";
 import type { Pane } from "./pane";
-import type { BucketInfo, Item, SyncMode, SyncPair, SyncPairView, SyncTreeRow, SyncVersion } from "./types";
+import type {
+  BucketInfo,
+  Item,
+  SyncCheck,
+  SyncMode,
+  SyncPair,
+  SyncPairView,
+  SyncRun,
+  SyncRunItem,
+  SyncStatus,
+  SyncTreeRow,
+  SyncVersion,
+} from "./types";
 import { $, esc, fail, fmtSize, plural, toast } from "./util";
 
 let list: SyncPairView[] = [];
 /** The pair being edited (form shown), or null for the list. */
 let editing: SyncPair | null = null;
-/** The Versions list being shown (a pair, optionally one file or folder in it). */
-let versionsOf: { id: string; rel: string } | null = null;
+type Tab = "overview" | "problems" | "activity" | "versions";
+/** The pair whose detail view is shown, its tab, and (Versions) one file or folder in it. */
+let detail: { id: string; tab: Tab; rel: string } | null = null;
+/** Runs expanded in the Activity tab (by start time). */
+const openRuns = new Set<number>();
 
 const accountName = (id: string) => app.settings.profiles.find((p) => p.id === id)?.name ?? "Removed account";
 const baseName = (p: string) =>
@@ -31,6 +49,34 @@ const baseName = (p: string) =>
     .pop() || p;
 const remotePath = (p: SyncPair) => `${accountName(p.account)} · ${p.bucket}/${p.prefix}`;
 const pendingCount = () => list.reduce((n, p) => n + p.pending.length, 0);
+const issueCount = () => list.reduce((n, p) => n + p.issues, 0);
+
+/** A pair's state in a few words, for its card and the detail header. */
+function statusOf(p: SyncPairView): { kind: "ok" | "warn" | "err" | "busy" | "idle"; title: string; sub: string } {
+  if (p.running) return { kind: "busy", title: "Syncing…", sub: "" };
+  if (p.pending.length)
+    return { kind: "err", title: `${plural(p.pending.length, "deletion")} wait for you`, sub: "See Problems" };
+  if (p.issues)
+    return { kind: "err", title: `${plural(p.issues, "file")} couldn't sync`, sub: "Retried automatically" };
+  if (p.last && !p.last.ok) return { kind: "err", title: "Last run failed", sub: p.last.text };
+  if (!p.last) return { kind: "idle", title: "Never synced", sub: "" };
+  if (p.checked && p.check_problems)
+    return { kind: "warn", title: `Last check found ${plural(p.check_problems, "difference")}`, sub: "See Problems" };
+  const files = `${plural(p.files, "file")} in sync`;
+  if (p.checked && p.checked >= (p.changed ?? 0))
+    return { kind: "ok", title: "100% in sync", sub: `${files} · verified ${when(p.checked)}` };
+  return {
+    kind: "ok",
+    title: "In sync",
+    sub: p.checked ? `${files} · last verified ${when(p.checked)}` : `${files} · not verified yet`,
+  };
+}
+
+const STATUS_ICON = { ok: "check", warn: "info", err: "x", busy: "refresh", idle: "info" } as const;
+function statusChip(p: SyncPairView) {
+  const s = statusOf(p);
+  return `<span class="sy-st ${s.kind}" title="${esc(s.sub)}">${icon(STATUS_ICON[s.kind])} ${esc(s.title)}</span>`;
+}
 
 function when(t: number) {
   const m = Math.round((Date.now() - t) / 60000);
@@ -88,14 +134,9 @@ function dlg() {
   return d;
 }
 
-function render() {
-  const body = $("sy-body");
-  if (versionsOf) return renderVersions(body, versionsOf);
-  if (editing) return renderForm(body, editing);
-  const items = list
-    .map((p) => {
-      const pend = p.pending.length
-        ? `<div class="sy-pend">
+const pendBlock = (p: SyncPairView) =>
+  p.pending.length
+    ? `<div class="sy-pend">
             <b>${plural(p.pending.length, "file")} deleted on one side at once</b>
             <small>That many at once usually means a disk or folder went missing, so they wait for you.</small>
             <ul>${p.pending
@@ -113,24 +154,31 @@ function render() {
             </div>
             <small>Deleted copies are kept in Versions for 30 days.</small>
           </div>`
-        : "";
+    : "";
+
+function render(): void | Promise<void> {
+  const body = $("sy-body");
+  if (editing) return renderForm(body, editing);
+  if (detail) return renderDetail(body, detail);
+  const items = list
+    .map((p) => {
       const last = p.running
-        ? `<span class="sy-run">Syncing…</span>`
+        ? ""
         : p.last
           ? `<span class="${p.last.ok ? "" : "sy-err"}">${esc(p.last.text)} · ${when(p.last.at)}</span>`
-          : "Never run";
+          : "";
       return `<li class="sy-item${p.enabled ? "" : " off"}">
         <div class="sy-top">
-          <div class="sy-name"><b>${esc(p.name)}</b><small title="${esc(p.local)}">${esc(baseName(p.local))} ${ARROW[p.direction]} ${esc(remotePath(p))}</small></div>
+          <button type="button" class="sy-name sy-open" data-act="details" data-id="${p.id}"><b>${esc(p.name)}</b><small title="${esc(p.local)}">${esc(baseName(p.local))} ${ARROW[p.direction]} ${esc(remotePath(p))}</small></button>
+          ${statusChip(p)}
           <label class="sy-on" title="${p.enabled ? "On" : "Paused"}"><input type="checkbox" class="switch" data-act="toggle" data-id="${p.id}"${p.enabled ? " checked" : ""} /></label>
         </div>
         <div class="sy-meta"><span>${icon("refresh")} ${esc(triggers(p))}<br />${esc(rules(p))}${p.cloud ? ` · ☁ ${plural(p.cloud, "file")} only on the server` : ""}</span>${last}</div>
-        ${pend}
         <div class="sy-btns">
           <button type="button" class="primary" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>Sync now</button>
+          <button type="button" data-act="details" data-id="${p.id}">Details</button>
           <button type="button" data-act="show" data-id="${p.id}">Show folders</button>
           <button type="button" data-act="edit" data-id="${p.id}">Edit</button>
-          <button type="button" data-act="versions" data-id="${p.id}">Versions${p.versions ? ` (${p.versions})` : ""}</button>
           <span class="spacer"></span>
           <button type="button" class="ib" data-act="remove" data-id="${p.id}" title="Remove pair" aria-label="Remove pair">${icon("trash")}</button>
         </div>
@@ -268,9 +316,14 @@ async function refresh() {
     return fail(e);
   }
   const n = pendingCount();
+  const bad = issueCount();
   const b = $("btn-sync");
-  b.classList.toggle("badge", n > 0);
-  b.title = n ? `Sync folders: ${plural(n, "deletion")} wait for you` : "Sync folders";
+  b.classList.toggle("badge", n + bad > 0);
+  b.title = n
+    ? `Sync folders: ${plural(n, "deletion")} wait for you`
+    : bad
+      ? `Sync folders: ${plural(bad, "file")} couldn't sync`
+      : "Sync folders";
   if (document.getElementById("sync")?.hasAttribute("open")) render();
 }
 
@@ -281,9 +334,21 @@ async function onClick(ev: Event) {
   const act = t.dataset.act;
   try {
     if (act === "new") return newPair();
-    if (act === "cancel" || act === "back") {
+    if (act === "cancel") {
       editing = null;
-      versionsOf = null;
+      return render();
+    }
+    if (act === "back") {
+      detail = null;
+      return render();
+    }
+    if (act === "tab" && detail) {
+      detail = { ...detail, tab: t.dataset.tab as Tab, rel: "" };
+      return render();
+    }
+    if (act === "run") {
+      const at = Number(t.dataset.at);
+      if (!openRuns.delete(at)) openRuns.add(at);
       return render();
     }
     if (act === "tree-toggle") return toggleTree(t.dataset.rel ?? "");
@@ -295,8 +360,39 @@ async function onClick(ev: Event) {
     else if (act === "now") toast(`“${p.name}”: ${await invoke<string>("sync_now", { id: p.id })}`);
     else if (act === "show") await Promise.all([local.go(p.local), openRemote(p.account, p.bucket, p.prefix)]);
     else if (act === "edit") editing = { ...p, modes: { ...(p.modes ?? {}) } };
-    else if (act === "versions") versionsOf = { id: p.id, rel: "" };
-    else if (act === "restore") {
+    else if (act === "details") detail = { id: p.id, tab: "overview", rel: "" };
+    else if (act === "all-versions") detail = { id: p.id, tab: "versions", rel: "" };
+    else if (act === "verify") {
+      const run = invoke<SyncCheck>("sync_verify", { id: p.id });
+      await refresh(); // shows "Checking…"
+      const c = await run;
+      const bad = c.problems.length + c.more;
+      toast(
+        bad
+          ? `“${p.name}”: ${plural(bad, "file")} not in sync (see Problems)`
+          : `“${p.name}”: 100% in sync, ${plural(c.in_sync, "file")} checked`,
+        bad > 0,
+      );
+      if (detail?.id === p.id) detail = { ...detail, tab: bad ? "problems" : "overview" };
+    } else if (act === "repair" || act === "repair-all") {
+      const rels =
+        act === "repair"
+          ? [t.dataset.rel ?? ""]
+          : (status?.check?.problems ?? []).filter((x) => x.kind === "differs").map((x) => x.rel);
+      if (
+        !confirm(
+          `Compare ${rels.length === 1 ? `“${fileOf(rels[0])}”` : plural(rels.length, "file")} again and sync? Identical content stays; otherwise the newer copy wins and the other is kept in Versions.`,
+        )
+      )
+        return;
+      await invoke("sync_repair", { id: p.id, rels });
+      toast("Syncing those files again…");
+    } else if (act === "reveal") {
+      const rel = t.dataset.rel ?? "";
+      const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+      dlg().close();
+      await local.go(dir ? `${p.local.replace(/[\\/]+$/, "")}/${dir}` : p.local);
+    } else if (act === "restore") {
       const v = (await invoke<SyncVersion[]>("sync_versions", { id: p.id })).find((x) => x.id === t.dataset.v);
       if (!v) return;
       if (
@@ -401,7 +497,7 @@ async function fillFrom(f: HTMLFormElement, act: string) {
 /** Opens the Sync folders window. */
 export async function openSync() {
   editing = null;
-  versionsOf = null;
+  detail = null;
   await refresh();
   render();
   dlg().showModal();
@@ -457,6 +553,184 @@ export function setupSync() {
   show();
 }
 
+// ---------- Detail view ----------
+
+/** The status shown in the detail view (fetched on each render of it). */
+let status: SyncStatus | null = null;
+
+const ITEM: Record<SyncRunItem["what"], [string, string]> = {
+  uploaded: ["↑", "Uploaded"],
+  downloaded: ["↓", "Downloaded"],
+  "kept-here": ["⇄", "Edited on both sides: this computer's newer copy kept"],
+  "kept-server": ["⇄", "Edited on both sides: the server's newer copy kept"],
+  moved: ["→", "Moved"],
+  "deleted-server": ["✕", "Deleted on the server (deleted here)"],
+  "deleted-here": ["✕", "Deleted here (deleted on the server)"],
+  "removed-server": ["✕", "Removed from the server (kept only here)"],
+  freed: ["☁", "Now only on the server"],
+  same: ["=", "Already identical, nothing copied"],
+  waits: ["…", "Waits: still being written"],
+  held: ["!", "Deletion waits for you"],
+  failed: ["!", "Failed"],
+};
+const KIND: Record<string, string> = {
+  differs: "Content differs",
+  failed: "Failed",
+  held: "Waits for you",
+  pending: "Not synced yet",
+  busy: "Being written",
+};
+
+const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
+const dirOf = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
+const fileRow = (rel: string, right = "") =>
+  `<span class="sy-f" title="${esc(rel)}"><b>${esc(fileOf(rel))}</b>${dirOf(rel) ? `<small>${esc(dirOf(rel))}</small>` : ""}</span>${right}`;
+
+async function renderDetail(body: HTMLElement, d: { id: string; tab: Tab; rel: string }): Promise<void> {
+  const p = list.find((x) => x.id === d.id);
+  if (!p) {
+    detail = null;
+    return render();
+  }
+  try {
+    status = await invoke<SyncStatus>("sync_status", { id: p.id });
+  } catch (e) {
+    return fail(e);
+  }
+  if (detail !== d) return; // left (or re-rendered) meanwhile
+  const st = statusOf(p);
+  const problems = p.pending.length + status.issues.length + (status.check?.problems.length ?? 0);
+  const tab = (t: Tab, label: string, n = 0) =>
+    `<button type="button" role="tab" class="sy-tab${d.tab === t ? " on" : ""}" aria-selected="${d.tab === t}" data-act="tab" data-tab="${t}" data-id="${p.id}">${label}${n ? ` <span class="sy-n">${n}</span>` : ""}</button>`;
+  body.innerHTML = `<div class="sy-vhead">
+      <button type="button" data-act="back">${icon("arrowLeft")} All pairs</button>
+      <div class="sy-name"><b>${esc(p.name)}</b><small title="${esc(p.local)}">${esc(p.local)} ${ARROW[p.direction]} ${esc(remotePath(p))}</small></div>
+    </div>
+    <div class="sy-banner ${st.kind}">
+      <span class="sy-bicon">${icon(STATUS_ICON[st.kind])}</span>
+      <div><b>${esc(st.title)}</b><small>${esc(st.sub)}</small></div>
+      <span class="spacer"></span>
+      <button type="button" data-act="verify" data-id="${p.id}"${p.running ? " disabled" : ""}>Verify</button>
+      <button type="button" class="primary" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>Sync now</button>
+    </div>
+    <div class="sy-tabs" role="tablist">${tab("overview", "Overview")}${tab("problems", "Problems", problems)}${tab("activity", "Activity")}${tab("versions", "Versions", p.versions)}</div>
+    <div class="sy-tabbody" id="sy-tab"></div>`;
+  const el = $("sy-tab");
+  if (d.tab === "overview") el.innerHTML = overview(p, status);
+  else if (d.tab === "problems") el.innerHTML = problemsTab(p, status);
+  else if (d.tab === "activity") el.innerHTML = activity(p, status.runs);
+  else await renderVersions(el, { id: p.id, rel: d.rel });
+}
+
+function overview(p: SyncPairView, s: SyncStatus) {
+  const c = s.check;
+  const stat = (n: number | string, label: string, cls = "") =>
+    `<div class="sy-stat ${cls}"><b>${typeof n === "number" ? n.toLocaleString() : esc(n)}</b><small>${label}</small></div>`;
+  const stats = [
+    stat(s.files, "in sync", "ok"),
+    stat(p.cloud, "☁ only on the server"),
+    stat(c ? c.only_here : "–", "only on this computer"),
+    stat(s.issues.length, "failed", s.issues.length ? "err" : ""),
+    stat(p.pending.length, "deletions waiting", p.pending.length ? "err" : ""),
+    stat(p.versions, "versions kept"),
+  ].join("");
+  const check = c
+    ? `<div class="sy-sec">
+        <b>Last check · ${esc(when(c.at))}</b>
+        <div class="sy-bar" title="${c.by_hash} by checksum, ${c.by_stamp} by size and time, ${c.problems.length + c.more} not in sync">
+          <i class="h" style="flex:${c.by_hash}"></i><i class="t" style="flex:${c.by_stamp}"></i><i class="x" style="flex:${c.problems.length + c.more}"></i>
+        </div>
+        <ul class="sy-legend">
+          <li><i class="h"></i>${c.by_hash.toLocaleString()} confirmed by checksum <small>the file here was read and matches the server's hash</small></li>
+          <li><i class="t"></i>${c.by_stamp.toLocaleString()} by size and time <small>the server gives no hash for these; size and time match the last transfer</small></li>
+          <li><i class="x"></i>${(c.problems.length + c.more).toLocaleString()} not in sync${c.problems.length + c.more ? ` <button type="button" class="link" data-act="tab" data-tab="problems" data-id="${p.id}">See Problems</button>` : ""}</li>
+        </ul>
+        <small class="sy-hint">${[
+          c.only_server && `${plural(c.only_server, "file")} kept only on the server`,
+          c.only_here && `${plural(c.only_here, "file")} kept only here`,
+          c.one_way && `${plural(c.one_way, "file")} left alone by the one-way rule`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}${c.only_server || c.only_here || c.one_way ? " · " : ""}took ${secs(c.ms)}</small>
+      </div>`
+    : `<div class="sy-sec"><b>Not verified yet</b><small class="sy-hint">Verify compares every file on both sides without changing anything. Where the server gives a checksum, the file here is read and checked against it.</small></div>`;
+  const last = s.runs[0];
+  return `<div class="sy-stats">${stats}</div>
+    ${check}
+    <div class="sy-sec">
+      <b>Last run${last ? ` · ${esc(when(last.quiet ? last.quiet_at : last.at))}` : ""}</b>
+      <small class="sy-hint">${last ? `${esc(last.text)} · ${last.full ? "whole folder compared" : "changes here only"}` : "Never run"}</small>
+      <small class="sy-hint">${esc(triggers(p))} · ${esc(rules(p))}</small>
+    </div>`;
+}
+
+function problemsTab(p: SyncPairView, s: SyncStatus) {
+  const parts: string[] = [];
+  if (p.pending.length) parts.push(pendBlock(p));
+  if (s.issues.length)
+    parts.push(`<div class="sy-sec">
+      <b>${plural(s.issues.length, "file")} couldn't sync</b>
+      <small class="sy-hint">Each run tries them again; NoExplorer also retries by itself after 1, 4 and 16 minutes.</small>
+      <ul class="sy-files">${s.issues
+        .map(
+          (i) => `<li>${fileRow(i.rel)}
+            <small class="sy-why err">Couldn't ${esc(i.what)}: ${esc(i.error)}</small>
+            <small class="sy-why">${i.tries > 1 ? `${i.tries} tries since ${esc(when(i.since))}` : `failed ${esc(when(i.at))}`}</small>
+            <button type="button" class="link" data-act="reveal" data-id="${p.id}" data-rel="${esc(i.rel)}">Show</button></li>`,
+        )
+        .join("")}</ul>
+      <div class="sy-btns"><button type="button" class="primary" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>Try again now</button></div>
+    </div>`);
+  const c = s.check;
+  if (c?.problems.length) {
+    const differs = c.problems.filter((x) => x.kind === "differs").length;
+    parts.push(`<div class="sy-sec">
+      <b>Found by the check ${esc(when(c.at))}</b>
+      <ul class="sy-files">${c.problems
+        .map(
+          (x) => `<li>${fileRow(x.rel)}
+            <small class="sy-why ${x.kind === "differs" || x.kind === "failed" ? "err" : ""}"><b>${esc(KIND[x.kind] ?? x.kind)}</b>: ${esc(x.detail)}</small>
+            ${x.kind === "differs" ? `<button type="button" data-act="repair" data-id="${p.id}" data-rel="${esc(x.rel)}">Fix</button>` : ""}</li>`,
+        )
+        .join("")}${c.more ? `<li><small>… and ${c.more} more</small></li>` : ""}</ul>
+      <div class="sy-btns">
+        ${differs > 1 ? `<button type="button" class="primary" data-act="repair-all" data-id="${p.id}">Fix all ${differs}</button>` : ""}
+        <button type="button" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>Sync now</button>
+        <button type="button" data-act="verify" data-id="${p.id}"${p.running ? " disabled" : ""}>Check again</button>
+      </div>
+      <small class="sy-hint">“Not synced yet” goes with the next run. “Content differs” means a copy changed without its size or time changing (a disk or server problem): Fix compares the two again and keeps the newer, the other goes into Versions.</small>
+    </div>`);
+  }
+  return parts.length
+    ? parts.join("")
+    : `<p class="sy-empty sy-good">${icon("check")} Nothing needs your attention.${s.check ? "" : " Verify checks every file."}</p>`;
+}
+
+function activity(p: SyncPairView, runs: SyncRun[]) {
+  if (!runs.length) return `<p class="sy-empty">No runs yet.</p>`;
+  return `<ul class="sy-runs">${runs
+    .map((r) => {
+      const open = openRuns.has(r.at);
+      const n = r.items.length + r.more;
+      const items = open
+        ? `<ul class="sy-files">${r.items
+            .map((i) => {
+              const [mark, label] = ITEM[i.what] ?? ["·", i.what];
+              const detail = i.what === "moved" ? `from ${i.detail}` : (i.detail ?? "");
+              return `<li class="w-${i.what}"><span class="sy-mark">${esc(mark)}</span>${fileRow(i.rel)}<small class="sy-why${i.what === "failed" ? " err" : ""}">${esc(label)}${detail ? `: ${esc(detail)}` : ""}</small></li>`;
+            })
+            .join("")}${r.more ? `<li><small>… and ${r.more} more</small></li>` : ""}</ul>`
+        : "";
+      return `<li class="sy-runrow${r.ok ? "" : " bad"}">
+        <button type="button" class="sy-runhead" data-act="run" data-at="${r.at}" data-id="${p.id}"${n ? ` aria-expanded="${open}"` : " disabled"}>
+          <span class="sy-mark">${r.ok ? icon("check") : icon("x")}</span>
+          <span class="sy-runtext"><b>${esc(r.text)}</b><small>${esc(new Date(r.at).toLocaleString())} · ${r.full ? "whole folder" : "changes here"} · ${secs(r.ms)}${r.quiet ? ` · then ${plural(r.quiet, "more check")} with nothing to do, last ${esc(when(r.quiet_at))}` : ""}</small></span>
+          ${n ? `<small class="sy-n">${n}</small>${icon(open ? "chevDown" : "chevRight")}` : ""}
+        </button>${items}</li>`;
+    })
+    .join("")}</ul>`;
+}
+
 // ---------- Versions ----------
 
 const fileOf = (rel: string) => rel.split("/").pop() || rel;
@@ -467,12 +741,8 @@ const WHY: Record<SyncVersion["why"], string> = {
   "only here": "Server copy of something kept only here",
 };
 
-async function renderVersions(body: HTMLElement, v: { id: string; rel: string }) {
-  const p = list.find((x) => x.id === v.id);
-  body.innerHTML = `<div class="sy-vhead">
-      <button type="button" data-act="back">${icon("arrowLeft")} Back</button>
-      <b>Versions · ${esc(p?.name ?? "")}</b>${v.rel ? `<small>${esc(v.rel)}</small>` : ""}
-    </div>
+async function renderVersions(el: HTMLElement, v: { id: string; rel: string }) {
+  el.innerHTML = `${v.rel ? `<div class="sy-filter">Only <code>${esc(v.rel)}</code> <button type="button" class="link" data-act="all-versions" data-id="${esc(v.id)}">Show all</button></div>` : ""}
     <ul class="sy-vlist" id="sy-vlist"><li class="sy-empty">Loading…</li></ul>
     <p class="sy-note">Versions are kept for 30 days. On this computer they are compressed (at most 2 GB per pair); on the server they are moved into the pair's hidden <code>.noexplorer-versions</code> folder.</p>`;
   let all: SyncVersion[] = [];
@@ -481,9 +751,10 @@ async function renderVersions(body: HTMLElement, v: { id: string; rel: string })
   } catch (e) {
     return fail(e);
   }
-  if (versionsOf !== v) return; // left meanwhile
+  const ul = document.getElementById("sy-vlist");
+  if (!ul || !el.contains(ul)) return; // left meanwhile
   const mine = v.rel ? all.filter((x) => x.rel === v.rel || x.rel.startsWith(`${v.rel}/`)) : all;
-  $("sy-vlist").innerHTML = mine.length
+  ul.innerHTML = mine.length
     ? mine
         .map((x) => {
           const dir = x.rel.includes("/") ? x.rel.slice(0, x.rel.lastIndexOf("/")) : "";
@@ -500,7 +771,7 @@ async function renderVersions(body: HTMLElement, v: { id: string; rel: string })
 /** Opens the Versions list of a pair (or of one file or folder in it). */
 export async function openVersions(id: string, rel = "") {
   editing = null;
-  versionsOf = { id, rel };
+  detail = { id, tab: "versions", rel };
   await refresh();
   render();
   const d = dlg();

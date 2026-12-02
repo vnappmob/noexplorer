@@ -3555,9 +3555,18 @@ button.danger.subtle:hover:not(:disabled) {
   justify-content: space-between;
 }
 .sy-meta .i {
+  display: inline-block;
   width: 1em;
   height: 1em;
   vertical-align: -0.15em;
+}
+.sy-btns button,
+.sy-foot button,
+.sy-banner button,
+.sy-vhead > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .sy-run {
   color: var(--accent);
@@ -3780,4 +3789,341 @@ button.danger.subtle:hover:not(:disabled) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+/* Sync: status chips, the pair's detail view (banner, tabs, stats, problems, activity) */
+.sy-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--bg2);
+}
+.sy-st .i {
+  width: 1em;
+  height: 1em;
+}
+.sy-st.ok,
+.sy-banner.ok .sy-bicon {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+}
+.sy-st.warn,
+.sy-banner.warn .sy-bicon {
+  color: var(--bucket-ink);
+  background: var(--bucket-soft);
+}
+.sy-st.err,
+.sy-banner.err .sy-bicon {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.sy-st.busy,
+.sy-banner.busy .sy-bicon {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.sy-open {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sy-open:hover b {
+  text-decoration: underline;
+}
+.sy-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.sy-banner > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sy-banner b {
+  font-size: calc(var(--fs) + 3px);
+}
+.sy-banner small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sy-bicon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--bg2);
+}
+.sy-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+.sy-tab {
+  border: 0;
+  background: none;
+  padding: 8px 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sy-tab.on {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.sy-n {
+  min-width: 1.6em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--fg2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: center;
+}
+.sy-tabbody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sy-tabbody .sy-sec > b {
+  font-size: var(--fs-sm);
+}
+.sy-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.sy-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.sy-stat b {
+  font-size: calc(var(--fs) + 6px);
+  font-variant-numeric: tabular-nums;
+}
+.sy-stat small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.sy-stat.ok b {
+  color: var(--ok);
+}
+.sy-stat.err b {
+  color: var(--danger);
+}
+.sy-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--line);
+}
+.sy-bar i,
+.sy-legend i {
+  display: block;
+}
+.sy-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+.sy-legend li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sy-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+  align-self: center;
+}
+.sy-legend small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.sy-bar .h,
+.sy-legend .h {
+  background: var(--ok);
+}
+.sy-bar .t,
+.sy-legend .t {
+  background: color-mix(in srgb, var(--ok) 45%, var(--line));
+}
+.sy-bar .x,
+.sy-legend .x {
+  background: var(--danger);
+}
+.sy-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+}
+.sy-files li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 8px;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+.sy-files li:hover {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+.sy-files li > .sy-f {
+  grid-column: 2;
+}
+.sy-files li > .sy-why {
+  grid-column: 2;
+}
+.sy-files li > button {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+.sy-f {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.sy-f b {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sy-f small,
+.sy-why {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sy-why.err {
+  color: var(--danger);
+  white-space: normal;
+}
+.sy-mark {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 1.4em;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 600;
+}
+.sy-files .w-uploaded .sy-mark,
+.sy-files .w-downloaded .sy-mark,
+.sy-files .w-moved .sy-mark {
+  color: var(--accent);
+}
+.sy-files .w-failed .sy-mark,
+.sy-files .w-held .sy-mark {
+  color: var(--danger);
+}
+.sy-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sy-runrow {
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.sy-runrow .sy-files {
+  padding: 0 8px 8px;
+}
+.sy-runhead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 8px 10px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  white-space: normal;
+  height: auto;
+}
+.sy-runhead:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.sy-runhead .sy-mark {
+  color: var(--ok);
+}
+.sy-runrow.bad .sy-runhead .sy-mark,
+.sy-runrow.bad .sy-runtext b {
+  color: var(--danger);
+}
+.sy-runtext {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sy-runtext b {
+  font-weight: 500;
+}
+.sy-runtext small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.sy-good {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+  padding: 16px 0;
+}
+.sy-filter {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.sy-vhead .sy-name {
+  flex: 1;
 }

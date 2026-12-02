@@ -248,6 +248,29 @@ fn vault_keeps_versions_compressed_and_restores_them() {
 }
 
 #[test]
+fn quiet_runs_fold_into_one_log_entry() {
+    let mut st = PairState::default();
+    let quiet = |at| RunLog { at, ok: true, text: "Up to date".into(), ..Default::default() };
+    st.log(quiet(1));
+    st.log(quiet(2));
+    st.log(quiet(3));
+    assert_eq!((st.runs.len(), st.runs[0].quiet, st.runs[0].quiet_at), (1, 2, 3));
+    st.log(RunLog {
+        at: 4,
+        ok: true,
+        items: vec![RunItem { rel: "a".into(), what: "uploaded".into(), ..Default::default() }],
+        ..Default::default()
+    });
+    st.log(quiet(5));
+    assert_eq!(st.runs.len(), 3);
+    for i in 0..100 {
+        st.log(RunLog { at: 10 + i, text: "failed".into(), ..Default::default() });
+    }
+    assert_eq!(st.runs.len(), LOG_RUNS);
+    assert_eq!(st.runs.last().unwrap().at, 109);
+}
+
+#[test]
 fn next_due_picks_the_earliest() {
     use chrono::TimeZone;
     let now = chrono::Local.with_ymd_and_hms(2026, 12, 2, 7, 30, 0).unwrap();
@@ -475,6 +498,50 @@ async fn sync_roundtrip() {
     assert!(read_remote("moved/s1.txt").await.is_none());
     assert_eq!(read_remote("renamed/deep/b2.txt").await.unwrap(), b"changed deep on the server");
     assert!(run(pair.clone(), None).await.starts_with("Up to date"));
+
+    // 12. The log says what each run did, file by file; quiet runs fold into one entry.
+    let runs = load_state(&pair.id).runs;
+    let moved = runs.iter().rev().find(|r| r.text == "41 moved or renamed").unwrap();
+    assert_eq!(moved.items.len(), 41);
+    assert!(moved.items.iter().all(|i| i.what == "moved" && i.detail.starts_with("moved/")));
+    assert!(runs.last().unwrap().quiet == 0 && runs.last().unwrap().items.is_empty());
+    let job = Job::untracked("sync", "t".into(), "", "", "");
+
+    // 13. Verify: everything in sync; a change here not synced yet is reported, nothing is changed.
+    let c = verify(&remote, &pair, &job).await.unwrap();
+    println!("check: {} in sync ({} by hash), {:?}", c.in_sync, c.by_hash, c.problems);
+    assert!(c.problems.is_empty());
+    assert_eq!(c.in_sync, load_state(&pair.id).base.len());
+    assert_eq!(c.only_here, 1, "a.txt is kept only here");
+    tick().await;
+    std::fs::write(root.join("renamed/s1.txt"), b"edited, not synced").unwrap();
+    tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+    let c = verify(&remote, &pair, &job).await.unwrap();
+    assert_eq!(c.problems.len(), 1);
+    assert_eq!((c.problems[0].rel.as_str(), c.problems[0].kind.as_str()), ("renamed/s1.txt", "pending"));
+    assert_eq!(read_remote("renamed/s1.txt").await.unwrap(), b"small 1", "a check changes nothing");
+
+    // 14. A file that can't be read fails, is remembered with its error, and clears once it syncs.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let f = root.join("renamed/s1.txt");
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o000)).unwrap();
+        tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+        let start: StartJob = Box::new(|_| (Arc::new(Job::untracked("sync", "t".into(), "", "", "")), Box::new(|| ())));
+        let r = execute(&remote, &pair, start, None).await;
+        assert_eq!(r.unwrap_err(), "1 file failed");
+        let st = load_state(&pair.id);
+        let i = &st.issues["renamed/s1.txt"];
+        assert_eq!((i.what.as_str(), i.tries), ("upload", 1));
+        assert!(st.runs.last().unwrap().items.iter().any(|x| x.what == "failed" && x.rel == "renamed/s1.txt"));
+        let c = verify(&remote, &pair, &job).await.unwrap();
+        assert_eq!(c.problems[0].kind, "failed");
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(run(pair.clone(), None).await, "↑ 1");
+        assert!(load_state(&pair.id).issues.is_empty());
+        assert!(verify(&remote, &pair, &job).await.unwrap().problems.is_empty());
+    }
 
     let all: Vec<String> = remote.list_files("Files", &prefix).await.unwrap().into_iter().map(|e| e.key).collect();
     remote.delete("Files", all, None).await.unwrap();

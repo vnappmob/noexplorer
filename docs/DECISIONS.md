@@ -1412,6 +1412,21 @@ folder) instead of taking the open panes.
   the 1,000 files 6 vs 12 at once: 8.8/7.7, 7.6/6.9, 8.7/9.2 s, no clear gain against a local
   server (PHP-bound); the gain over real network latency isn't measured. The Nextcloud desktop
   client wasn't benchmarked: it can't be driven from a test, so no comparison is claimed.
+**Update 2026-12-02 (phase 3: what synced, what failed, is it all in sync).** The maintainer
+wanted the sync window to say file by file what happened and whether the end state is really
+100%. Each run now records what it did with every file (`RunLog`, 40 runs, 500 files each, problems
+first; runs with nothing to do fold into one entry so the log isn't drowned by timer checks).
+Failed files stay in the pair's state (`Issue`: what, the error, first/last try, count) until they
+sync, and are retried by themselves after 1, 4 and 16 min. **Verify** (`sync_verify`) lists both
+sides in full (never the ETag snapshot) and runs the same plan without acting; files in step are
+confirmed by reading the local file against the server's hash when the server gives one
+(Nextcloud `oc:checksums`, S3 single-part ETags…), else by size + time. "100% in sync" is shown
+only for a check with no problems newer than the last run that changed or failed something. A file whose stamps match but
+whose content differs is fixed by forgetting its base (`sync_repair`): the next run compares it
+afresh (identical stays, else newer wins, the other kept as a version). Verify holds the pair's
+run lock, so a run and a check never write the state at the same time. Checked against
+`rclone serve webdav` (which gives no hashes: all "by size and time") and in a browser mock;
+real Nextcloud checksums only by the maintainer.
 **Not yet.** OneDrive delta queries, push from servers (Nextcloud notify_push), merging text
 edited on both sides, a real-network comparison with the Nextcloud client.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).

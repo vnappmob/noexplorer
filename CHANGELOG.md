@@ -5,6 +5,23 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Sync folders: see exactly where each pair stands.** Each pair shows its state at a glance
+  (100% in sync, files that couldn't sync, differences found) and opens a detail view:
+  **Overview** (counts, the last check and the last run), **Problems** (failed files with the
+  server's error and how often they were tried, deletions waiting for you, differences the check
+  found, each with what to do), **Activity** (every run, file by file: uploaded, downloaded, which
+  copy won, moved, deleted, failed) and **Versions**.
+- **Verify**: compares every file on both sides without changing anything. Where the server gives
+  a checksum, the file here is read and checked against it; the rest count by size and time. Files
+  whose content differs although size and time match can be fixed with one click.
+- **Failed files try again by themselves** after 1, 4 and 16 minutes, and stay listed with their
+  error until they sync.
+
+### Fixed
+- An unreadable file no longer leaves a partial copy on WebDAV servers that keep broken uploads.
+- Buttons with icons in the Sync folders window keep the icon beside the label.
+
 ## [0.4.47] - 2026-12-02
 
 ### Changed

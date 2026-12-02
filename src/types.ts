@@ -257,4 +257,67 @@ export type SyncPairView = SyncPair & {
   /** How many versions are kept, and how many files are only on the server. */
   versions: number;
   cloud: number;
+  /** Files in sync after the last run, files that failed, the last check (when, problems found). */
+  files: number;
+  issues: number;
+  checked: number | null;
+  check_problems: number;
+  /** When a run last changed or failed something. */
+  changed: number | null;
 };
+
+/** `sync::Issue`: a file the last runs couldn't sync (retried by later runs). */
+export type SyncIssue = { rel: string; what: string; error: string; since: number; at: number; tries: number };
+
+/** `sync::RunItem`: what a run did with one file. */
+export type SyncRunItem = {
+  rel: string;
+  what:
+    | "uploaded"
+    | "downloaded"
+    | "kept-here"
+    | "kept-server"
+    | "moved"
+    | "deleted-server"
+    | "deleted-here"
+    | "removed-server"
+    | "freed"
+    | "same"
+    | "waits"
+    | "held"
+    | "failed";
+  detail?: string;
+};
+
+/** `sync::RunLog`: one run; `quiet` = runs with nothing to do folded into it since. */
+export type SyncRun = {
+  at: number;
+  ms: number;
+  full: boolean;
+  ok: boolean;
+  text: string;
+  items: SyncRunItem[];
+  more: number;
+  quiet: number;
+  quiet_at: number;
+};
+
+/** `sync::CheckItem`: something the last check found not in sync. */
+export type SyncCheckItem = { rel: string; kind: "differs" | "failed" | "held" | "pending" | "busy"; detail: string };
+
+/** `sync::Check`: the last full check (Verify). */
+export type SyncCheck = {
+  at: number;
+  ms: number;
+  in_sync: number;
+  by_hash: number;
+  by_stamp: number;
+  only_server: number;
+  only_here: number;
+  one_way: number;
+  problems: SyncCheckItem[];
+  more: number;
+};
+
+/** `sync::Status`: a pair's detail view. */
+export type SyncStatus = { files: number; issues: SyncIssue[]; runs: SyncRun[]; check: SyncCheck | null };

@@ -460,6 +460,8 @@ impl Dav {
         size: u64,
         job: &Job,
     ) -> Result<(), String> {
+        // Fail before the request: a stream that breaks mid-PUT leaves a partial file on some servers.
+        std::fs::File::open(path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
         self.ensure_parents(key).await?;
         if self.nextcloud && size > CHUNK {
             return self.upload_chunked(key, path, size, job).await;
