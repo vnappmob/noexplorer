@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.46] - 2026-12-02
+
 ### Changed
 - **Sync folders decides for you, and keeps versions.** Edited on both sides: the copy edited last
   wins, and identical content is no conflict at all; no more "(conflict)" copies in your folder.
