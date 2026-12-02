@@ -51,7 +51,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `remote.rs` | Browsing commands | Thin wrappers over `Remote`: `list_buckets`, `list`, `remote_size`, `presign`, `media_url`, `read_text`, `mkdir`, `delete` |
 | `stream.rs` | Media stream | Loopback HTTP server on 127.0.0.1 (random port, secret token in the path) that relays a provider's ranged GET to the webview's player as bytes arrive, for video/audio previews without presigned URLs (ADR-052) |
 | `archive.rs` | Zip / unzip | `compress_local`, `extract_local`, `compress_remote`, `extract_remote`: zip and tar.gz writers, zip/tar/tgz/7z readers through `safe_rel`, temp names then rename (ADR-058) |
-| `sync.rs` | Sync folders | Pairs + per-pair base (`sync-pairs.json`, `sync/<id>.json`), three-way `plan`, `execute`, pending deletions, scheduler (watcher, every N min, daily times) (ADR-059) |
+| `sync.rs` | Sync folders | Pairs + per-pair state (`sync-pairs.json`, `sync/<id>.json`: base, versions, ☁ files, mass-deletion pending), three-way `plan` → `one_way` → `apply_modes`, `execute` (full or scoped to changed files), versions vault (`vault/<id>/`, server `.noexplorer-versions/`), scheduler (watcher with paths, every N min, daily times) (ADR-059); tests in `sync/tests.rs` |
 | `transfer.rs` | Transfer jobs | `upload`, `download`, `open_object`: expand files, schedule `FILE_CONCURRENCY` at a time, call `Remote::upload_file` / `download_file` |
 | `dragout.rs` | Drag out to other apps | `drag_out` (native AppKit drag session with file URLs, macOS only so far), `drag_out_prepare` (remote files → `$TMP/noexplorer/drag-<uuid>/`) (ADR-053) |
 | `local.rs` | Local disk (left pane) | `list_local` (+ crumbs and Places roots; tells `sizes` which private folders were opened), `local_size`, `read_local_text`, `mkdir_local`, `open_local`, `reveal` |
@@ -135,6 +135,11 @@ means the active account (ADR-025).
 | `sync_now` | `id` | – | sync | Runs a pair now (`"sync"` event when done) |
 | `sync_resolve` | `id, delete` | – | sync | Pending deletions: delete on the other side (remote delete / local Trash), or copy back |
 | `sync_restart` | – | – | sync | Restarts the scheduler (after the experiment is switched) |
+| `sync_set_mode` | `id, rel, mode` (`sync`/`server`/`local`) | `SyncPairView[]` | sync | Choose what syncs for one path; runs the pair in the background |
+| `sync_tree` | `pair, rel` | `SyncTreeRow[]` | sync | One level of both sides merged, with each row's mode (works for an unsaved pair) |
+| `sync_cloud` | `path` | `SyncCloudRow[]` | sync | What a local folder keeps only on the server (☁ rows) |
+| `sync_versions` | `id` | `SyncVersion[]` | sync | A pair's versions, newest first |
+| `sync_restore` | `id, version` | string | sync | Puts a version back (the current copy becomes a version), then syncs |
 | `drag_out` | `paths` | – | dragout | Starts a native drag of local files from under the pointer (macOS; errors elsewhere, or when the button is already up) |
 | `drag_out_prepare` | `bucket, keys` | `string[]` | dragout | Downloads remote files to `$TMP/noexplorer/drag-<uuid>/` for `drag_out`; returns their paths |
 | `cancel` | `id` | – | jobs | Sets the job's cancel flag. In-flight multipart uploads are aborted |

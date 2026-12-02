@@ -5,8 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { kindOf } from "./files";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
-import { app, profileOf } from "./state";
-import type { BucketInfo, Crumb, Item, LocalListing, Profile, SortBy } from "./types";
+import { app, exp, profileOf } from "./state";
+import type { BucketInfo, Crumb, Item, LocalListing, Profile, SortBy, SyncCloudRow } from "./types";
 import { $, esc, fail, fmtDate, fmtSize, plural, store } from "./util";
 
 /** Row icon per file kind (files.ts `kindOf`). */
@@ -28,6 +28,8 @@ const GRID_OVERSCAN = 3;
 export const paneHooks = {
   /** Enter / double-click on a file. */
   openFile: (_p: Pane, _e: Item): void => {},
+  /** Enter / double-click on a ☁ row (kept only on the server by a sync pair: sync.ts). */
+  openGhost: (_p: Pane, _e: Item): void => {},
   /** A remote view was created (bind its DOM events and pickers: main.ts). */
   created: (_p: Pane): void => {},
   /** A remote view changed account, bucket or folder (persist the layout). */
@@ -305,6 +307,22 @@ export class Pane {
       if (l.cloud[e.key]) e.cloud = l.cloud[e.key];
       if (online.has(e.key)) e.online = true;
     }
+    // Sync pairs: what this folder keeps only on the server shows as ☁ rows (sync.rs `sync_cloud`).
+    if (exp("sync")) {
+      const ghosts = await invoke<SyncCloudRow[]>("sync_cloud", { path: l.path }).catch(() => []);
+      if (seq !== this.seq) return;
+      for (const g of ghosts)
+        this.entries.push({
+          key: g.key,
+          name: g.name,
+          size: g.size,
+          modified: g.modified,
+          dir: g.dir,
+          online: true,
+          calc: g.dir,
+          ghost: g,
+        });
+    }
     store.set("localPath", this.cwd);
     this.roots = l.roots;
     // Chip subtitle: the place we're in (longest matching root), e.g. "Home", "Downloads", "T7 Shield".
@@ -497,7 +515,7 @@ export class Pane {
               ? "Stopped counting at a very large number of files: at least this much. Σ counts everything."
               : "Some folders inside were skipped. Click Σ to include them."
             : "";
-    return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
+    return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
       <span class="name">${this.iconHtml(e, e.dir ? "folder" : FILE_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
       <span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>
       <span class="date">${fmtDate(e.modified)}</span>
@@ -509,7 +527,7 @@ export class Pane {
     const e = this.view[i];
     const k = e.dir ? "" : kindOf(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
-    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}>
+    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}>
       <span class="tile">${this.iconHtml(e, e.dir ? "folder" : FILE_ICON[k])}</span>
       <span class="cname" title="${esc(e.name)}">${esc(e.name)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>
@@ -643,7 +661,8 @@ export class Pane {
 
   /** Enter / double-click: open folders here, hand files to the app. */
   activate(e: Item) {
-    if (e.dir) this.go(e.key);
+    if (e.ghost) paneHooks.openGhost(this, e);
+    else if (e.dir) this.go(e.key);
     else paneHooks.openFile(this, e);
   }
 }

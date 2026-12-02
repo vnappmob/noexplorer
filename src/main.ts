@@ -7,7 +7,7 @@ import { bindTree, record } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs } from "./thumbs";
 import { setupBackups } from "./backups";
-import { setupSync } from "./sync";
+import { setupSync, openGhost } from "./sync";
 import { setupFileOps } from "./fileops";
 import { setupExperimental } from "./experimental";
 import { calcSize, mkdir, openItem, transfer } from "./actions";
@@ -58,6 +58,7 @@ async function setupSleep() {
 
 // Remote files preview on Enter; local files open in their default app.
 paneHooks.openFile = (p, e) => (p.isRemote ? openPreview(p, e) : openItem(p, e));
+paneHooks.openGhost = (_p, e) => openGhost(e);
 paneHooks.listed = (p) => (p.isRemote ? remoteListed(p) : requestSizes());
 paneHooks.drawn = fillThumbs;
 paneHooks.visited = (p) => (renderStar(p), visited(p), record(p));

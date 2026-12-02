@@ -3668,3 +3668,116 @@ button.danger.subtle:hover:not(:disabled) {
 .sy-sec .set-row select {
   max-width: 55%;
 }
+/* Sync: rows kept only on the server (☁), "Choose what syncs" tree, Versions list */
+.row.ghost .name,
+.row.ghost .size,
+.row.ghost .date {
+  opacity: 0.55;
+}
+.sy-tree {
+  max-height: 260px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.sy-t-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px calc(4px + var(--d, 0) * 18px);
+  border-radius: 6px;
+}
+.sy-t-row:hover {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+.sy-t-caret {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.sy-t-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sy-t-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sy-t-name small,
+.sy-t-msg {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.sy-t-msg {
+  padding: 4px 4px 4px calc(30px + var(--d, 0) * 18px);
+}
+.sy-t-row select {
+  flex: none;
+  font-size: var(--fs-sm);
+}
+.sy-t-row.set select {
+  font-weight: 600;
+}
+.sy-t-row.m-server .sy-t-name,
+.sy-t-row.m-local .sy-t-name {
+  color: var(--muted);
+}
+.sy-vhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sy-vhead small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sy-vlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 420px;
+  overflow: auto;
+}
+.sy-v {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg2);
+}
+.sy-v-name {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.sy-v-name small,
+.sy-v-meta {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sy-v button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.sy-vhead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

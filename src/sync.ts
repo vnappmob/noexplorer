@@ -1,7 +1,9 @@
-// Sync folders (experimental "sync", sync.rs): two-way pairs of a local folder and a remote folder,
-// run by the backend on folder changes, every N minutes and at daily times, also while the window
-// is hidden. This module is the window to add, edit and run pairs, and to answer deletions that
-// wait for the user (a file deleted on one side is only deleted on the other after an OK).
+// Sync folders (experimental "sync", sync.rs): pairs of a local folder and a remote folder, run by
+// the backend on folder changes, every N minutes and at daily times, also while the window is
+// hidden. This module is the window to add, edit and run pairs, "Choose what syncs" (a folder tree
+// with Sync / Only on the server / Only on this computer), the Versions list with Restore, the
+// left pane's right-click items for files in a pair, and the ☁ rows of files kept only on the
+// server. Only a mass deletion waits for the user; everything else is decided and recoverable.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -11,12 +13,15 @@ import { local, remote, remotes } from "./panes";
 import { hasContainers } from "./providers";
 import { openRemote } from "./settings";
 import { app, exp } from "./state";
-import type { BucketInfo, SyncPair, SyncPairView } from "./types";
+import type { Pane } from "./pane";
+import type { BucketInfo, Item, SyncMode, SyncPair, SyncPairView, SyncTreeRow, SyncVersion } from "./types";
 import { $, esc, fail, fmtSize, plural, toast } from "./util";
 
 let list: SyncPairView[] = [];
 /** The pair being edited (form shown), or null for the list. */
 let editing: SyncPair | null = null;
+/** The Versions list being shown (a pair, optionally one file or folder in it). */
+let versionsOf: { id: string; rel: string } | null = null;
 
 const accountName = (id: string) => app.settings.profiles.find((p) => p.id === id)?.name ?? "Removed account";
 const baseName = (p: string) =>
@@ -55,7 +60,8 @@ function triggers(p: SyncPair) {
 
 function rules(p: SyncPair) {
   const r = [p.direction === "both" ? "two-way" : p.direction === "up" ? "upload only" : "download only"];
-  r.push(p.auto_delete ? "deletions follow" : "deletions ask");
+  const chosen = Object.keys(p.modes ?? {}).length;
+  if (chosen) r.push(`${plural(chosen, "folder/file")} with its own place`);
   if (p.skip.length) r.push(`skips ${p.skip.join(", ")}`);
   return r.join(" · ");
 }
@@ -78,17 +84,20 @@ function dlg() {
   d.querySelector("[data-close]")!.addEventListener("click", () => d!.close());
   d.addEventListener("click", onClick);
   d.addEventListener("submit", onSubmit);
+  d.addEventListener("change", onTreeChange);
   return d;
 }
 
 function render() {
   const body = $("sy-body");
+  if (versionsOf) return renderVersions(body, versionsOf);
   if (editing) return renderForm(body, editing);
   const items = list
     .map((p) => {
       const pend = p.pending.length
         ? `<div class="sy-pend">
-            <b>${plural(p.pending.length, "file")} deleted on one side</b>
+            <b>${plural(p.pending.length, "file")} deleted on one side at once</b>
+            <small>That many at once usually means a disk or folder went missing, so they wait for you.</small>
             <ul>${p.pending
               .slice(0, 50)
               .map(
@@ -102,7 +111,7 @@ function render() {
               <button type="button" class="danger" data-act="delete" data-id="${p.id}">Delete them on the other side too</button>
               <button type="button" data-act="keep" data-id="${p.id}">Keep them (copy back)</button>
             </div>
-            <small>Files deleted on this computer go to the Trash.</small>
+            <small>Deleted copies are kept in Versions for 30 days.</small>
           </div>`
         : "";
       const last = p.running
@@ -115,12 +124,13 @@ function render() {
           <div class="sy-name"><b>${esc(p.name)}</b><small title="${esc(p.local)}">${esc(baseName(p.local))} ${ARROW[p.direction]} ${esc(remotePath(p))}</small></div>
           <label class="sy-on" title="${p.enabled ? "On" : "Paused"}"><input type="checkbox" class="switch" data-act="toggle" data-id="${p.id}"${p.enabled ? " checked" : ""} /></label>
         </div>
-        <div class="sy-meta"><span>${icon("refresh")} ${esc(triggers(p))}<br />${esc(rules(p))}</span>${last}</div>
+        <div class="sy-meta"><span>${icon("refresh")} ${esc(triggers(p))}<br />${esc(rules(p))}${p.cloud ? ` · ☁ ${plural(p.cloud, "file")} only on the server` : ""}</span>${last}</div>
         ${pend}
         <div class="sy-btns">
           <button type="button" class="primary" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>Sync now</button>
           <button type="button" data-act="show" data-id="${p.id}">Show folders</button>
           <button type="button" data-act="edit" data-id="${p.id}">Edit</button>
+          <button type="button" data-act="versions" data-id="${p.id}">Versions${p.versions ? ` (${p.versions})` : ""}</button>
           <span class="spacer"></span>
           <button type="button" class="ib" data-act="remove" data-id="${p.id}" title="Remove pair" aria-label="Remove pair">${icon("trash")}</button>
         </div>
@@ -133,7 +143,7 @@ function render() {
       : `<p class="sy-empty">No sync pairs yet. Add one: pick a folder on this computer and a folder on a server, then when and how they sync.</p>`
   }
     <div class="sy-foot"><button type="button" class="primary" data-act="new">${icon("plus")} New sync pair…</button></div>
-    <p class="sy-note">Changed on one side → copied to the other. Changed on both → both kept (“name (conflict date)”). Deleted on one side → waits for your OK here. Replaced files on this computer go to the Trash; empty folders aren't synced.</p>`;
+    <p class="sy-note">Changed on one side → copied to the other. Changed on both → the newer edit wins. Deleted on one side → deleted on the other. Whatever is replaced or deleted is kept in Versions for 30 days (compressed). Empty folders aren't synced.</p>`;
 }
 
 const opt = (v: string, label: string, on: boolean) =>
@@ -178,9 +188,14 @@ function renderForm(body: HTMLElement, p: SyncPair) {
     <h4 class="sy-h">Rules</h4>
     <div class="sy-sec">
       <label class="set-row"><span>Direction<small>One-way pairs never change the source side</small></span><select name="direction">${(["both", "up", "down"] as const).map((d) => opt(d, DIRS[d], p.direction === d)).join("")}</select></label>
-      <label class="set-row"><span>Deleted on one side<small>Over half the files at once always waits for you</small></span><select name="auto_delete">${opt("ask", "Ask me each time", !p.auto_delete)}${opt("auto", "Delete on the other side too", p.auto_delete)}</select></label>
       <label class="set-row"><span>Skip<small>Names or patterns, comma-separated; <code>build/*</code> = from the top</small></span><input name="skip" value="${esc(p.skip.join(", "))}" placeholder="*.tmp, node_modules" spellcheck="false" /></label>
-      <small class="sy-hint">Changed on both sides → both kept (“name (conflict date)”). Replaced or deleted files on this computer go to the Trash.</small>
+      <small class="sy-hint">Edited on both sides → the newer edit wins. Deleted on one side → deleted on the other. What's replaced or deleted is kept in Versions for 30 days; over half the files deleted at once waits for you.</small>
+    </div>
+
+    <h4 class="sy-h">Choose what syncs</h4>
+    <div class="sy-sec">
+      <div class="sy-tree" id="sy-tree"></div>
+      <small class="sy-hint"><b>Only on the server</b>: the copy here goes to the Trash once the server copy is checked; it still shows in the left pane with ☁. <b>Only on this computer</b>: never uploaded; a copy already on the server goes into Versions.</small>
     </div>
 
     <div class="sy-btns">
@@ -194,9 +209,10 @@ function renderForm(body: HTMLElement, p: SyncPair) {
   acct.onchange = () => {
     editing = { ...readForm(f), bucket: "", prefix: "" };
     (f.elements.namedItem("prefix") as HTMLInputElement).value = "";
-    fillBuckets(f, "");
+    fillBuckets(f, "").then(resetTree);
   };
-  fillBuckets(f, p.bucket);
+  fillBuckets(f, p.bucket).then(resetTree);
+  (f.elements.namedItem("prefix") as HTMLInputElement).onchange = () => resetTree();
 }
 
 const buckets = new Map<string, BucketInfo[]>();
@@ -238,7 +254,6 @@ function readForm(f: HTMLFormElement): SyncPair {
       .split(/[,\s]+/)
       .filter(Boolean),
     direction: val("direction") as SyncPair["direction"],
-    auto_delete: val("auto_delete") === "auto",
     skip: val("skip")
       .split(",")
       .map((x) => x.trim())
@@ -266,10 +281,12 @@ async function onClick(ev: Event) {
   const act = t.dataset.act;
   try {
     if (act === "new") return newPair();
-    if (act === "cancel") {
+    if (act === "cancel" || act === "back") {
       editing = null;
+      versionsOf = null;
       return render();
     }
+    if (act === "tree-toggle") return toggleTree(t.dataset.rel ?? "");
     const form = document.getElementById("sy-form") as HTMLFormElement | null;
     if (form && (act === "pick-local" || act === "from-left" || act === "from-right")) return fillFrom(form, act);
     if (!p) return;
@@ -277,14 +294,26 @@ async function onClick(ev: Event) {
       list = await invoke("sync_save", { pair: { ...p, enabled: (t as HTMLInputElement).checked } });
     else if (act === "now") toast(`“${p.name}”: ${await invoke<string>("sync_now", { id: p.id })}`);
     else if (act === "show") await Promise.all([local.go(p.local), openRemote(p.account, p.bucket, p.prefix)]);
-    else if (act === "edit") editing = { ...p };
-    else if (act === "remove") {
-      if (!confirm(`Stop syncing “${p.name}”? No files are deleted.`)) return;
+    else if (act === "edit") editing = { ...p, modes: { ...(p.modes ?? {}) } };
+    else if (act === "versions") versionsOf = { id: p.id, rel: "" };
+    else if (act === "restore") {
+      const v = (await invoke<SyncVersion[]>("sync_versions", { id: p.id })).find((x) => x.id === t.dataset.v);
+      if (!v) return;
+      if (
+        !confirm(
+          `Restore “${fileOf(v.rel)}” from ${new Date(v.at).toLocaleString()}? The copy there now is kept in Versions.`,
+        )
+      )
+        return;
+      toast(await invoke<string>("sync_restore", { id: p.id, version: v.id }));
+    } else if (act === "remove") {
+      if (!confirm(`Stop syncing “${p.name}”? No files are deleted; its versions on this computer go to the Trash.`))
+        return;
       list = await invoke("sync_remove", { id: p.id });
     } else if (act === "delete" || act === "keep") {
       const msg =
         act === "delete"
-          ? `Delete ${plural(p.pending.length, "file")} on the other side too? Files on this computer go to the Trash; files on the server are deleted.`
+          ? `Delete ${plural(p.pending.length, "file")} on the other side too? Their copies are kept in Versions for 30 days.`
           : `Copy ${plural(p.pending.length, "file")} back to where they were deleted?`;
       if (!confirm(msg)) return;
       toast(`“${p.name}”: ${await invoke<string>("sync_resolve", { id: p.id, delete: act === "delete" })}`);
@@ -341,8 +370,8 @@ function newPair() {
     every_min: 15,
     at: [],
     direction: "both",
-    auto_delete: false,
     skip: [],
+    modes: {},
   };
   render();
 }
@@ -372,6 +401,7 @@ async function fillFrom(f: HTMLFormElement, act: string) {
 /** Opens the Sync folders window. */
 export async function openSync() {
   editing = null;
+  versionsOf = null;
   await refresh();
   render();
   dlg().showModal();
@@ -394,7 +424,12 @@ export function setupSync() {
   dlg();
   const show = () => {
     $("btn-sync").hidden = !exp("sync");
-    if (exp("sync")) refresh();
+    // The left pane may have listed before settings (or the switch) arrived: add or drop ☁ rows.
+    if (exp("sync"))
+      refresh().then(() => {
+        if (list.length) local.load(true);
+      });
+    else if (local.entries.some((e) => e.ghost)) local.load(true);
   };
   $("btn-sync").onclick = () => openSync();
   // Settings → Experimental → Sync folders → Open… (a button inside the row's label).
@@ -409,11 +444,253 @@ export function setupSync() {
   });
   window.addEventListener("settings-loaded", show);
   let before = 0;
-  listen<string>("sync", async () => {
+  listen<string>("sync", async (ev) => {
     await refresh();
+    // A finished run of the pair the left pane shows: files came, went or turned ☁.
+    const p = list.find((x) => x.id === ev.payload);
+    const here = norm(local.cwd);
+    if (p && !p.running && (here === norm(p.local) || here.startsWith(`${norm(p.local)}/`))) local.load(true);
     const n = pendingCount();
     if (n > before) toast(`Sync: ${plural(n, "deletion")} wait for your OK (Sync folders)`);
     before = n;
   });
   show();
+}
+
+// ---------- Versions ----------
+
+const fileOf = (rel: string) => rel.split("/").pop() || rel;
+const WHY: Record<SyncVersion["why"], string> = {
+  replaced: "Replaced by a newer copy",
+  deleted: "Deleted",
+  conflict: "Edited on both sides; the other edit won",
+  "only here": "Server copy of something kept only here",
+};
+
+async function renderVersions(body: HTMLElement, v: { id: string; rel: string }) {
+  const p = list.find((x) => x.id === v.id);
+  body.innerHTML = `<div class="sy-vhead">
+      <button type="button" data-act="back">${icon("arrowLeft")} Back</button>
+      <b>Versions · ${esc(p?.name ?? "")}</b>${v.rel ? `<small>${esc(v.rel)}</small>` : ""}
+    </div>
+    <ul class="sy-vlist" id="sy-vlist"><li class="sy-empty">Loading…</li></ul>
+    <p class="sy-note">Versions are kept for 30 days. On this computer they are compressed (at most 2 GB per pair); on the server they are moved into the pair's hidden <code>.noexplorer-versions</code> folder.</p>`;
+  let all: SyncVersion[] = [];
+  try {
+    all = await invoke<SyncVersion[]>("sync_versions", { id: v.id });
+  } catch (e) {
+    return fail(e);
+  }
+  if (versionsOf !== v) return; // left meanwhile
+  const mine = v.rel ? all.filter((x) => x.rel === v.rel || x.rel.startsWith(`${v.rel}/`)) : all;
+  $("sy-vlist").innerHTML = mine.length
+    ? mine
+        .map((x) => {
+          const dir = x.rel.includes("/") ? x.rel.slice(0, x.rel.lastIndexOf("/")) : "";
+          return `<li class="sy-v">
+            <div class="sy-v-name"><b>${esc(fileOf(x.rel))}</b>${dir ? `<small>${esc(dir)}</small>` : ""}</div>
+            <small class="sy-v-meta">${esc(WHY[x.why] ?? x.why)} · ${esc(new Date(x.at).toLocaleString())} · ${fmtSize(x.size)} · ${x.place === "here" ? "on this computer" : "on the server"}</small>
+            <button type="button" data-act="restore" data-id="${esc(v.id)}" data-v="${esc(x.id)}">Restore</button>
+          </li>`;
+        })
+        .join("")
+    : `<li class="sy-empty">No versions${v.rel ? " of this" : ""} yet. When a sync replaces or deletes something, the old copy shows up here.</li>`;
+}
+
+/** Opens the Versions list of a pair (or of one file or folder in it). */
+export async function openVersions(id: string, rel = "") {
+  editing = null;
+  versionsOf = { id, rel };
+  await refresh();
+  render();
+  const d = dlg();
+  if (!d.open) d.showModal();
+}
+
+// ---------- Choose what syncs ----------
+
+/** Where `rel` lives: the deepest setting on its path (sync.rs `mode_of`). */
+export function modeOf(p: Pick<SyncPair, "modes">, rel: string): SyncMode {
+  let best = "";
+  let mode: SyncMode = "sync";
+  for (const [k, m] of Object.entries(p.modes ?? {}))
+    if ((rel === k || rel.startsWith(`${k}/`)) && k.length >= best.length) {
+      best = k;
+      mode = m;
+    }
+  return mode;
+}
+
+/** `rel` → `mode`, writing as little as needed (sync.rs `set_mode`). */
+function setModeIn(p: SyncPair, rel: string, mode: SyncMode) {
+  delete p.modes[rel];
+  if (modeOf(p, rel) !== mode) p.modes[rel] = mode;
+}
+
+const tree = { rows: new Map<string, SyncTreeRow[]>(), open: new Set<string>(), loading: new Set<string>(), key: "" };
+const MODES: [SyncMode, string][] = [
+  ["sync", "Sync"],
+  ["server", "Only on the server"],
+  ["local", "Only on this computer"],
+];
+
+/** The pair as the form shows it (folders may have changed since it opened). */
+function formPair(): SyncPair | null {
+  const f = document.getElementById("sy-form") as HTMLFormElement | null;
+  return f && editing ? readForm(f) : editing;
+}
+
+/** Starts the tree again from the top when the folders changed. */
+function resetTree() {
+  const p = formPair();
+  if (!p) return;
+  const key = `${p.local}|${p.account}|${p.bucket}|${p.prefix}`;
+  if (key !== tree.key) {
+    tree.key = key;
+    tree.rows.clear();
+    tree.open.clear();
+  }
+  if (p.local && p.account && !tree.rows.has("")) loadTree("");
+  else drawTree();
+}
+
+async function loadTree(rel: string) {
+  const p = formPair();
+  if (!p) return;
+  const key = tree.key;
+  tree.loading.add(rel);
+  drawTree();
+  try {
+    const rows = await invoke<SyncTreeRow[]>("sync_tree", { pair: p, rel });
+    if (key === tree.key) tree.rows.set(rel, rows);
+  } catch (e) {
+    fail(e);
+  }
+  tree.loading.delete(rel);
+  drawTree();
+}
+
+function toggleTree(rel: string) {
+  if (tree.open.has(rel)) tree.open.delete(rel);
+  else {
+    tree.open.add(rel);
+    if (!tree.rows.has(rel)) return void loadTree(rel);
+  }
+  drawTree();
+}
+
+function drawTree() {
+  const box = document.getElementById("sy-tree");
+  if (!box || !editing) return;
+  const p = formPair();
+  if (!p?.local || !p.account) {
+    box.innerHTML = `<p class="sy-empty">Choose both folders first.</p>`;
+    return;
+  }
+  const rowsOf = (rel: string, depth: number): string => {
+    const rows = tree.rows.get(rel);
+    if (!rows) return tree.loading.has(rel) ? `<div class="sy-t-msg" style="--d:${depth}">Loading…</div>` : "";
+    if (!rows.length) return `<div class="sy-t-msg" style="--d:${depth}">Empty</div>`;
+    return rows
+      .map((r) => {
+        const mode = modeOf(editing!, r.rel);
+        const set = r.rel in (editing!.modes ?? {});
+        const open = tree.open.has(r.rel);
+        const where = !r.here ? "on the server" : !r.server ? "only here so far" : "";
+        return `<div class="sy-t-row${set ? " set" : ""}${mode !== "sync" ? ` m-${mode}` : ""}" style="--d:${depth}">
+          ${r.dir ? `<button type="button" class="sy-t-caret" data-act="tree-toggle" data-rel="${esc(r.rel)}" aria-label="${open ? "Close" : "Open"} ${esc(r.name)}">${icon(open ? "chevDown" : "chevRight")}</button>` : `<span class="sy-t-caret"></span>`}
+          <span class="sy-t-name">${icon(r.dir ? "folder" : "doc")}<span>${esc(r.name)}</span>${where ? `<small>${where}</small>` : ""}</span>
+          <select data-rel="${esc(r.rel)}" aria-label="Where ${esc(r.name)} lives">${MODES.map(([m, l]) => opt(m, l, m === mode)).join("")}</select>
+        </div>${open ? rowsOf(r.rel, depth + 1) : ""}`;
+      })
+      .join("");
+  };
+  box.innerHTML = rowsOf("", 0) || `<div class="sy-t-msg">Loading…</div>`;
+}
+
+function onTreeChange(ev: Event) {
+  const sel = (ev.target as HTMLElement).closest<HTMLSelectElement>("select[data-rel]");
+  if (!sel || !editing) return;
+  editing.modes ??= {};
+  setModeIn(editing, sel.dataset.rel!, sel.value as SyncMode);
+  drawTree();
+}
+
+// ---------- the left pane: right-click items and ☁ rows ----------
+
+const norm = (s: string) => s.replace(/\\/g, "/").replace(/\/+$/, "");
+
+/** The pair a local path is in (not its top folder), and the path inside it. */
+export function pairOf(path: string): { p: SyncPairView; rel: string } | null {
+  if (!exp("sync")) return null;
+  const x = norm(path);
+  for (const p of list) {
+    const r = norm(p.local);
+    if (x.startsWith(`${r}/`)) return { p, rel: x.slice(r.length + 1) };
+  }
+  return null;
+}
+
+type MenuItem = [action: string, label: string, iconName: string];
+
+/** Right-click items for local items inside one sync pair. */
+export function syncMenu(pane: Pane, sel: Item[]): MenuItem[] {
+  if (pane.isRemote || !sel.length) return [];
+  const where = sel.map((e) => pairOf(e.key));
+  if (where.some((w) => !w) || new Set(where.map((w) => w!.p.id)).size > 1) return [];
+  const modes = where.map((w) => modeOf(w!.p, w!.rel));
+  const out: MenuItem[] = [];
+  if (sel.length === 1 && sel[0].ghost && !sel[0].dir) out.push(["ghost-open", "Open a copy", "external"]);
+  if (sel.length === 1 && sel[0].ghost) out.push(["ghost-show", "Show on the server", "cloud"]);
+  if (modes.some((m) => m !== "server")) out.push(["sync-server", "Keep only on the server", "cloud"]);
+  if (!sel.some((e) => e.ghost) && modes.some((m) => m !== "local"))
+    out.push(["sync-local", "Keep only on this computer", "desktop"]);
+  if (modes.some((m) => m !== "sync")) out.push(["sync-again", "Sync again", "refresh"]);
+  if (sel.length === 1) out.push(["sync-versions", "Versions…", "archive"]);
+  return out;
+}
+
+/** The right-click actions above (and ☁ rows' double-click). */
+export async function syncAction(pane: Pane, act: string, sel: Item[]) {
+  const where = sel.map((e) => pairOf(e.key)).filter((w) => !!w);
+  const one = sel.length === 1 ? sel[0] : null;
+  const what = one ? `“${one.name}”` : plural(sel.length, "item");
+  try {
+    if (act === "ghost-open" && one?.ghost) return openGhost(one);
+    if (act === "ghost-show" && one?.ghost) {
+      const k = one.ghost.remote_key.replace(/\/$/, "");
+      return void (await openRemote(one.ghost.account, one.ghost.bucket, k.slice(0, k.lastIndexOf("/") + 1)));
+    }
+    if (act === "sync-versions" && where[0]) return void (await openVersions(where[0].p.id, where[0].rel));
+    const mode: SyncMode | null =
+      act === "sync-server" ? "server" : act === "sync-local" ? "local" : act === "sync-again" ? "sync" : null;
+    if (!mode || !where.length) return;
+    const ask =
+      mode === "server"
+        ? `Keep ${what} only on the server? After the next sync checks the server copy, the copy on this computer goes to the Trash. It stays in this list with ☁; double-click opens a copy.`
+        : mode === "local"
+          ? `Keep ${what} only on this computer? It won't be uploaded any more, and the copy on the server goes into Versions.`
+          : null;
+    if (ask && !confirm(ask)) return;
+    for (const w of where) list = await invoke<SyncPairView[]>("sync_set_mode", { id: w.p.id, rel: w.rel, mode });
+    toast(
+      mode === "server"
+        ? `${what}: only on the server after this sync`
+        : mode === "local"
+          ? `${what}: only on this computer`
+          : `${what}: syncing again`,
+    );
+  } catch (e) {
+    fail(e);
+  }
+  pane.load(true);
+}
+
+/** Double-click on a ☁ file: downloads a copy to a temporary folder and opens it. */
+export function openGhost(e: Item) {
+  const g = e.ghost;
+  if (!g) return;
+  if (g.dir) return void syncAction(local, "ghost-show", [e]);
+  toast(`Opening a copy of “${g.name}” from the server…`);
+  invoke("open_object", { account: g.account, bucket: g.bucket, key: g.remote_key }).catch(fail);
 }

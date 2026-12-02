@@ -2,6 +2,7 @@
 // `paneAction` maps the context-menu / palette action names to these.
 
 import { compress, extract } from "./archives";
+import { syncAction } from "./sync";
 import { backUp, deleteBackup } from "./iphonebackup";
 import { openSpeedTest } from "./speedtest";
 import { rememberRemote } from "./remotesizes";
@@ -28,6 +29,7 @@ import { askText, fail, fmtSize, plural, store, toast } from "./util";
  * Progress arrives later through `"job"` events (jobs.ts).
  */
 export async function transfer(from: Pane, items: Item[], targetDir?: string, to?: Pane) {
+  items = items.filter((e) => !e.ghost); // ☁ rows: only on the server, nothing here to send
   if (!items.length) return;
   const dest = to ?? (from.isRemote ? local : remote);
   if (from === dest) return;
@@ -211,6 +213,10 @@ async function calcCurrentDir(p: Pane) {
 export function paneAction(p: Pane, act: string) {
   const sel = p.selectedItems();
   const one = sel.length === 1 ? sel[0] : null;
+  if (act.startsWith("sync-") || act.startsWith("ghost-")) return void syncAction(p, act, sel);
+  // ☁ rows aren't on this disk: nothing but the sync actions can work on them.
+  if (sel.some((e) => e.ghost) && !["refresh", "mkdir", "hidden", "end-search"].includes(act))
+    return toast("Only on the server: choose Sync again (right-click) to bring it here", true);
   const actions: Record<string, () => unknown> = {
     transfer: () => transfer(p, sel),
     preview: () => one && !one.dir && openPreview(p, one),

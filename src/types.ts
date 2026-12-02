@@ -102,6 +102,8 @@ export type Item = {
   cloud?: string;
   /** UI-only, local: an online-only placeholder (its content downloads when opened). */
   online?: boolean;
+  /** UI-only, local: kept only on the server by a sync pair (not on this disk; sync.ts). */
+  ghost?: SyncCloudRow;
 };
 
 /** `compare::Diff` — result of `compare` (Compare dialog). */
@@ -199,10 +201,49 @@ export type SyncPair = {
   at: string[];
   /** Which way files go: both, this computer → server only, server → this computer only. */
   direction: "both" | "up" | "down";
-  /** Deletions are applied to the other side without asking (a mass deletion still waits). */
-  auto_delete: boolean;
   /** Names or `*`/`?` patterns never synced; with `/` they match the path from the top. */
   skip: string[];
+  /** Choose what syncs: path inside the pair → where it lives (unlisted = "sync"). */
+  modes: Record<string, SyncMode>;
+};
+
+/** Where a part of a sync pair lives: both sides, only on the server, only on this computer. */
+export type SyncMode = "sync" | "server" | "local";
+
+/** `sync::Version`: a copy a sync run put aside. */
+export type SyncVersion = {
+  id: string;
+  rel: string;
+  at: number;
+  size: number;
+  why: "replaced" | "deleted" | "conflict" | "only here";
+  place: "here" | "server";
+  file: string;
+};
+
+/** `sync::TreeRow`: a row of "Choose what syncs". */
+export type SyncTreeRow = {
+  name: string;
+  rel: string;
+  dir: boolean;
+  here: boolean;
+  server: boolean;
+  mode: SyncMode;
+  set: boolean;
+};
+
+/** `sync::CloudRow`: something in a local folder that is kept only on the server (☁ row). */
+export type SyncCloudRow = {
+  key: string;
+  name: string;
+  size: number;
+  modified: number | null;
+  dir: boolean;
+  pair: string;
+  rel: string;
+  account: string;
+  bucket: string;
+  remote_key: string;
 };
 
 /** A deletion waiting for the user: `side` is where it would happen. */
@@ -213,4 +254,7 @@ export type SyncPairView = SyncPair & {
   last: { at: number; text: string; ok: boolean } | null;
   pending: SyncPending[];
   running: boolean;
+  /** How many versions are kept, and how many files are only on the server. */
+  versions: number;
+  cloud: number;
 };

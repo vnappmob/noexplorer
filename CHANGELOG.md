@@ -5,6 +5,19 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Sync folders decides for you, and keeps versions.** Edited on both sides: the copy edited last
+  wins, and identical content is no conflict at all; no more "(conflict)" copies in your folder.
+  Deleted on one side: deleted on the other too, with no question (only a mass deletion waits).
+  Whatever a sync replaces or deletes is kept for 30 days: compressed on this computer, or in a
+  hidden versions folder on the server. **Versions…** (pair or right-click) restores any of them.
+- **Choose what syncs.** Each folder or file can be synced, kept only on the server (the copy here
+  goes, it shows greyed with ☁ and opens a copy on double-click) or kept only on this computer
+  (never uploaded). Set it in the pair's folder tree or with right-click → **Keep only on the
+  server** / **Keep only on this computer** / **Sync again**.
+- **Faster sync of changes here**: a changed file is synced on its own within seconds, without
+  comparing the whole folder.
+
 ## [0.4.45] - 2026-12-02
 
 ### Changed

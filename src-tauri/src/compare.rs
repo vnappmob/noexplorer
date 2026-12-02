@@ -252,7 +252,7 @@ fn pair(
 }
 
 /// Does the local file match the server's `algo:value` hash? None = can't tell.
-fn matches_hash(
+pub(crate) fn matches_hash(
     path: &Path,
     size: u64,
     hash: &str,

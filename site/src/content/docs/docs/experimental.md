@@ -27,10 +27,23 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 **Rules.**
 
 - **Direction**: both ways; only upload (the server copy follows this computer, which is never changed); or only download (the other way round).
-- **Deleted on one side**: *Ask me each time* (the pair shows the files, with **Delete them on the other side too** or **Keep them (copy back)**), or *Delete on the other side too*. Even then, more than half of a side's files at once waits for you (an unplugged disk looks like that).
 - **Skip**: names or patterns, comma-separated: `*.tmp, node_modules, .git`. A pattern with `/` counts from the pair's top: `build/*`.
 
-Changed on both sides, both are kept: the older one is renamed `name (conflict date)`. Files replaced or deleted on this computer go to the Trash. Empty folders aren't synced.
+**How it decides.** You can work on files here or on the server, however you like; the folder always holds one copy of each file:
+
+- Changed on one side: copied to the other.
+- Changed on both sides: the copy edited last wins. Identical content (saved twice, copied by hand) isn't a conflict at all.
+- Deleted on one side: deleted on the other too. Only when more than half of a side's files go at once (an unplugged disk looks like that) does the pair stop and ask.
+- A file still being written waits for the next run; office lock files (`~$…`, `.~lock.…`) are never synced.
+
+**Versions.** Whatever a sync replaces or deletes is kept for 30 days: on this computer compressed in the pair's own vault (at most 2 GB per pair), on the server in the pair's hidden `.noexplorer-versions` folder (moved there on the server, nothing downloaded). Open **Versions** on the pair, or right-click a file → **Versions…**, and **Restore**: the copy there now becomes a version itself. Expired versions on this computer go to the Trash.
+
+**Choose what syncs.** In the pair's form, a folder tree sets each folder or file to **Sync**, **Only on the server** or **Only on this computer**; a setting applies to everything inside, and a deeper one wins (`Projects` only on the server, `Projects/2026` synced). The same three choices are in the left pane's right-click menu for anything inside a synced folder: **Keep only on the server**, **Keep only on this computer**, **Sync again**.
+
+- **Only on the server**: once the sync knows the server copy matches, the copy here goes to the Trash (empty it to get the space back). It still shows in the left pane, greyed with ☁. Double-click opens a copy; **Sync again** brings it back for good.
+- **Only on this computer**: never uploaded; a copy already on the server goes into Versions.
+
+**Fast.** A change here syncs just that file: one check on the server, no full comparison. The full comparison runs on the timer, at the set times, at start and with **Sync now**. Empty folders aren't synced.
 
 ## Backup pairs
 

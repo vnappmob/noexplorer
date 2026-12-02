@@ -55,7 +55,7 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   movepick.ts        Move to… on a remote: folder-picker dialog on tree.ts's cache, lists unseen folders on open/pick
   iphonebackup.ts    iPhone backups (experimental): Back up / Delete backup in the right-click menu (device top, Backup/) and ⌘K
   archives.ts        Zip / unzip (experimental): Compress to .zip/.tar.gz, Extract here (menu, ⌘K)
-  sync.ts            Sync folders (experimental): pairs dialog, triggers form, pending deletions, Sync now
+  sync.ts            Sync folders (experimental): pairs dialog, form + "Choose what syncs" tree, Versions/Restore, right-click items and ☁ rows
   speedtest.ts       Speed test dialog (experimental): From/To places, presets, results history
   policy.ts          Bucket access policies (experimental): presets ↔ policy JSON dialog, Copy public link
   backups.ts         Backup pairs (experimental): saved local ↔ remote folders, run = compare + upload_rel
@@ -88,7 +88,7 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   local.rs           Local filesystem commands for the left pane (+ volume_info for the storage bar)
   scan.rs            Parallel folder-size scanner (macOS getattrlistbulk fast path)
   archive.rs         Zip / unzip (experimental): zip + tar.gz create, zip/tar/tgz/7z extract, never overwrite, safe_rel (ADR-058)
-  sync.rs            Sync folders (experimental): three-way merge with a saved base, conflicts kept, deletions wait, scheduler (ADR-059)
+  sync.rs            Sync folders (experimental): three-way merge with a saved base, newest wins + versions vault, choose what syncs (☁), scoped runs of changed files (ADR-059)
   speedtest.rs       Speed test (experimental): real provider transfers on random data, latency, cleanup
   cloud.rs           Online-only cloud folders by location (CloudStorage, iCloud, OneDrive, Google Drive volume): never scanned, ☁, Places Cloud group
   search.rs          Name search: query matcher (words, globs, ext:), parallel local walker streaming "search" events, remote via list_files
@@ -178,7 +178,7 @@ Full detail, including the command table, event schema and data flows, is in [do
 
 - **Path-style addressing defaults to ON.** Self-hosted S3 needs it ([ADR-007](docs/DECISIONS.md#adr-007)).
 - **Checksums are `WhenRequired`.** Don't remove this from `s3::make_client_in`; it breaks MinIO and older servers ([ADR-004](docs/DECISIONS.md#adr-004)).
-- **The app never permanently deletes or overwrites local files.** Downloads go to `name (n).ext` and stream through `.part` files ([ADR-006](docs/DECISIONS.md#adr-006)). The only way local files leave is **Move to Trash** (`trash.rs`), recoverable from the OS Trash ([ADR-023](docs/DECISIONS.md#adr-023)).
+- **The app never permanently deletes or overwrites local files.** Downloads go to `name (n).ext` and stream through `.part` files ([ADR-006](docs/DECISIONS.md#adr-006)). The only way local files leave is **Move to Trash** (`trash.rs`), recoverable from the OS Trash ([ADR-023](docs/DECISIONS.md#adr-023)), or, for sync pairs, the pair's versions vault, whose expired files go to the Trash ([ADR-059](docs/DECISIONS.md#adr-059)).
 - **Automatic folder scans stay polite** ([ADR-022](docs/DECISIONS.md#adr-022)): low-priority threads, same volume as home, and never into macOS privacy-protected folders the user hasn't opened (`sizes.rs::protected`). Otherwise just opening Home makes macOS ask for Documents/Desktop/Downloads access.
 - **Reach remote storage only through `state.remote(account)?` → `Remote` methods** ([ADR-025](docs/DECISIONS.md#adr-025)). Never build an SDK client in a command: `Remote` carries per-account caches (on AWS, each bucket's region, [ADR-017](docs/DECISIONS.md#adr-017)). New providers are a new `Remote` variant.
 - **`safe_rel()` must wrap every object key that becomes a local path.** It is the path-traversal guard.

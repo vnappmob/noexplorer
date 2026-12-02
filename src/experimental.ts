@@ -46,7 +46,7 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
   {
     key: "sync",
     title: "Sync folders",
-    desc: "Keep a folder on this computer and a folder on a server the same: pick both folders, when it runs (on changes here, every few minutes, at set times) and the rules (both ways or one way, deletions, files to skip). Files changed on both sides are kept as two copies. Runs while NoExplorer is in the menu bar / tray. The Sync button at the top right and ⌘K.",
+    desc: "Keep a folder on this computer and a folder on a server the same: pick both folders, when it runs (on changes here, every few minutes, at set times) and the rules (both ways or one way, files to skip) and what lives only on the server or only here. The newest edit wins; whatever is replaced or deleted is kept in Versions for 30 days. Runs while NoExplorer is in the menu bar / tray. The Sync button at the top right and ⌘K.",
   },
 ];
 

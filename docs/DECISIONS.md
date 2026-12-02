@@ -1370,6 +1370,29 @@ of a side's files (and over 20) would go: `mass_delete` holds those for the user
 patterns (names or `*`/`?` globs, case-insensitive; with `/` matched from the pair's top; skipped
 folders aren't walked). The form picks both folders itself (system folder picker; account, bucket,
 folder) instead of taking the open panes.
+**Update 2026-12-02 (versions, choose what syncs, speed).** The maintainer found the first version
+"Nextcloud again": "(conflict)" copies in the folder, questions, full scans. Now:
+- *Decide, never ask, never lose.* Edited on both sides → the copy edited last wins (local mtime vs
+  the server's modified time); same size → the server hash, or a download, checks for identical
+  content first (no version, no transfer). Deleted on one side → deleted on the other. The loser
+  or deleted copy is put aside as a **version**: locally gzip-compressed into
+  `<config>/vault/<id>/` (already-compressed formats stored as they are), on the server moved (no
+  download) into `<prefix>.noexplorer-versions/<day>/` with flat names (WebDAV MOVE makes no
+  parent folders). Kept 30 days, vault ≤ 2 GB per pair (newest kept); expired vault files go to
+  the Trash, so ADR-006 holds: a local file leaves only to the Trash or into the vault, and the
+  vault only to the Trash. Only a mass deletion (> half of a side, > 20 files) still waits.
+- *Choose what syncs* (`Pair.modes`, deepest path wins): `server` = the copy here goes to the
+  Trash once base + (when given) the server hash say it matches, listed as ☁ rows in the left pane
+  from the last listing (`sync_cloud`); `local` = never uploaded, a server copy is put aside.
+  One-way pairs keep their source untouched (no freeing in upload-only, no shelving in download-only).
+- *Speed.* Watcher events carry paths; up to 200 changed files (no folders) run a **scoped** run:
+  a stat each and one listing per parent folder on the server, falling back to the full run when a
+  folder is missing there. A file written in the last 1.5 s waits (maybe still being written);
+  office lock files are never synced. Schedulers read the pair before every run, so mode changes
+  need no restart; a run that is aborted no longer stays "Already syncing" (drop guard).
+**Not yet.** Server-side change feeds (Nextcloud folder ETags, OneDrive delta) instead of full
+listings on the timer, renames as server-side moves, more parallel small files, measured numbers
+against the Nextcloud client, merging text edited on both sides.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
 Deleting automatically (one bad mount or an emptied folder would wipe the other side).
 **Consequences.** Server changes are seen only at the next timer or run (no push from servers).

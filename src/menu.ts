@@ -5,6 +5,7 @@ import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
 import { backupHere } from "./iphonebackup";
+import { syncMenu } from "./sync";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { local, MAX_VIEWS, remote, remotes } from "./panes";
@@ -21,6 +22,12 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
   const sel = p.selectedItems();
   const one = sel.length === 1 ? sel[0] : null;
   const items: (Item | "-")[] = [];
+  const sync = syncMenu(p, sel);
+  // ☁ rows (only on the server) aren't on this disk: only the sync items apply to them.
+  if (sel.some((e) => e.ghost)) {
+    items.push(...sync);
+    return draw(p, items, x, y, above);
+  }
   if (sel.length)
     items.push([
       "transfer",
@@ -48,6 +55,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     items.push(["size", sel.some((e) => e.dir) ? "Calculate folder size" : "Size of this folder", "sigma"]);
   if (remote.bucket && !p.search)
     items.push(["compare", p.isRemote ? "Compare with this computer…" : "Compare with remote…", "compare"]);
+  if (sync.length) items.push("-", ...sync);
   if (sel.length) items.push("-", ["delete", p.isRemote ? `Delete from ${remoteName(p)}` : TRASH_LABEL, "trash"]);
   if (p.search) items.push("-", ["end-search", "Back to the folder", "x"]);
   else items.push("-", ["mkdir", "New folder", "folderPlus"], ["refresh", "Refresh", "refresh"]);
@@ -66,6 +74,10 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (canSpeedTest() && p.bucket) items.push(["speed-test", "Speed test…", "gauge"]);
   }
 
+  draw(p, items, x, y, above);
+}
+
+function draw(p: Pane, items: (Item | "-")[], x: number, y: number, above: boolean) {
   const m = $("ctx");
   m.innerHTML = items
     .map((it) =>
