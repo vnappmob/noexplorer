@@ -179,6 +179,19 @@ impl Remote {
         }
     }
 
+    /// One folder level with ETags that change whenever anything below changes (the folder's own
+    /// first). None: this provider has no such tags (sync then lists everything).
+    #[allow(clippy::type_complexity)]
+    pub async fn list_tagged(
+        &self,
+        prefix: &str,
+    ) -> Result<Option<(Option<String>, Vec<(Entry, Option<String>)>)>, String> {
+        match self {
+            Remote::Dav(d) if d.propagates_etags() => d.list_tagged(prefix).await.map(Some),
+            _ => Ok(None),
+        }
+    }
+
     /// One folder level.
     pub async fn list(&self, container: &str, prefix: &str) -> Result<Vec<Entry>, String> {
         match self {

@@ -43,7 +43,7 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 - **Only on the server**: once the sync knows the server copy matches, the copy here goes to the Trash (empty it to get the space back). It still shows in the left pane, greyed with ☁. Double-click opens a copy; **Sync again** brings it back for good.
 - **Only on this computer**: never uploaded; a copy already on the server goes into Versions.
 
-**Fast.** A change here syncs just that file: one check on the server, no full comparison. The full comparison runs on the timer, at the set times, at start and with **Sync now**. Empty folders aren't synced.
+**Fast.** A change here syncs just that file: one check on the server, no full comparison. The full comparison runs on the timer, at the set times, at start and with **Sync now**. Empty folders aren't synced. On Nextcloud, a run where nothing changed asks the server once (folders that didn't change aren't listed again). A file or folder renamed or moved on one side is moved the same way on the other, on the server itself, instead of being uploaded or downloaded again. Small files go up to 12 at a time, the newest first.
 
 ## Backup pairs
 

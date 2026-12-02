@@ -52,6 +52,12 @@ const VDIR: &str = ".noexplorer-versions";
 const KEEP_DAYS: i64 = 30;
 /// …and the vault on this computer is at most this big per pair (newest kept).
 const VAULT_MAX: u64 = 2 * 1024 * 1024 * 1024;
+/// Server folders listed at once when some changed.
+const LIST_CONCURRENCY: usize = 8;
+/// Files under this size are moved this many at a time (each costs a few round trips, not
+/// bandwidth); bigger ones keep the provider's own count.
+const SMALL_FILE: u64 = 4 * 1024 * 1024;
+const SMALL_CONCURRENCY: usize = 12;
 /// More changed paths than this, and a change runs the full comparison.
 const SCOPE_MAX: usize = 200;
 /// A scoped run that can't tell (a folder missing on the server, a listing error): run it all.
@@ -179,7 +185,14 @@ struct PairState {
     versions: Vec<Version>,
     /// Files only on the server (mode `Server`), from the last listing.
     cloud: BTreeMap<String, CloudFile>,
+    /// The last server listing and its folder ETags ("" = the pair's folder, "a/b/"), on servers
+    /// whose folder tags change with anything below (Nextcloud): unchanged folders aren't listed again.
+    rsnap: Seen,
+    rtags: Tags,
 }
+
+/// Server folder ETags: folder ("" or "a/b/") → tag.
+type Tags = BTreeMap<String, String>;
 
 /// A pair with its status, for the UI. Mirrors `SyncPairView` in `src/types.ts`.
 #[derive(Serialize, Clone)]
@@ -220,6 +233,10 @@ pub enum Act {
     FreeLocal,
     /// Only on this computer: the server copy is put aside as a version.
     ShelveRemote,
+    /// Renamed or moved here: the server copy is moved the same way, on the server (`moves`).
+    MoveRemote,
+    /// Renamed or moved on the server: the copy here is renamed the same way (`moves`).
+    MoveLocal,
 }
 
 /// One side's view of a file: its stamp and modified time (ms, for "newer").
@@ -324,6 +341,93 @@ pub fn apply_modes(acts: Vec<(String, Act)>, p: &Pair, local: &Seen, remote: &Se
                 if busy && matches!(a, Act::Upload | Act::Conflict { .. } | Act::FreeLocal) { Act::Wait } else { a };
             (rel, a)
         })
+        .collect()
+}
+
+/// Renames and moves: a file gone on one side and a new one on the same side with the same size
+/// and tag (local: modified time, kept by a rename; server: hash or modified time), each the only
+/// match, is the same file moved. The other side then moves its copy instead of a delete + a new
+/// upload/download. Returns new path → old path; the old path's act becomes `Forget`.
+pub fn find_moves(
+    acts: &mut [(String, Act)],
+    local: &Seen,
+    remote: &Seen,
+    base: &BTreeMap<String, Base>,
+) -> HashMap<String, String> {
+    let mut moves = HashMap::new();
+    // First with the file name (files written at the same moment, as from an archive or a copy,
+    // share size and time), then without it (a renamed file), each time only unique matches.
+    for (here, named) in [(true, true), (true, false), (false, true), (false, false)] {
+        // Gone on this side (unchanged on the other) → its stamp on this side.
+        let (gone, new) = if here { (Act::DeleteRemote, Act::Upload) } else { (Act::DeleteLocal, Act::Download) };
+        let key = |rel: &str, s: &Stamp| {
+            let name = if named { crate::util::file_name(rel).to_string() } else { String::new() };
+            (s.size, s.tag.clone(), name)
+        };
+        let mut olds: HashMap<(u64, String, String), Vec<usize>> = HashMap::new();
+        let mut news: HashMap<(u64, String, String), Vec<usize>> = HashMap::new();
+        for (i, (rel, a)) in acts.iter().enumerate() {
+            if *a == gone {
+                if let Some(b) = base.get(rel) {
+                    olds.entry(key(rel, if here { &b.l } else { &b.r })).or_default().push(i);
+                }
+            } else if *a == new && !base.contains_key(rel) {
+                let seen = if here { local.get(rel) } else { remote.get(rel) };
+                let other = if here { remote.contains_key(rel) } else { local.contains_key(rel) };
+                if let (Some((s, _)), false) = (seen, other) {
+                    news.entry(key(rel, s)).or_default().push(i);
+                }
+            }
+        }
+        for (k, o) in olds {
+            // A tag of 0 (no time, no hash) or an empty file proves nothing.
+            if k.0 == 0 || k.1 == "0" {
+                continue;
+            }
+            if let (1, Some(n)) = (o.len(), news.get(&k).filter(|n| n.len() == 1)) {
+                let (oi, ni) = (o[0], n[0]);
+                moves.insert(acts[ni].0.clone(), acts[oi].0.clone());
+                acts[oi].1 = Act::Forget;
+                acts[ni].1 = if here { Act::MoveRemote } else { Act::MoveLocal };
+            }
+        }
+    }
+    moves
+}
+
+/// File moves that are one folder renamed or moved here: (old folder, new folder, the new paths).
+/// Only when the server's old folder holds nothing else and the new one doesn't exist yet, so one
+/// server move does them all.
+pub fn folder_moves(
+    moves: &HashMap<String, String>,
+    acts: &[(String, Act)],
+    remote: &Seen,
+) -> Vec<(String, String, Vec<String>)> {
+    let mut groups: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for (to, act) in acts {
+        let Some(from) = moves.get(to).filter(|_| *act == Act::MoveRemote) else { continue };
+        let (a, b): (Vec<&str>, Vec<&str>) = (from.split('/').collect(), to.split('/').collect());
+        let tail = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count();
+        if tail == 0 || tail >= a.len() || tail >= b.len() {
+            continue; // the file itself was renamed, or it moved to/from the pair's top folder
+        }
+        let dir = |v: &[&str], n: usize| v[..v.len() - n].join("/") + "/";
+        groups.entry((dir(&a, tail), dir(&b, tail))).or_default().push(to.clone());
+    }
+    fn below<'a>(remote: &'a Seen, dir: &'a str) -> impl Iterator<Item = &'a String> + 'a {
+        remote.range(dir.to_string()..).map(|(k, _)| k).take_while(move |k| k.starts_with(dir))
+    }
+    groups
+        .into_iter()
+        .filter(|((old, new), news)| {
+            // Outermost groups only; then the server folder must match the moved files exactly.
+            let froms: HashSet<&String> = news.iter().map(|n| &moves[n]).collect();
+            !old.starts_with(new.as_str())
+                && !new.starts_with(old.as_str())
+                && below(remote, old).all(|k| froms.contains(k))
+                && below(remote, new).next().is_none()
+        })
+        .map(|((old, new), news)| (old, new, news))
         .collect()
 }
 
@@ -512,14 +616,83 @@ fn add_remote(out: &mut Seen, p: &Pair, rules: &[Vec<char>], e: &Entry) -> Optio
     Some(rel.to_string())
 }
 
-/// Everything below the pair's server folder.
-async fn list_remote(remote: &Remote, p: &Pair) -> Result<Seen, String> {
+/// Everything below the pair's server folder, with the folder tags it was listed at. On servers
+/// whose folder ETags change with anything below (Nextcloud), a folder whose tag is the one in
+/// `known` comes from the last listing instead: an unchanged pair costs one request, a change
+/// costs the folders on its way.
+async fn list_remote(remote: &Remote, p: &Pair, known: (&Seen, &Tags)) -> Result<(Seen, Tags), String> {
     let rules = skip_rules(p);
     let mut out = Seen::new();
-    for e in remote.list_files(&p.bucket, &p.prefix).await? {
-        add_remote(&mut out, p, &rules, &e);
+    // The pair's server folder not made yet (a first sync to a new folder) = empty.
+    let gone = |e: &String| e.contains("(HTTP 404)");
+    let first = match remote.list_tagged(&p.prefix).await {
+        Err(e) if gone(&e) => return Ok((out, Tags::new())),
+        r => r?,
+    };
+    let Some((own, first)) = first else {
+        let files = match remote.list_files(&p.bucket, &p.prefix).await {
+            Err(e) if gone(&e) => vec![],
+            r => r?,
+        };
+        for e in files {
+            add_remote(&mut out, p, &rules, &e);
+        }
+        return Ok((out, Tags::new()));
+    };
+    let mut tags = Tags::new();
+    let reuse = |dir: &str, out: &mut Seen, tags: &mut Tags| {
+        let below = |k: &&String| k.starts_with(dir);
+        for (k, v) in known.0.range(dir.to_string()..).take_while(|(k, _)| below(k)) {
+            if !ignored(&rules, k) {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+        for (k, v) in known.1.range(dir.to_string()..).take_while(|(k, _)| below(k)) {
+            tags.insert(k.clone(), v.clone());
+        }
+    };
+    match own {
+        Some(t) if known.1.get("") == Some(&t) => {
+            reuse("", &mut out, &mut tags);
+            return Ok((out, tags));
+        }
+        Some(t) => {
+            tags.insert(String::new(), t);
+        }
+        None => {}
     }
-    Ok(out)
+    let mut level = vec![first];
+    while !level.is_empty() {
+        let mut next = vec![];
+        for (e, tag) in level.drain(..).flatten() {
+            if !e.dir {
+                add_remote(&mut out, p, &rules, &e);
+                continue;
+            }
+            let Some(rel) = e.key.strip_prefix(&p.prefix) else { continue };
+            if rel.is_empty() || ignored(&rules, rel.trim_end_matches('/')) {
+                continue;
+            }
+            match tag {
+                Some(t) if known.1.get(rel) == Some(&t) => reuse(rel, &mut out, &mut tags),
+                t => {
+                    if let Some(t) = t {
+                        tags.insert(rel.to_string(), t);
+                    }
+                    next.push(e.key.clone());
+                }
+            }
+        }
+        let lists: Vec<Result<Option<_>, String>> = futures::stream::iter(next)
+            .map(|k| async move { remote.list_tagged(&k).await })
+            .buffer_unordered(LIST_CONCURRENCY)
+            .collect()
+            .await;
+        for l in lists {
+            level.push(l?.map(|(_, l)| l).unwrap_or_default());
+        }
+    }
+    Ok((out, tags))
 }
 
 /// Only the files in `scope`, with one listing per folder they are in. A folder the server
@@ -875,6 +1048,97 @@ impl Ctx<'_> {
         self.upload(rel).await.map(|()| Done::Ok(None))
     }
 
+    /// One planned act; the result goes into the new base.
+    async fn act(
+        &self,
+        rel: String,
+        act: Act,
+        local: &Seen,
+        listed: &Seen,
+        moves: &HashMap<String, String>,
+    ) -> (String, Done) {
+        let (rel, act) = (&rel, &act);
+        if self.job.cancelled() {
+            return (rel.clone(), Done::Failed);
+        }
+        let l = local.get(rel).map(|x| &x.0);
+        let r = listed.get(rel).map(|x| &x.0);
+        let out = match (*act, l, r) {
+            (Act::Upload, _, _) => self.upload(rel).await.map(|()| Done::Ok(None)),
+            (Act::Download, l, _) => self.download(rel, l, "replaced").await,
+            (Act::Conflict { local_newer }, Some(l), Some(r)) => self.conflict(rel, local_newer, l, r).await,
+            (Act::DeleteRemote | Act::ShelveRemote, _, Some(r)) => {
+                let why = if *act == Act::ShelveRemote { "only here" } else { "deleted" };
+                self.shelve(rel, r.size, why).await.map(|()| Done::Ok(None))
+            }
+            (Act::DeleteLocal, _, _) => self.stash(rel, "deleted").await.map(|()| Done::Ok(None)),
+            (Act::FreeLocal, Some(l), Some(r)) => self.free(rel, l, r).await,
+            (Act::MoveRemote, _, _) => self.move_remote(&moves[rel], rel).await,
+            (Act::MoveLocal, _, _) => self.move_local(&moves[rel], rel).await,
+            _ => Ok(Done::Same),
+        };
+        let done = match out {
+            Ok(d) => {
+                self.job.files_done.fetch_add(1, Ordering::Relaxed);
+                d
+            }
+            Err(e) => {
+                if !self.job.cancelled() {
+                    self.job.fail(rel, e);
+                }
+                Done::Failed
+            }
+        };
+        (rel.clone(), done)
+    }
+
+    /// Renamed or moved here: the same move on the server (its folders made first, a WebDAV MOVE
+    /// doesn't make them). If the server can't, the new name is uploaded and the old put aside.
+    async fn move_remote(&self, from: &str, to: &str) -> Result<Done, String> {
+        if let Some((dir, _)) = to.rsplit_once('/') {
+            self.make_dirs(dir).await;
+        }
+        let moved = self.remote.transfer_within(&self.p.bucket, &self.key(from), &self.key(to), false, None).await;
+        if moved.is_err() {
+            self.upload(to).await?;
+            let size = std::fs::metadata(self.path(to)).map(|m| m.len()).unwrap_or(0);
+            let _ = self.shelve(from, size, "deleted").await;
+        }
+        Ok(Done::Ok(None))
+    }
+
+    /// Makes the server folders of `dir` ("a/b") below the pair's folder, each once per run.
+    async fn make_dirs(&self, dir: &str) {
+        let mut done = String::new();
+        for part in dir.split('/').filter(|s| !s.is_empty()) {
+            let parent = format!("{}{done}", self.p.prefix);
+            done = format!("{done}{part}/");
+            if self.made.lock().unwrap().insert(format!("{}{done}", self.p.prefix)) {
+                let _ = self.remote.mkdir(&self.p.bucket, &parent, part).await;
+            }
+        }
+    }
+
+    /// Renamed or moved on the server: the same rename here (never over an existing file). If
+    /// that can't be done, the new name is downloaded and the old copy goes into the vault.
+    async fn move_local(&self, from: &str, to: &str) -> Result<Done, String> {
+        let (a, b) = (self.path(from), self.path(to));
+        if !b.exists() {
+            if let Some(d) = b.parent() {
+                let _ = tokio::fs::create_dir_all(d).await;
+            }
+            if tokio::fs::rename(&a, &b).await.is_ok() {
+                let md = std::fs::metadata(&b).map_err(|e| e.to_string())?;
+                return Ok(Done::Ok(Some(local_stamp(&md).0)));
+            }
+        }
+        let done = self.download(to, None, "replaced").await?;
+        if a.exists() {
+            self.stash(from, "deleted").await?;
+        }
+        Ok(done)
+    }
+
     /// Downloads the server copy of `rel` to a temp file and compares it with the one here.
     async fn same_as_server(&self, rel: &str) -> Result<bool, String> {
         let path = self.path(rel);
@@ -982,25 +1246,28 @@ async fn execute(
 ) -> Result<String, String> {
     let root = PathBuf::from(&p.local);
     let rules = skip_rules(p);
-    let (local, listed) = match scope {
+    let mut st = load_state(&p.id);
+    let (local, (listed, tags)) = match scope {
         Some(s) => {
             if !root.is_dir() {
                 return Err(format!("{} isn't there (an unplugged disk?)", root.display()));
             }
-            (stat_scope(&root, &rules, s), list_scope(remote, p, s).await?)
+            (stat_scope(&root, &rules, s), (list_scope(remote, p, s).await?, Tags::new()))
         }
         None => {
             let (r2, rules2) = (root.clone(), rules.clone());
-            let local = tokio::task::spawn_blocking(move || walk(&r2, &rules2)).await.map_err(|e| e.to_string())??;
-            (local, list_remote(remote, p).await?)
+            let walking = tokio::task::spawn_blocking(move || walk(&r2, &rules2));
+            // This computer and the server are listed at the same time.
+            let (local, listed) = futures::join!(walking, list_remote(remote, p, (&st.rsnap, &st.rtags)));
+            (local.map_err(|e| e.to_string())??, listed?)
         }
     };
-    let mut st = load_state(&p.id);
     let base: BTreeMap<String, Base> = match scope {
         Some(s) => st.base.iter().filter(|(k, _)| s.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect(),
         None => st.base.clone(),
     };
-    let acts = apply_modes(one_way(plan(&local, &listed, &base), p.direction), p, &local, &listed, now_ms());
+    let mut acts = apply_modes(one_way(plan(&local, &listed, &base), p.direction), p, &local, &listed, now_ms());
+    let moves = find_moves(&mut acts, &local, &listed, &base);
 
     // Deletions go ahead (put aside as versions) unless it looks like a whole side went missing.
     let deletions: Vec<Pending> = acts
@@ -1043,59 +1310,63 @@ async fn execute(
 
     let ctx =
         Ctx { remote, p, root: root.clone(), job: job.clone(), versions: Mutex::default(), made: Mutex::default() };
-    let results: Mutex<HashMap<String, Done>> = Mutex::default();
-    futures::stream::iter(doing.iter())
-        .for_each_concurrent(remote.file_concurrency(), |(rel, act)| {
-            let (ctx, results, local, listed) = (&ctx, &results, &local, &listed);
-            async move {
-                if ctx.job.cancelled() {
-                    return;
-                }
-                let l = local.get(rel).map(|x| &x.0);
-                let r = listed.get(rel).map(|x| &x.0);
-                let out = match (*act, l, r) {
-                    (Act::Upload, _, _) => ctx.upload(rel).await.map(|()| Done::Ok(None)),
-                    (Act::Download, l, _) => ctx.download(rel, l, "replaced").await,
-                    (Act::Conflict { local_newer }, Some(l), Some(r)) => ctx.conflict(rel, local_newer, l, r).await,
-                    (Act::DeleteRemote | Act::ShelveRemote, _, Some(r)) => {
-                        let why = if *act == Act::ShelveRemote { "only here" } else { "deleted" };
-                        ctx.shelve(rel, r.size, why).await.map(|()| Done::Ok(None))
-                    }
-                    (Act::DeleteLocal, _, _) => ctx.stash(rel, "deleted").await.map(|()| Done::Ok(None)),
-                    (Act::FreeLocal, Some(l), Some(r)) => ctx.free(rel, l, r).await,
-                    _ => Ok(Done::Same),
-                };
-                let done = match out {
-                    Ok(d) => {
-                        ctx.job.files_done.fetch_add(1, Ordering::Relaxed);
-                        d
-                    }
-                    Err(e) => {
-                        if !ctx.job.cancelled() {
-                            ctx.job.fail(rel, e);
-                        }
-                        Done::Failed
-                    }
-                };
-                results.lock().unwrap().insert(rel.clone(), done);
-            }
-        })
-        .await;
+    // Small files many at a time, big ones at the provider's pace; the newest changes first.
+    let size = |(rel, a): &&(String, Act)| size_of(rel, a);
+    let newest = |(rel, _): &(String, Act)| std::cmp::Reverse(local.get(rel).or(listed.get(rel)).map_or(0, |x| x.1));
+    let (mut small, mut big): (Vec<_>, Vec<_>) =
+        doing.iter().map(|&(r, a)| (r.clone(), *a)).partition(|x| size(&x) < SMALL_FILE);
+    small.sort_by_key(newest);
+    big.sort_by_key(newest);
+    let small_n = if remote.file_concurrency() < crate::transfer::FILE_CONCURRENCY {
+        remote.file_concurrency() // providers that throttle (OneDrive) or share one link (iPhone)
+    } else {
+        SMALL_CONCURRENCY
+    };
+    #[cfg(test)]
+    let small_n = match tests::SMALL_N.load(Ordering::Relaxed) {
+        0 => small_n,
+        n => n,
+    };
+    // Whole folders renamed or moved here: one server move each, before the files.
+    let mut results: HashMap<String, Done> = HashMap::new();
+    for (old, new, news) in folder_moves(&moves, &acts, &listed) {
+        if job.cancelled() {
+            break;
+        }
+        if let Some((parent, _)) = new.trim_end_matches('/').rsplit_once('/') {
+            ctx.make_dirs(parent).await; // the folder's parents; the move makes the folder
+        }
+        let (from, to) = (format!("{}{old}", p.prefix), format!("{}{new}", p.prefix));
+        if remote.transfer_within(&p.bucket, &from, &to, false, None).await.is_ok() {
+            job.files_done.fetch_add(news.len() as u64, Ordering::Relaxed);
+            results.extend(news.into_iter().map(|n| (n, Done::Ok(None))));
+        }
+    }
+    small.retain(|(rel, _)| !results.contains_key(rel));
+    big.retain(|(rel, _)| !results.contains_key(rel));
+    let (lr, mr) = (&local, &moves);
+    let one = |(rel, act): (String, Act)| ctx.act(rel, act, lr, &listed, mr);
+    let (a, b) = futures::join!(
+        futures::stream::iter(small).map(one).buffer_unordered(small_n).collect::<Vec<_>>(),
+        futures::stream::iter(big).map(one).buffer_unordered(remote.file_concurrency()).collect::<Vec<_>>(),
+    );
+    results.extend(a.into_iter().chain(b));
     let cancelled = job.cancelled();
 
     // New base: what is in sync now. Uploaded files take the server's new tag from a fresh listing.
-    let moved = doing.iter().any(|(_, a)| matches!(a, Act::Upload | Act::Conflict { .. }));
-    let fresh = if !moved {
-        listed.clone()
+    let moved = doing.iter().any(|(_, a)| matches!(a, Act::Upload | Act::Conflict { .. } | Act::MoveRemote));
+    let (fresh, fresh_tags) = if !moved {
+        (listed.clone(), tags)
     } else {
         match scope {
-            Some(s) => list_scope(remote, p, s).await.unwrap_or_default(),
-            None => list_remote(remote, p).await.unwrap_or_default(),
+            Some(s) => (list_scope(remote, p, s).await.unwrap_or_default(), Tags::new()),
+            // Only the folders this run changed are listed again.
+            None => list_remote(remote, p, (&listed, &tags)).await.unwrap_or_default(),
         }
     };
-    let results = results.into_inner().unwrap();
     let mut pending = vec![];
     let (mut up, mut down, mut both, mut deleted, mut freed, mut failed) = (0, 0, 0, 0, 0, 0);
+    let mut renamed = 0;
     for (rel, act) in &acts {
         let res = results.get(rel);
         match act {
@@ -1105,13 +1376,17 @@ async fn execute(
                 }
             }
             Act::Forget => {
-                st.base.remove(rel);
+                // A move's old path is forgotten once the move is done, not before.
+                let moved_to = moves.iter().find(|(_, from)| *from == rel).map(|(to, _)| to);
+                if moved_to.is_none_or(|to| matches!(results.get(to), Some(Done::Ok(_)))) {
+                    st.base.remove(rel);
+                }
             }
             Act::Ignore | Act::Wait => {}
             Act::DeleteRemote | Act::DeleteLocal if hold => {
                 pending.extend(deletions.iter().filter(|d| &d.rel == rel).cloned());
             }
-            Act::Upload | Act::Download | Act::Conflict { .. } => match res {
+            Act::Upload | Act::Download | Act::Conflict { .. } | Act::MoveRemote | Act::MoveLocal => match res {
                 Some(Done::Ok(after)) => {
                     let l = after.clone().or_else(|| local.get(rel).map(|x| x.0.clone()));
                     if let (Some(l), Some(r)) = (l, fresh.get(rel)) {
@@ -1120,6 +1395,7 @@ async fn execute(
                     match act {
                         Act::Upload => up += 1,
                         Act::Download => down += 1,
+                        Act::MoveRemote | Act::MoveLocal => renamed += 1,
                         _ => both += 1,
                     }
                 }
@@ -1168,6 +1444,18 @@ async fn execute(
         }
     }
 
+    // The server listing to start from next time (a scoped run leaves it: its folders' tags
+    // changed on the server, so the next full run lists them again anyway).
+    if scope.is_none() {
+        if fresh_tags.is_empty() {
+            st.rsnap.clear();
+            st.rtags.clear();
+        } else {
+            st.rsnap = fresh.clone();
+            st.rtags = fresh_tags;
+        }
+    }
+
     // Versions this run put aside, then the old ones dropped.
     st.versions.extend(ctx.versions.into_inner().unwrap());
     if scope.is_none() {
@@ -1184,6 +1472,9 @@ async fn execute(
     }
     if down > 0 {
         parts.push(format!("↓ {down}"));
+    }
+    if renamed > 0 {
+        parts.push(format!("{renamed} moved or renamed"));
     }
     if both > 0 {
         parts.push(format!("{both} edited on both sides (newer kept)"));
@@ -1439,6 +1730,14 @@ pub fn sync_save(app: AppHandle, mut pair: Pair) -> Result<Vec<PairView>, String
                 st.base.clear();
                 st.pending.clear();
                 st.cloud.clear();
+                st.rsnap.clear();
+                st.rtags.clear();
+                let _ = write(&state_path(&pair.id), &st);
+            } else if slot.skip != pair.skip {
+                // Files skipped until now aren't in the saved server listing: list it all again.
+                let mut st = load_state(&pair.id);
+                st.rsnap.clear();
+                st.rtags.clear();
                 let _ = write(&state_path(&pair.id), &st);
             }
             *slot = pair;

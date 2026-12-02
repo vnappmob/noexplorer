@@ -5,6 +5,16 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Sync folders: renames are moves, not re-uploads.** A file or a whole folder renamed or moved
+  on one side is moved the same way on the other, on the server itself (a renamed folder of 50
+  files: 0.1 s instead of 50 transfers), with nothing deleted or put aside.
+- **Sync folders: unchanged Nextcloud folders aren't listed again.** A run where nothing changed
+  costs one server request (25 ms for 1,000 files on a local Nextcloud, was a full listing); a
+  change costs the folders on its way. This computer and the server are listed at the same time.
+- **Sync folders: small files go up to 12 at a time, the newest changes first.** A first sync to a
+  server folder that doesn't exist yet starts from empty instead of failing.
+
 ## [0.4.46] - 2026-12-02
 
 ### Changed

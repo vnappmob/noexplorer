@@ -1,4 +1,8 @@
 use super::*;
+use std::sync::atomic::AtomicUsize;
+
+/// Small files at once in `execute` (0 = the app's own choice), for `sync_bench`.
+pub(super) static SMALL_N: AtomicUsize = AtomicUsize::new(0);
 
 fn s(size: u64, tag: &str) -> (Stamp, i64) {
     (Stamp { size, tag: tag.into() }, tag.parse().unwrap_or(0))
@@ -101,6 +105,64 @@ fn plans_follow_the_three_way_rules() {
     assert_eq!(got["new-remote"], Act::Download);
     assert_eq!(got["new-both-same"], Act::Keep);
     assert_eq!(got["new-both-differ"], Act::Conflict { local_newer: false });
+}
+
+#[test]
+fn moves_pair_a_gone_file_with_its_twin() {
+    let b = |l: (Stamp, i64), r: (Stamp, i64)| Base { l: l.0, r: r.0 };
+    let base: BTreeMap<String, Base> = [
+        ("old", b(s(5, "10"), s(5, "a"))),
+        ("srv-old", b(s(6, "20"), s(6, "b"))),
+        ("twin1", b(s(7, "30"), s(7, "c"))),
+        ("twin2", b(s(7, "30"), s(7, "c"))),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    let local =
+        seen(&[("dir/new", s(5, "10")), ("srv-old", s(6, "20")), ("t-new1", s(7, "30")), ("t-new2", s(7, "30"))]);
+    let remote = seen(&[("old", s(5, "a")), ("srv-new", s(6, "b")), ("twin1", s(7, "c")), ("twin2", s(7, "c"))]);
+    let mut acts = plan(&local, &remote, &base);
+    let moves = find_moves(&mut acts, &local, &remote, &base);
+    let act = |k: &str| acts.iter().find(|(r, _)| r == k).unwrap().1;
+    assert_eq!(moves.get("dir/new").map(String::as_str), Some("old"));
+    assert_eq!((act("dir/new"), act("old")), (Act::MoveRemote, Act::Forget));
+    assert_eq!(moves.get("srv-new").map(String::as_str), Some("srv-old"));
+    assert_eq!((act("srv-new"), act("srv-old")), (Act::MoveLocal, Act::Forget));
+    // Two files that look the same and both renamed: no guessing, an upload and a delete each.
+    assert_eq!((act("t-new1"), act("twin1")), (Act::Upload, Act::DeleteRemote));
+
+    // Same size and time, but each keeps its name in a moved folder: matched by name.
+    let base: BTreeMap<String, Base> = [("d/a", b(s(5, "10"), s(5, "a"))), ("d/b", b(s(5, "10"), s(5, "a")))]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    let local = seen(&[("e/a", s(5, "10")), ("e/b", s(5, "10"))]);
+    let remote = seen(&[("d/a", s(5, "a")), ("d/b", s(5, "a"))]);
+    let mut acts = plan(&local, &remote, &base);
+    let moves = find_moves(&mut acts, &local, &remote, &base);
+    assert_eq!((moves["e/a"].as_str(), moves["e/b"].as_str()), ("d/a", "d/b"));
+}
+
+#[test]
+fn a_renamed_folder_is_one_move() {
+    let mv = |pairs: &[(&str, &str)]| -> (HashMap<String, String>, Vec<(String, Act)>) {
+        let m: HashMap<String, String> = pairs.iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
+        let acts = m.keys().map(|k| (k.clone(), Act::MoveRemote)).collect();
+        (m, acts)
+    };
+    // "docs" renamed to "papers" (one file deep down): one move of the folder.
+    let (m, acts) = mv(&[("papers/a.txt", "docs/a.txt"), ("papers/x/b.txt", "docs/x/b.txt")]);
+    let remote = seen(&[("docs/a.txt", s(1, "a")), ("docs/x/b.txt", s(1, "b")), ("other.txt", s(1, "c"))]);
+    let g = folder_moves(&m, &acts, &remote);
+    assert_eq!(g.len(), 1);
+    assert_eq!((g[0].0.as_str(), g[0].1.as_str(), g[0].2.len()), ("docs/", "papers/", 2));
+    // Something else still in the old server folder: file by file.
+    let remote2 = seen(&[("docs/a.txt", s(1, "a")), ("docs/x/b.txt", s(1, "b")), ("docs/stay.txt", s(1, "d"))]);
+    assert!(folder_moves(&m, &acts, &remote2).is_empty());
+    // Renamed files and moves to the top folder stay file moves.
+    let (m, acts) = mv(&[("b.txt", "a.txt"), ("top.txt", "dir/top.txt")]);
+    assert!(folder_moves(&m, &acts, &seen(&[("a.txt", s(1, "a")), ("dir/top.txt", s(1, "b"))])).is_empty());
 }
 
 #[test]
@@ -211,7 +273,11 @@ async fn sync_roundtrip() {
     let _ = DIR.set(work.join("config"));
     let profile = Profile {
         id: "dav".into(),
-        kind: ProviderKind::Webdav,
+        // NOEXPLORER_TEST_DAV_KIND=nextcloud: folder ETags skip unchanged folders.
+        kind: match std::env::var("NOEXPLORER_TEST_DAV_KIND").as_deref() {
+            Ok("nextcloud") => ProviderKind::Nextcloud,
+            _ => ProviderKind::Webdav,
+        },
         endpoint: env("NOEXPLORER_TEST_DAV_URL"),
         access_key: env("NOEXPLORER_TEST_DAV_USER"),
         secret_key: env("NOEXPLORER_TEST_DAV_PASS"),
@@ -374,7 +440,142 @@ async fn sync_roundtrip() {
     std::fs::write(root.join("a.txt"), b"private edit").unwrap();
     assert!(run(pair.clone(), None).await.starts_with("Up to date"), "never uploaded");
 
+    // 9. Renamed and moved here: moved on the server, nothing uploaded again or put aside.
+    let before = versions(&pair).len();
+    std::fs::create_dir_all(root.join("moved/deep")).unwrap();
+    std::fs::rename(root.join("sub/b.txt"), root.join("moved/deep/b2.txt")).unwrap();
+    assert_eq!(run(pair.clone(), None).await, "1 moved or renamed");
+    assert!(read_remote("sub/b.txt").await.is_none());
+    assert_eq!(read_remote("moved/deep/b2.txt").await.unwrap(), b"local b");
+    assert_eq!(versions(&pair).len(), before);
+    assert!(run(pair.clone(), None).await.starts_with("Up to date"));
+    // Renamed on the server: renamed here the same way.
+    let (from, to) = (format!("{prefix}r.txt"), format!("{prefix}r-renamed.txt"));
+    remote.transfer_within("Files", &from, &to, false, None).await.unwrap();
+    assert_eq!(run(pair.clone(), None).await, "1 moved or renamed");
+    assert!(!root.join("r.txt").exists());
+    assert_eq!(std::fs::read(root.join("r-renamed.txt")).unwrap(), b"same on both");
+    assert_eq!(versions(&pair).len(), before);
+    assert!(run(pair.clone(), None).await.starts_with("Up to date"));
+
+    // 10. Many small files go up together; then a change deep down is found again.
+    for i in 0..40 {
+        std::fs::write(root.join(format!("moved/s{i}.txt")), format!("small {i}")).unwrap();
+    }
+    assert_eq!(run(pair.clone(), None).await, "↑ 40");
+    assert!(run(pair.clone(), None).await.starts_with("Up to date"));
+    tick().await;
+    put_remote("moved/deep/b2.txt", b"changed deep on the server").await;
+    assert_eq!(run(pair.clone(), None).await, "↓ 1");
+    assert_eq!(std::fs::read(root.join("moved/deep/b2.txt")).unwrap(), b"changed deep on the server");
+
+    // 11. The whole folder renamed here: one move on the server; nothing left behind.
+    std::fs::rename(root.join("moved"), root.join("renamed")).unwrap();
+    assert_eq!(run(pair.clone(), None).await, "41 moved or renamed");
+    assert!(read_remote("moved/s1.txt").await.is_none());
+    assert_eq!(read_remote("renamed/deep/b2.txt").await.unwrap(), b"changed deep on the server");
+    assert!(run(pair.clone(), None).await.starts_with("Up to date"));
+
     let all: Vec<String> = remote.list_files("Files", &prefix).await.unwrap().into_iter().map(|e| e.key).collect();
     remote.delete("Files", all, None).await.unwrap();
+    std::fs::remove_dir_all(&work).unwrap();
+}
+
+/// Timings against a real server (Nextcloud: `NOEXPLORER_TEST_DAV_KIND=nextcloud`), printed:
+/// `cargo test --lib sync_bench -- --ignored --nocapture` with the `sync_roundtrip` variables.
+#[tokio::test]
+#[ignore]
+async fn sync_bench() {
+    use crate::config::{Profile, ProviderKind};
+    use std::time::Instant;
+    let env = |k: &str| std::env::var(k).unwrap();
+    let work = std::env::temp_dir().join(format!("nx-bench-{}", uuid::Uuid::new_v4().simple()));
+    let _ = DIR.set(work.join("config"));
+    let profile = Profile {
+        id: "dav".into(),
+        kind: match std::env::var("NOEXPLORER_TEST_DAV_KIND").as_deref() {
+            Ok("nextcloud") => ProviderKind::Nextcloud,
+            _ => ProviderKind::Webdav,
+        },
+        endpoint: env("NOEXPLORER_TEST_DAV_URL"),
+        access_key: env("NOEXPLORER_TEST_DAV_USER"),
+        secret_key: env("NOEXPLORER_TEST_DAV_PASS"),
+        ..Default::default()
+    };
+    let remote = Arc::new(Remote::new(&profile));
+    let (folders, per) = (20, 50); // 1,000 files of 1–4 KB
+    let pair_for = |tag: &str| {
+        let root = work.join(tag);
+        for f in 0..folders {
+            std::fs::create_dir_all(root.join(format!("f{f:02}"))).unwrap();
+            for i in 0..per {
+                std::fs::write(root.join(format!("f{f:02}/file{i:03}.txt")), vec![b'x'; 1024 + (i * 61) % 3072])
+                    .unwrap();
+            }
+        }
+        Pair {
+            id: format!("b-{}", uuid::Uuid::new_v4().simple()),
+            name: tag.into(),
+            local: root.to_string_lossy().into(),
+            account: "dav".into(),
+            bucket: "Files".into(),
+            prefix: format!("bench-{}/", uuid::Uuid::new_v4().simple()),
+            enabled: true,
+            ..Default::default()
+        }
+    };
+    let run = |pair: Pair| {
+        let remote = remote.clone();
+        async move {
+            let start: StartJob =
+                Box::new(|_| (Arc::new(Job::untracked("sync", "t".into(), "", "", "")), Box::new(|| ())));
+            let t = Instant::now();
+            let r = execute(&remote, &pair, start, None).await.unwrap();
+            (t.elapsed().as_secs_f64(), r)
+        }
+    };
+    tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+
+    // First upload of 1,000 small files: the provider's count at once vs the small-file count.
+    let a = pair_for("a");
+    let b = pair_for("b");
+    tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+    SMALL_N.store(crate::transfer::FILE_CONCURRENCY, Ordering::Relaxed);
+    let (t6, r) = run(a.clone()).await;
+    println!("upload 1000 files, {} at once: {t6:.1} s ({r})", crate::transfer::FILE_CONCURRENCY);
+    SMALL_N.store(0, Ordering::Relaxed);
+    let (t12, r) = run(b.clone()).await;
+    println!("upload 1000 files, {SMALL_CONCURRENCY} at once: {t12:.1} s ({r})");
+
+    // Nothing changed: the saved listing + folder tags vs listing everything.
+    let t = Instant::now();
+    let n = remote.list_files("Files", &a.prefix).await.unwrap().len();
+    println!("full server listing ({n} entries): {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+    for _ in 0..2 {
+        let (t, r) = run(a.clone()).await;
+        println!("run, nothing changed: {:.0} ms ({r})", t * 1000.0);
+    }
+    // One file changed on the server, deep down.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let f = work.join("one.txt");
+    std::fs::write(&f, b"changed on the server").unwrap();
+    let job = Job::untracked("t", "t".into(), "", "", "");
+    remote.upload_file("Files", &format!("{}f07/file010.txt", a.prefix), &f, 21, &job).await.unwrap();
+    let (t, r) = run(a.clone()).await;
+    println!("run, one file changed on the server: {:.0} ms ({r})", t * 1000.0);
+
+    // A folder of 50 renamed here: moved on the server vs uploaded again.
+    let root = PathBuf::from(&a.local);
+    std::fs::rename(root.join("f03"), root.join("f03-renamed")).unwrap();
+    tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+    let (t, r) = run(a.clone()).await;
+    println!("run, folder of {per} renamed here: {t:.1} s ({r})");
+
+    for p in [&a, &b] {
+        let all: Vec<String> =
+            remote.list_files("Files", &p.prefix).await.unwrap().into_iter().map(|e| e.key).collect();
+        remote.delete("Files", all, None).await.unwrap();
+        let _ = remote.delete("Files", vec![p.prefix.clone()], None).await;
+    }
     std::fs::remove_dir_all(&work).unwrap();
 }

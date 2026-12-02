@@ -1390,11 +1390,32 @@ folder) instead of taking the open panes.
   folder is missing there. A file written in the last 1.5 s waits (maybe still being written);
   office lock files are never synced. Schedulers read the pair before every run, so mode changes
   need no restart; a run that is aborted no longer stays "Already syncing" (drop guard).
-**Not yet.** Server-side change feeds (Nextcloud folder ETags, OneDrive delta) instead of full
-listings on the timer, renames as server-side moves, more parallel small files, measured numbers
-against the Nextcloud client, merging text edited on both sides.
+**Update 2026-12-02 (phase 2: change detection, moves, parallel small files).**
+- *Folder ETags.* Nextcloud's folder ETag changes when anything below changes. Each full run
+  stores the server listing and its folder tags (`rsnap`, `rtags` in the pair's state); the next
+  one PROPFINDs the pair's folder (Depth 1, with `getetag`): same tag → the saved listing is used,
+  else only the folders whose tag changed are listed again (8 at once). Plain WebDAV and the other
+  providers have no such guarantee (`Remote::list_tagged` → None) and keep the full listing.
+  Changing the folders or skip rules forgets the saved listing. Scoped runs leave it alone.
+- *Moves.* After the plan, a file gone on one side whose base stamp (size + local mtime or server
+  hash/time) uniquely matches a new file on that side is a move (`find_moves`): first matched with
+  the file name too (files written in the same instant share size and time), then without it
+  (renames). Here → a server `transfer_within`; whole folders whose server copy holds exactly the
+  moved files become one folder move (`folder_moves`). On the server → a local rename (never over
+  a file). If either fails, the old way (transfer + version). The old path's base is dropped only
+  after its move succeeded, so a cancelled run can't bring the old name back.
+- *Concurrency.* Files under 4 MB run 12 at a time beside the big ones at the provider's count
+  (OneDrive and iPhone keep theirs), newest first.
+- *Measured* (`sync_bench`, dev Nextcloud 31 in Docker on the same Mac, 1,000 files of 1–4 KB in
+  20 folders): unchanged run 23–28 ms vs 66–72 ms for the full server listing alone; one file
+  changed deep down 66–81 ms; a folder of 50 renamed 0.1 s (0.6–0.8 s as 50 file moves). Upload of
+  the 1,000 files 6 vs 12 at once: 8.8/7.7, 7.6/6.9, 8.7/9.2 s, no clear gain against a local
+  server (PHP-bound); the gain over real network latency isn't measured. The Nextcloud desktop
+  client wasn't benchmarked: it can't be driven from a test, so no comparison is claimed.
+**Not yet.** OneDrive delta queries, push from servers (Nextcloud notify_push), merging text
+edited on both sides, a real-network comparison with the Nextcloud client.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
 Deleting automatically (one bad mount or an emptied folder would wipe the other side).
 **Consequences.** Server changes are seen only at the next timer or run (no push from servers).
-Two-sided renames show as delete + new (the delete waits for the user). The first run of a new
+Renames are moves since phase 2 (a rename plus an edit is still delete + new). The first run of a new
 pair has no base, so files that differ on both sides become conflict pairs, never lost.

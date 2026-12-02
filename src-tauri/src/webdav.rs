@@ -189,8 +189,13 @@ impl Dav {
 
     /// PROPFIND `key` with `depth`, returning entries (the folder itself included, key as-is).
     async fn propfind(&self, key: &str, depth: &str) -> Result<Vec<Entry>, String> {
+        Ok(self.propfind_tagged(key, depth).await?.into_iter().map(|(e, _)| e).collect())
+    }
+
+    /// PROPFIND with each entry's ETag (requested from Nextcloud only).
+    async fn propfind_tagged(&self, key: &str, depth: &str) -> Result<Vec<(Entry, Option<String>)>, String> {
         let body = if self.nextcloud {
-            r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><oc:checksums/></d:prop></d:propfind>"#
+            r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getetag/><oc:checksums/></d:prop></d:propfind>"#
         } else {
             r#"<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#
         };
@@ -221,9 +226,34 @@ impl Dav {
                 let key =
                     if p.dir && !rel.is_empty() && !rel.ends_with('/') { format!("{rel}/") } else { rel.to_string() };
                 let hash = checksum(&p.checksums);
-                Some(Entry { name: file_name(&key), key, size: p.size, modified: p.modified, dir: p.dir, hash })
+                let etag = (!p.etag.is_empty()).then(|| p.etag.trim_matches('"').to_string());
+                Some((Entry { name: file_name(&key), key, size: p.size, modified: p.modified, dir: p.dir, hash }, etag))
             })
             .collect())
+    }
+
+    /// Nextcloud's folder ETags change whenever anything below them changes (sync uses that to
+    /// skip unchanged folders). Plain WebDAV servers don't promise it.
+    pub fn propagates_etags(&self) -> bool {
+        self.nextcloud
+    }
+
+    /// One folder level with ETags: the folder's own, and each entry's.
+    pub async fn list_tagged(&self, prefix: &str) -> Result<(Option<String>, Vec<(Entry, Option<String>)>), String> {
+        let me = prefix.trim_start_matches('/');
+        let mut own = None;
+        let mut out = vec![];
+        for (mut e, tag) in self.propfind_tagged(me, "1").await? {
+            if e.key == me || e.key.is_empty() {
+                own = tag;
+                continue;
+            }
+            if e.dir {
+                e.size = 0;
+            }
+            out.push((e, tag));
+        }
+        Ok((own, out))
     }
 
     pub async fn list(&self, _container: &str, prefix: &str) -> Result<Vec<Entry>, String> {
@@ -795,6 +825,7 @@ struct Prop {
     modified: Option<i64>,
     /// Nextcloud `oc:checksums`, e.g. `SHA1:… MD5:…` (only when a client sent them).
     checksums: String,
+    etag: String,
 }
 
 /// The best hash in Nextcloud's checksum list, as `sha1:…` / `md5:…`.
@@ -851,6 +882,7 @@ fn parse_multistatus(xml: &str) -> Vec<Prop> {
                         "href" if field == "href" => p.href = text.clone(),
                         "getcontentlength" => p.size = text.trim().parse().unwrap_or(0),
                         "getlastmodified" => p.modified = parse_http_date(text.trim()),
+                        "getetag" => p.etag = text.trim().to_string(),
                         "checksum" => {
                             p.checksums.push(' ');
                             p.checksums.push_str(text.trim());
