@@ -1,6 +1,7 @@
 // User actions that talk to the backend: transfer, open, link, delete, mkdir.
 // `paneAction` maps the context-menu / palette action names to these.
 
+import { compress, extract } from "./archives";
 import { backUp, deleteBackup } from "./iphonebackup";
 import { openSpeedTest } from "./speedtest";
 import { rememberRemote } from "./remotesizes";
@@ -233,6 +234,9 @@ export function paneAction(p: Pane, act: string) {
     rename: () => one && renameItem(p, one),
     move: () => moveItems(p, sel),
     duplicate: () => duplicateItems(p, sel),
+    zip: () => compress(p, sel, "zip"),
+    tgz: () => compress(p, sel, "tgz"),
+    extract: () => one && extract(p, one),
     split: () => splitView(p),
     "close-view": () => closeView(p),
     mkdir: () => mkdir(p),

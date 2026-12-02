@@ -7,6 +7,7 @@ import { bindTree, record } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs } from "./thumbs";
 import { setupBackups } from "./backups";
+import { setupSync } from "./sync";
 import { setupFileOps } from "./fileops";
 import { setupExperimental } from "./experimental";
 import { calcSize, mkdir, openItem, transfer } from "./actions";
@@ -229,6 +230,7 @@ async function main() {
   setupSpeedTest();
   setupFileOps();
   setupBackups();
+  setupSync();
   setupKeyboard();
   window.addEventListener("focus", () => local.load(true)); // pick up changes made outside the app
   setActive(local);

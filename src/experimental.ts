@@ -38,6 +38,16 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
     title: "iPhone and iPad",
     desc: "An iPhone or iPad connected by cable as an account: its media area (photos and videos in DCIM, Downloads…) and the files of apps that share them. Copy both ways, preview, rename and delete. Plus every app's files, read-only, from a backup NoExplorer makes. The system pairs it: unlock it and tap Trust.",
   },
+  {
+    key: "archives",
+    title: "Zip and unzip",
+    desc: "Compress files and folders to .zip or .tar.gz, and extract .zip, .tar, .tar.gz and .7z archives, on this computer and on remotes (remote ones go through a temporary folder here). Nothing is overwritten: new names get (1), (2)… In the right-click menu and ⌘K.",
+  },
+  {
+    key: "sync",
+    title: "Sync folders",
+    desc: "Keep a folder on this computer and a remote folder the same, both ways: when files change here, every few minutes, and at set times of day. Files changed on both sides are kept as two copies; deletions wait for your OK. Runs while NoExplorer is in the menu bar / tray. In the This computer menu and ⌘K.",
+  },
 ];
 
 /** Fills the Experimental tab (index.html #exp-form). */

@@ -50,6 +50,8 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `jobs.rs` | Background jobs | `Job` (atomic counters, errors, cancel flag), `Job::spawn` (250 ms ticker + final event), `cancel` |
 | `remote.rs` | Browsing commands | Thin wrappers over `Remote`: `list_buckets`, `list`, `remote_size`, `presign`, `media_url`, `read_text`, `mkdir`, `delete` |
 | `stream.rs` | Media stream | Loopback HTTP server on 127.0.0.1 (random port, secret token in the path) that relays a provider's ranged GET to the webview's player as bytes arrive, for video/audio previews without presigned URLs (ADR-052) |
+| `archive.rs` | Zip / unzip | `compress_local`, `extract_local`, `compress_remote`, `extract_remote`: zip and tar.gz writers, zip/tar/tgz/7z readers through `safe_rel`, temp names then rename (ADR-058) |
+| `sync.rs` | Sync folders | Pairs + per-pair base (`sync-pairs.json`, `sync/<id>.json`), three-way `plan`, `execute`, pending deletions, scheduler (watcher, every N min, daily times) (ADR-059) |
 | `transfer.rs` | Transfer jobs | `upload`, `download`, `open_object`: expand files, schedule `FILE_CONCURRENCY` at a time, call `Remote::upload_file` / `download_file` |
 | `dragout.rs` | Drag out to other apps | `drag_out` (native AppKit drag session with file URLs, macOS only so far), `drag_out_prepare` (remote files → `$TMP/noexplorer/drag-<uuid>/`) (ADR-053) |
 | `local.rs` | Local disk (left pane) | `list_local` (+ crumbs and Places roots; tells `sizes` which private folders were opened), `local_size`, `read_local_text`, `mkdir_local`, `open_local`, `reveal` |
@@ -123,6 +125,16 @@ means the active account (ADR-025).
 | `upload` | `bucket, prefix, paths` | job id | transfer | `paths` are absolute local files or folders. Folders keep their structure |
 | `download` | `bucket, prefix, items[{key,size}], dest?` | job id | transfer | Writes to `dest` (the left pane's folder), else to the configured or OS Downloads folder |
 | `open_object` | `bucket, key` | – | transfer | Downloads to `$TMP/noexplorer/<uuid>/` and opens with the default app |
+| `compress_local` | `paths, format` (`zip`/`tgz`) | job id | archive | Archive beside the first item, at a free name |
+| `extract_local` | `path` | job id | archive | Extracts beside the archive (one top item as itself, else a folder) |
+| `compress_remote` | `bucket, prefix, keys, format` | job id | archive | Downloads to temp, archives, uploads into `prefix` |
+| `extract_remote` | `bucket, key` | job id | archive | Downloads, extracts in temp, uploads beside the archive |
+| `sync_pairs` | – | `SyncPairView[]` | sync | Pairs with last run, pending deletions, running |
+| `sync_save` | `pair` | `SyncPairView` | sync | Adds or updates a pair; a changed folder resets its base; restarts the scheduler |
+| `sync_remove` | `id` | – | sync | Removes a pair and its state |
+| `sync_now` | `id` | – | sync | Runs a pair now (`"sync"` event when done) |
+| `sync_resolve` | `id, delete` | – | sync | Pending deletions: delete on the other side (remote delete / local Trash), or copy back |
+| `sync_restart` | – | – | sync | Restarts the scheduler (after the experiment is switched) |
 | `drag_out` | `paths` | – | dragout | Starts a native drag of local files from under the pointer (macOS; errors elsewhere, or when the button is already up) |
 | `drag_out_prepare` | `bucket, keys` | `string[]` | dragout | Downloads remote files to `$TMP/noexplorer/drag-<uuid>/` for `drag_out`; returns their paths |
 | `cancel` | `id` | – | jobs | Sets the job's cancel flag. In-flight multipart uploads are aborted |

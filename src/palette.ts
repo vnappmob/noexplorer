@@ -3,6 +3,8 @@
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
 import { canSpeedTest, openSpeedTest } from "./speedtest";
+import { canArchive, isArchive } from "./archives";
+import { openSync, syncNow, syncPairs } from "./sync";
 import { canManagePolicy, openPolicy } from "./policy";
 import { favorites, openFavorite } from "./favorites";
 import { pairs, runPair, savePairFromPanes } from "./backups";
@@ -49,6 +51,12 @@ function build(): Entry[] {
     cmd(`Quick look “${sel[0].name}”`, "eye", () => paneAction(active, "preview"), "Space");
   if (remote.selectedItems().length) cmd(`Delete selection from ${remoteName()}`, "trash", () => deleteRemote(), "⌘⌫");
   if (local.selectedItems().length) cmd(TRASH_LABEL, "trash", () => trashLocal(), "⌘⌫");
+  if (sel.length && canArchive(active)) {
+    cmd("Compress selection to .zip", "archive", () => paneAction(active, "zip"));
+    cmd("Compress selection to .tar.gz", "archive", () => paneAction(active, "tgz"));
+    if (sel.length === 1 && !sel[0].dir && isArchive(sel[0].name))
+      cmd(`Extract “${sel[0].name}” here`, "archive", () => paneAction(active, "extract"));
+  }
   cmd("New folder", "folderPlus", () => mkdir(active));
   if (canCreateBuckets(remote))
     cmd(remote.profile()?.kind === "azure" ? "New container…" : "New bucket…", "plus", () => newBucket(remote));
@@ -61,6 +69,10 @@ function build(): Entry[] {
     cmd("Speed test…", "gauge", () =>
       openSpeedTest(remote.bucket ? { account: remote.account, bucket: remote.bucket, cwd: remote.cwd } : undefined),
     );
+  if (exp("sync")) {
+    cmd("Sync folders…", "refresh", openSync);
+    for (const p of syncPairs()) cmd(`Sync now: ${p.name}`, "refresh", () => syncNow(p.id));
+  }
   cmd("Refresh", "refresh", () => active.load(true), "⌘R");
   cmd("Folder size (Σ)", "sigma", () => calcSize(active));
   if (remote.bucket) cmd("Compare this computer ⇄ remote (find differences, checksums)", "compare", openCompare);

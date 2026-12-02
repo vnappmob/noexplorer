@@ -1314,3 +1314,57 @@ search results and selection, and with the sources above stopped the hidden webv
 a new scan (a project's `target/` doesn't follow a build live). Two async workers are plenty for
 network I/O and short bursts; blocking work stays on `spawn_blocking`. If transfers ever look
 CPU-bound on fast LANs, raise `ASYNC_WORKERS` first.
+
+<a id="adr-058"></a>
+
+## ADR-058: Zip and unzip in the app (experimental)
+Accepted · 2026-12-02
+
+**Context.** People move folders of small files between the computer and servers, and get
+archives from them. Without compress/extract they had to leave the app for Finder or a terminal.
+**Decision.**
+- `archive.rs`: create `.zip` (Deflate, zip64) and `.tar.gz`; extract `.zip`, `.tar`,
+  `.tar.gz`/`.tgz` and `.7z`. Crates: `zip` (deflate only), `tar` + `flate2` (already in the tree),
+  `sevenz-rust2` (read only; PPMd on, no compression in release builds), `chrono` for zip times.
+- Never overwrite: an archive is written as `.nxarchive-<uuid>` and renamed to a free name; an
+  extraction goes into `.<name>.nxextract-<uuid>` and is then moved in. A single top item keeps its
+  own name (`name (n)` if taken); several go into a folder named after the archive.
+- Every entry name goes through `safe_rel` (zip-slip guard, `\` read as `/`); links, devices and
+  password-protected entries are skipped or refused.
+- Remote archives are downloaded to the temp folder, processed there and the result uploaded
+  beside them; the temp folder is removed.
+- They run as jobs (`zip` / `unzip`) with progress and cancel; no beam or lane (they stay in place).
+**Rejected.** RAR (non-free decoder). Shelling out to `zip`/`tar`/`7z`: not on every system, and
+we'd lose progress, cancel and the path guard. Creating `.7z`: rarely asked for, larger binary.
+**Consequences.** Remote archives cost one download + one upload. Big 7z solid archives are
+decoded in one pass (no random access); fine for "Extract here".
+
+<a id="adr-059"></a>
+
+## ADR-059: Two-way sync folders (experimental)
+Accepted · 2026-12-02
+
+**Context.** The maintainer runs the Nextcloud desktop client only to keep one folder in step
+with the server, and asked for the same in NoExplorer, on any account, with rules: on local
+changes, on server changes, on a schedule.
+**Decision.**
+- A pair is `local folder ⇄ account · bucket/prefix` with triggers: when files change here
+  (`notify` watcher, 5 s settle), every N minutes (picks up server changes), daily `HH:MM` times
+  (this computer's clock), plus a run at start. Pairs live in `sync-pairs.json`; each pair's state
+  (the base) in `sync/<id>.json`, written atomically.
+- Three-way merge of the local listing, the remote listing and the base (both sides after the
+  last good run). Change tags: local mtime (ms) + size; remote hash (ETag) or modified time + size.
+  One side changed → copy it over. Both changed → keep both: the older one becomes
+  `name (conflict YYYY-MM-DD).ext`. Deleted on one side → held as pending until the user chooses
+  "delete on the other side too" or "keep them (copy back)" (maintainer's choice: ask each time).
+- A local file is replaced only through a temp download `.nxsync-<uuid>-name`; the old file goes
+  to the Trash first (ADR-006 stays: nothing local is overwritten or deleted for good).
+- A run makes a `sync` job only when files move. Empty folders aren't synced.
+- Scheduler: one sleeping tokio task per enabled pair, restarted when pairs or the experiment
+  change. Nothing ticks while idle (ADR-057): timers sleep until due and the watcher only wakes on
+  real changes.
+**Rejected.** Mirror one way (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
+Deleting automatically (one bad mount or an emptied folder would wipe the other side).
+**Consequences.** Server changes are seen only at the next timer or run (no push from servers).
+Two-sided renames show as delete + new (the delete waits for the user). The first run of a new
+pair has no base, so files that differ on both sides become conflict pairs, never lost.

@@ -29,6 +29,10 @@ const ITEM_JOBS: Record<string, [doing: string, done: string]> = {
   dup: ["Duplicating", "Duplicated"],
 };
 const isItemJob = (j: { kind: string }) => j.kind in ITEM_JOBS;
+/** Jobs that make something next to their items (zip, unzip): no beam, no lane. */
+const isInPlace = (j: { kind: string }) => j.kind === "zip" || j.kind === "unzip";
+/** Where an in-place job works: its local folder, or bucket/folder on a remote. */
+const placeOf = (j: JobView) => (j.account ? `${j.bucket}/${j.prefix}` : (j.local_dir ?? ""));
 
 const pct = (j: JobView) => {
   const [done, total] = isItemJob(j) ? [j.files_done, j.files_total] : [j.bytes_done, j.bytes_total];
@@ -37,9 +41,13 @@ const pct = (j: JobView) => {
 const whereOf = (j: JobView) =>
   isItemJob(j)
     ? `in ${j.bucket}/${j.prefix}`
-    : j.kind === "down" || j.kind === "backup"
-      ? `→ ${j.local_dir ?? ""}`
-      : `→ ${j.bucket}/${j.prefix}`;
+    : isInPlace(j)
+      ? `in ${placeOf(j)}`
+      : j.kind === "sync"
+        ? `${j.local_dir ?? ""} ⇄ ${j.bucket}/${j.prefix}`
+        : j.kind === "down" || j.kind === "backup"
+          ? `→ ${j.local_dir ?? ""}`
+          : `→ ${j.bucket}/${j.prefix}`;
 const ICON: Record<string, string> = {
   backup: "archive",
   up: "arrowUp",
@@ -48,8 +56,22 @@ const ICON: Record<string, string> = {
   delete: "trash",
   move: "folder",
   dup: "copy",
+  zip: "archive",
+  unzip: "archive",
+  sync: "refresh",
 };
-const GLYPH: Record<string, string> = { up: "↑", down: "↓", copy: "→", delete: "×", move: "↪", dup: "⧉", backup: "↓" };
+const GLYPH: Record<string, string> = {
+  up: "↑",
+  down: "↓",
+  copy: "→",
+  delete: "×",
+  move: "↪",
+  dup: "⧉",
+  backup: "↓",
+  zip: "▣",
+  unzip: "▣",
+  sync: "⇄",
+};
 const numbersOf = (j: JobView) => {
   if (isItemJob(j)) {
     const [doing, done] = ITEM_JOBS[j.kind];
@@ -77,7 +99,7 @@ const numbersOf = (j: JobView) => {
 
 /** Pause / resume for a running transfer. */
 const pauseBtn = (j: JobView) =>
-  j.status === "running" && !isItemJob(j) && j.kind !== "backup"
+  j.status === "running" && !isItemJob(j) && !isInPlace(j) && j.kind !== "backup"
     ? `<button class="ib" data-pause="${j.id}" data-on="${!j.paused}" title="${j.paused ? "Resume" : "Pause"}" aria-label="${j.paused ? "Resume" : "Pause"} transfer">${icon(j.paused ? "play" : "pause")}</button>`
     : "";
 
@@ -272,7 +294,7 @@ function under(dir: string, cwd: string) {
  * the destination folder or a folder above it (the beam then aims at the row leading into it).
  */
 function placement(j: JobView): { from: Pane; to: Pane; dir: string } | null {
-  if (isItemJob(j) || j.kind === "backup") return null;
+  if (isItemJob(j) || isInPlace(j) || j.kind === "backup" || j.kind === "sync") return null;
   let from: Pane | null, to: Pane | null, srcDir: string | null, dstDir: string | null;
   if (j.kind === "up") [from, to, srcDir, dstDir] = [local, viewFor(j.account, j.bucket), j.src_dir, j.prefix];
   else if (j.kind === "down") [from, to, srcDir, dstDir] = [viewFor(j.account, j.bucket), local, j.prefix, j.local_dir];
@@ -376,6 +398,7 @@ function sides(j: JobView): { left: Side; right: Side; rtl: boolean } {
   const dst = remoteSide(j.account, j.bucket, j.prefix);
   if (j.kind === "up") return { left: localSide(j.src_dir), right: dst, rtl: false };
   if (j.kind === "down" || j.kind === "backup") return { left: localSide(j.local_dir), right: dst, rtl: true };
+  if (j.kind === "sync") return { left: localSide(j.local_dir), right: dst, rtl: false };
   return { left: remoteSide(j.src_account, j.src_bucket, j.src_dir), right: dst, rtl: false };
 }
 
@@ -387,7 +410,9 @@ const laneEls = new Map<string, HTMLElement>();
 
 function renderLanes() {
   const box = $("lanes");
-  const show = [...jobs.values()].filter((j) => j.status === "running" && !isItemJob(j) && !placement(j));
+  const show = [...jobs.values()].filter(
+    (j) => j.status === "running" && !isItemJob(j) && !isInPlace(j) && !placement(j),
+  );
   const keep = new Set(show.map((j) => j.id));
   for (const [id, el] of laneEls)
     if (!keep.has(id)) {
@@ -481,9 +506,18 @@ function onJob(ev: JobEvent) {
       for (const v of remotes)
         if (v.account === ev.account && v.bucket === ev.bucket && (isItemJob(ev) || ev.prefix.startsWith(v.cwd)))
           v.load(true);
-    if (ev.kind === "down" && ev.local_dir?.startsWith(local.cwd)) local.load(true);
+    if ((ev.kind === "down" || isInPlace(ev) || ev.kind === "sync") && !(ev.account && isInPlace(ev)))
+      if (ev.local_dir && local.cwd && ev.local_dir.startsWith(local.cwd)) local.load(true);
     if (ev.kind === "backup") window.dispatchEvent(new CustomEvent("iphone-backup", { detail: ev.account }));
-    const verbs: Record<string, string> = { up: "Uploaded", copy: "Copied", down: "Downloaded", backup: "Done" };
+    const verbs: Record<string, string> = {
+      up: "Uploaded",
+      copy: "Copied",
+      down: "Downloaded",
+      backup: "Done",
+      zip: "Compressed",
+      unzip: "Extracted",
+      sync: "Synced",
+    };
     const verb = ITEM_JOBS[ev.kind]?.[1] ?? verbs[ev.kind];
     if (ev.status === "done") toast(`${verb}: ${ev.label}`);
   }

@@ -26,6 +26,13 @@ pub async fn trash_local(paths: Vec<String>) -> Result<usize, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Moves one local file to the Trash (sync.rs: a file replaced or deleted by a sync run).
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn to_trash(p: &Path) -> Result<(), String> {
+    guard(p)?;
+    trash(p)
+}
+
 /// Refuses paths that are never a sensible thing to trash from a file list.
 fn guard(p: &Path) -> Result<(), String> {
     if !p.is_absolute() || p.parent().is_none() {

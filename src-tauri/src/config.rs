@@ -133,6 +133,10 @@ pub struct Experimental {
     pub speed_test: bool,
     /// iPhone / iPad accounts: the media area and apps' shared files over a cable (iphone.rs).
     pub iphone: bool,
+    /// Zip / unzip: make .zip / .tar.gz, extract .zip, .tar(.gz) and .7z (archive.rs).
+    pub archives: bool,
+    /// Two-way sync pairs with triggers: folder changes, every N minutes, daily times (sync.rs).
+    pub sync: bool,
 }
 
 /// Everything in `config.json`. Mirrors `Settings` in `src/types.ts`.

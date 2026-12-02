@@ -18,6 +18,7 @@
 //! Plugins: opener, dialog, updater + process (auto-update & relaunch),
 //! single-instance. Launch at login is our own [`autostart`] module (started with `--hidden`).
 
+mod archive;
 mod askpass;
 mod autostart;
 mod azure;
@@ -47,6 +48,7 @@ mod sizes;
 mod speedtest;
 mod state;
 mod stream;
+mod sync;
 mod thumbs;
 mod tls;
 mod transfer;
@@ -111,6 +113,7 @@ pub fn run() {
             thumbs::init(app.handle());
             iphone_backup::init(app.handle());
             diag::init(app.handle());
+            sync::init(app.handle());
             let g = &settings.general;
             resume::set_speed_limit(g.speed_limit_kbps);
             app.state::<state::AppState>().set_settings(settings.clone());
@@ -151,6 +154,16 @@ pub fn run() {
             remote::remote_size,
             remote::presign,
             remote::media_url,
+            archive::compress_local,
+            archive::extract_local,
+            archive::compress_remote,
+            archive::extract_remote,
+            sync::sync_pairs,
+            sync::sync_save,
+            sync::sync_remove,
+            sync::sync_now,
+            sync::sync_resolve,
+            sync::sync_restart,
             remote::read_text,
             remote::create_bucket,
             remote::bucket_policy,

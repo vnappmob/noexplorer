@@ -5,6 +5,14 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Zip and unzip** (experimental, Settings → Experimental). Right-click → **Compress to .zip** or
+  **Compress to .tar.gz**, and **Extract here** for `.zip`, `.tar`, `.tar.gz`/`.tgz` and `.7z`, on
+  this computer and on remotes. Existing files are never overwritten.
+- **Sync folders** (experimental). Keep a folder on this computer and a remote folder in step both
+  ways: when files change here, every few minutes, at set times of day, or with **Sync now**.
+  Files changed on both sides are kept as two copies; files deleted on one side wait for your OK.
+
 ## [0.4.43] - 2026-11-19
 
 ### Fixed

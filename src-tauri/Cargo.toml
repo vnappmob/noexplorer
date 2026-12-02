@@ -74,6 +74,13 @@ rusqlite = { version = "0.42", features = ["bundled"] }
 plist = "1"
 aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
 notify = "8.2.0"
+# Zip / unzip (archive.rs, experimental, ADR-058): tar + gzip are already built for the updater;
+# zip with Deflate only (no bzip2/zstd/AES C code); 7z extraction in pure Rust.
+zip = { version = "4.6", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1"
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Grid thumbnails (thumbs.rs): Tauri already builds `image` (PNG); JPEG/WebP/GIF add small decoders.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 
@@ -106,3 +113,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Tests make .7z files with the same crate's encoder; app builds only decode (resolver 2 keeps
+# dev-dependency features out of them).
+[dev-dependencies]
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd", "compress", "util"] }

@@ -7,6 +7,21 @@ sidebar:
 
 New features arrive in **Settings → Experimental** first. They're off until you turn them on, and may still change.
 
+## Zip and unzip
+
+Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**. Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive. Password-protected archives aren't supported yet.
+
+## Sync folders
+
+Keep a folder on this computer and a remote folder the same, both ways. Open both folders in the panes, then the **Sync folders** button at the top right (or <kbd>⌘ K</kbd> → **Sync folders…**) → **Add the current folders as a pair**. Choose when it runs:
+
+- **When files change here**: a few seconds after the last change.
+- **Every … minutes**: picks up changes on the server.
+- **Daily at**: times like `08:00, 20:30`.
+- **Sync now**, any time.
+
+A file changed on one side is copied to the other. Changed on both sides, both are kept: the older one is renamed `name (conflict date)`. A file deleted on one side isn't deleted on the other until you say so: the pair shows it, with **Delete them on the other side too** or **Keep them (copy back)**. Files replaced or deleted on this computer go to the Trash. Empty folders aren't synced.
+
 ## Backup pairs
 
 Save “this folder ↔ that remote folder” once, then back it up in one click from the **Backups** button at the top right (or <kbd>⌘ K</kbd>). It compares the two folders and uploads only what's missing or changed.

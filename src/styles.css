@@ -3472,3 +3472,160 @@ button.danger.subtle:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------- Sync folders (sync.ts, experimental) ---------- */
+#sync {
+  width: min(640px, 94vw);
+}
+.sy {
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+}
+.sy-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.sy-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sy-title .i {
+  color: var(--accent);
+}
+.sy-body {
+  padding: 16px 20px 18px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sy-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sy-item.off {
+  opacity: 0.7;
+}
+.sy-top,
+.sy-btns,
+.sy-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sy-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.sy-name small,
+.sy-meta,
+.sy-note,
+.sy-empty,
+.sy-where small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.sy-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sy-meta {
+  justify-content: space-between;
+}
+.sy-meta .i {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+}
+.sy-run {
+  color: var(--accent);
+}
+.sy-err {
+  color: var(--danger);
+}
+.sy-pend {
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line));
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+.sy-pend ul {
+  margin: 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow: auto;
+}
+.sy-pend small {
+  color: var(--muted);
+}
+.sy-foot {
+  display: flex;
+}
+.sy-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sy-form input[type="number"] {
+  width: 6em;
+}
+.sy-where {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.sy-where div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sy-where code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+}
+#btn-sync.badge {
+  position: relative;
+}
+#btn-sync.badge::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}

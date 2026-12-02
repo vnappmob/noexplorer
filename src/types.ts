@@ -44,6 +44,8 @@ export type Experimental = {
   remote_sizes: boolean;
   speed_test: boolean;
   iphone: boolean;
+  archives: boolean;
+  sync: boolean;
 };
 
 /** `config::Settings` — everything in config.json. */
@@ -155,7 +157,7 @@ export type LocalListing = {
 /** `jobs::JobEvent` — payload of the `"job"` event. */
 export type JobEvent = {
   id: string;
-  kind: "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup";
+  kind: "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup" | "zip" | "unzip" | "sync";
   label: string;
   /** Profile id of the remote account. */
   account: string;
@@ -182,3 +184,27 @@ export type SortBy = "name" | "size" | "modified";
 
 /** A transfer that didn't finish last time (resume.rs `PendingJob`). */
 export type PendingJob = { id: string; kind: "up" | "down"; label: string; bucket: string; prefix: string };
+
+/** A two-way sync pair (sync.rs `Pair`). */
+export type SyncPair = {
+  id: string;
+  name: string;
+  local: string;
+  account: string;
+  bucket: string;
+  prefix: string;
+  enabled: boolean;
+  on_change: boolean;
+  every_min: number;
+  at: string[];
+};
+
+/** A deletion waiting for the user: `side` is where it would happen. */
+export type SyncPending = { rel: string; side: "local" | "remote"; size: number };
+
+/** sync.rs `PairView`: a pair with its status. */
+export type SyncPairView = SyncPair & {
+  last: { at: number; text: string; ok: boolean } | null;
+  pending: SyncPending[];
+  running: boolean;
+};

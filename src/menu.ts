@@ -3,6 +3,7 @@
 import { paneAction, remoteName, TRASH_LABEL } from "./actions";
 import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
+import { canArchive, isArchive } from "./archives";
 import { backupHere } from "./iphonebackup";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
@@ -38,6 +39,10 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     items.push("-");
     if (one) items.push(["rename", "Rename…", "pencil"]);
     items.push(["move", "Move to…", "folder"], ["duplicate", "Duplicate", "copy"]);
+    if (canArchive(p)) {
+      items.push(["zip", "Compress to .zip", "archive"], ["tgz", "Compress to .tar.gz", "archive"]);
+      if (one && !one.dir && isArchive(one.name)) items.push(["extract", "Extract here", "archive"]);
+    }
   }
   if (!p.search)
     items.push(["size", sel.some((e) => e.dir) ? "Calculate folder size" : "Size of this folder", "sigma"]);
