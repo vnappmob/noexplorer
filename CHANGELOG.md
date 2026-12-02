@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.44] - 2026-12-02
+
 ### Added
 - **Zip and unzip** (experimental, Settings → Experimental). Right-click → **Compress to .zip** or
   **Compress to .tar.gz**, and **Extract here** for `.zip`, `.tar`, `.tar.gz`/`.tgz` and `.7z`, on
