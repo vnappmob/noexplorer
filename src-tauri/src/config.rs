@@ -123,8 +123,6 @@ impl Default for General {
 pub struct Experimental {
     /// Accounts may trust their server's self-signed HTTPS certificate.
     pub self_signed: bool,
-    /// Saved local ↔ remote folder pairs: Compare and upload in one click.
-    pub backup_pairs: bool,
     /// Bucket access policies: view, set (public-read presets or JSON) and remove; public links.
     pub bucket_policy: bool,
     /// Remote folder sizes counted in the background on S3/Azure (capped per folder).

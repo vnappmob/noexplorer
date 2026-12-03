@@ -31,6 +31,7 @@ import type {
   SyncStatus,
   SyncTreeRow,
   SyncVersion,
+  Settings,
 } from "./types";
 import { $, askText, esc, fail, fmtSize, plural, toast } from "./util";
 
@@ -932,6 +933,70 @@ function quickMenu(): PopItem[] {
 }
 
 /** The topbar button (only while the experiment is on) and the backend's "sync" events. */
+/** Backup pairs (an experiment until 0.4.50) were one-way sync pairs run by hand: each one still in
+ *  this device's storage becomes a pair that sends this computer → server, with no automatic runs
+ *  (Sync now runs it). Sync folders is switched on when at least one moves, so they stay in reach.
+ *  Ones that can't move yet (folder or account gone) stay stored and are tried at the next start. */
+async function adoptBackupPairs() {
+  const KEY = "backup-pairs";
+  let old: { name?: string; local?: string; account?: string; bucket?: string; prefix?: string }[];
+  try {
+    old = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+  } catch {
+    old = [];
+  }
+  if (!Array.isArray(old) || !old.length) return;
+  const left: typeof old = [];
+  let moved = 0;
+  for (const b of old) {
+    const pair: SyncPair = {
+      id: "",
+      name: b.name || "",
+      local: b.local || "",
+      account: b.account || "",
+      bucket: b.bucket || "",
+      prefix: b.prefix || "",
+      enabled: true,
+      on_change: false,
+      on_server: false,
+      every_min: 0,
+      at: [],
+      direction: "up",
+      skip: [],
+      modes: {},
+    };
+    pair.name ||= defaultName(pair);
+    try {
+      if (!app.settings.profiles.some((a) => a.id === pair.account)) throw new Error("account removed");
+      list = await invoke<SyncPairView[]>("sync_save", { pair });
+      moved++;
+    } catch {
+      left.push(b);
+    }
+  }
+  try {
+    if (left.length) localStorage.setItem(KEY, JSON.stringify(left));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable: they'd move again, harmless but duplicated; nothing better to do */
+  }
+  if (!moved) return;
+  if (!exp("sync")) {
+    const g = app.settings.general;
+    try {
+      app.settings = await invoke<Settings>("save_general", {
+        general: { ...g, experimental: { ...g.experimental, sync: true } },
+      });
+      window.dispatchEvent(new Event("experimental"));
+    } catch (e) {
+      fail(e);
+    }
+  }
+  toast(
+    `Backup pairs are now Sync folders: ${plural(moved, "pair")} moved (this computer → server, run with Sync now)`,
+  );
+}
+
 export function setupSync() {
   dlg();
   const show = () => {
@@ -963,6 +1028,7 @@ export function setupSync() {
     show();
   });
   window.addEventListener("settings-loaded", show);
+  window.addEventListener("settings-loaded", () => void adoptBackupPairs(), { once: true });
   let before = 0;
   // When each pair's runs last changed something, to reload the remote views only then.
   const changedAt = new Map<string, number | null>();

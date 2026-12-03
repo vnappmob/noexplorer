@@ -7,7 +7,6 @@ import { canArchive, isArchive } from "./archives";
 import { openSync, syncNow, syncPairs } from "./sync";
 import { canManagePolicy, openPolicy } from "./policy";
 import { favorites, openFavorite } from "./favorites";
-import { pairs, runPair, savePairFromPanes } from "./backups";
 import { invoke } from "@tauri-apps/api/core";
 import { calcSize, deleteRemote, mkdir, paneAction, remoteName, transfer, trashLocal, TRASH_LABEL } from "./actions";
 import { describeAccount } from "./providers";
@@ -89,10 +88,6 @@ function build(): Entry[] {
       icon: "star",
       run: () => openFavorite(f),
     });
-  if (exp("backup_pairs")) {
-    for (const p of pairs()) cmd(`Back up: ${p.name}`, "arrowUp", () => runPair(p));
-    if (remote.bucket) cmd("Save current folders as a backup pair", "plus", savePairFromPanes);
-  }
   cmd("Settings", "sliders", () => openSettings(), "⌘,");
   cmd("Add account (S3, Nextcloud, WebDAV)", "plus", addAccount);
   cmd("Check for updates", "update", () => checkForUpdates(true));

@@ -6,7 +6,6 @@ import { bindBack, leaving, visited } from "./history";
 import { bindTree, record } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs } from "./thumbs";
-import { setupBackups } from "./backups";
 import { setupSync, openGhost } from "./sync";
 import { setupFileOps } from "./fileops";
 import { setupExperimental } from "./experimental";
@@ -230,7 +229,6 @@ async function main() {
   setupSearch();
   setupSpeedTest();
   setupFileOps();
-  setupBackups();
   setupSync();
   setupKeyboard();
   window.addEventListener("focus", () => local.load(true)); // pick up changes made outside the app

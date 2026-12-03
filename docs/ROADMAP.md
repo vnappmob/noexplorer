@@ -51,8 +51,8 @@ virtualized lists (ADR-021) · tray account switcher.
 **Standard since 2026-10-19 (ADR-038):** rename / move / duplicate with undo on both sides (parts of
 1 and 2), favorites, resumable transfers with pause and a speed limit, thumbnail grid. Tabs and
 back/forward history were tried and removed (not useful enough).
-**Still experimental (Settings → Experimental, off by default, ADR-031):** backup pairs, self-signed
-HTTPS (ADR-032). Box was removed on 2026-11-16 (ADR-056). Create buckets, Back (up as left) and the folder tree became standard on
+**Still experimental (Settings → Experimental, off by default, ADR-031):** self-signed
+HTTPS (ADR-032). Backup pairs became one-way Sync folders pairs in 0.4.50 (ADR-059). Box was removed on 2026-11-16 (ADR-056). Create buckets, Back (up as left) and the folder tree became standard on
 2026-10-19. Azure Blob, Google Cloud Storage and SFTP
 became standard on 2026-10-19. (A native window look and a
 Vietnamese UI shipped too and were removed at the maintainer's request.)

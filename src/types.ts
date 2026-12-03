@@ -39,7 +39,6 @@ export type General = {
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
 export type Experimental = {
   self_signed: boolean;
-  backup_pairs: boolean;
   bucket_policy: boolean;
   remote_sizes: boolean;
   speed_test: boolean;

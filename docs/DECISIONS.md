@@ -1515,7 +1515,7 @@ aborted with the scheduler.
 
 **Not yet.** OneDrive delta queries, MinIO bucket notifications, merging text
 edited on both sides, a real-network comparison with the Nextcloud client.
-**Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
+**Rejected.** Mirror one way without a base (what Backup pairs were, until they became up pairs). Last-writer-wins on conflicts (loses edits).
 Deleting automatically (one bad mount or an emptied folder would wipe the other side).
 **Consequences.** Server changes are seen only at the next timer or run (no push from servers).
 Renames are moves since phase 2 (a rename plus an edit is still delete + new). The first run of a new
@@ -1528,3 +1528,13 @@ for the tree (`sync_tree`), so each row shows its differences and choosing what 
 them in view; the direction comes after, with what the first sync will do. Before, the tree listed
 one level at a time and a server error left only this computer's side, silently. A folder in either
 pane starts a pair from the right-click menu with the other pane's folder.
+
+**Update (Backup pairs folded in, 2026-12-03).** Backup pairs (experimental since 0.4.10: Compare,
+then upload what's missing or changed, by hand) were a one-way sync pair without a base. The
+maintainer asked to keep one feature. At the first start after the change, each backup pair still
+in the device's storage becomes a sync pair with direction **up** and no automatic runs (Sync now
+runs it), and Sync folders is switched on if it was off. One difference, accepted: a backup pair
+never deleted on the server, while an up pair mirrors local deletions, each kept in the pair's
+Versions for 30 days (mass deletions wait for an answer). Pairs whose folder or account is gone stay
+stored and are retried at the next start. The `backup_pairs` setting is gone; old config files
+still load (unknown fields are ignored).

@@ -54,10 +54,6 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 
 **Fast.** A change here syncs just that file: one check on the server, no full comparison. The full comparison runs on the timer, at the set times, at start and with **Sync now**. Empty folders aren't synced. On Nextcloud, a run where nothing changed asks the server once (folders that didn't change aren't listed again). A file or folder renamed or moved on one side is moved the same way on the other, on the server itself, instead of being uploaded or downloaded again. Small files go up to 12 at a time, the newest first.
 
-## Backup pairs
-
-Save “this folder ↔ that remote folder” once, then back it up in one click from the **Backups** button at the top right (or <kbd>⌘ K</kbd>). It compares the two folders and uploads only what's missing or changed.
-
 ## Speed test
 
 Compare how fast your storage services really are, the way NoExplorer moves files. Open it with <kbd>⌘ K</kbd> → **Speed test…** or the right-click menu of a remote view, pick **From** and **To**: this computer or an account, then the bucket and (optionally) the folder to test in. Choose a size and **Run**:

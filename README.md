@@ -82,7 +82,6 @@ and you're done.
 Newer features ship in **Settings → Experimental**, off until you turn them on
 ([docs](https://noexplorer.vnappmob.com/docs/experimental/)):
 
-- **Backup pairs**: save "this folder ↔ that remote folder" and back it up in one click.
 - **Self-signed HTTPS**: trust a NAS's own certificate after comparing its fingerprint.
 
 ## Install
