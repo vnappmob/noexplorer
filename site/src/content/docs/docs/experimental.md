@@ -34,7 +34,9 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 - Changed on one side: copied to the other.
 - Changed on both sides: the copy edited last wins. Identical content (saved twice, copied by hand) isn't a conflict at all.
 - Deleted on one side: deleted on the other too. Only when more than half of a side's files go at once (an unplugged disk looks like that) does the pair stop and ask.
-- A file still being written waits for the next run; office lock files (`~$…`, `.~lock.…`) are never synced.
+- A file still being written waits for the next run; office lock files (`~$…`, `.~lock.…`) and the temporary files apps write while saving (`~WRL….tmp`, Excel's save files, macOS `.sb-…`, vim swap files, `.crdownload`) are never synced.
+- **Autosave**: a file saved again within 5 minutes of its last upload goes up after a 30-second pause, and at least every 5 minutes while it keeps changing, not on every save.
+- **Open files**: while Excel, Word or LibreOffice has a file open, a newer copy from the server waits until you close it, so the app can't save its old copy over it. Your own saves still go up.
 
 **Where it stands.** Each pair shows its state: **100% in sync** (after a check with nothing found), files that couldn't sync, or differences found. **Details** opens four tabs. *Overview*: files in sync, kept only on one side, failed, waiting; the last check and the last run. *Problems*: each failed file with the server's error and how often it was tried (failed files are tried again by themselves after 1, 4 and 16 minutes), deletions waiting for you, and what the last check found. *Activity*: every run, and in each what happened to every file (uploaded, downloaded, which copy won, moved, deleted, failed). *Versions*: see below.
 

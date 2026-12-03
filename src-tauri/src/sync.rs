@@ -16,6 +16,8 @@
 //!   A folder's setting holds for everything inside it (the outermost one on a path counts).
 //! - Speed: a change here runs only the changed files (`scope`): one stat each and one listing
 //!   per folder on the server, no full walk. Timers and anything bigger run the full comparison.
+//! - Autosave and open files (`hold_back`): a file saved again soon after its upload waits for a
+//!   pause (≤ 5 min); a file an app has open (a lock file beside it) isn't replaced or removed here.
 //! - Local files are never overwritten: a newer server version is downloaded beside the file,
 //!   the old one goes into the vault, then the new one takes its name.
 //! - Triggers per pair: changes in the local folder (watcher, 2 s after the last change), every
@@ -44,6 +46,13 @@ use crate::util::safe_rel;
 const SETTLE: Duration = Duration::from_secs(2);
 /// A file written this recently may still be being written: left for the next run.
 const BUSY_MS: i64 = 1500;
+/// Autosave: a file saved again within `MAX_HOLD_MS` of its last upload goes up once it has been
+/// left alone this long…
+const QUIET_MS: i64 = 30_000;
+/// …or this long after its last upload, whichever comes first (a file open all day still goes up).
+const MAX_HOLD_MS: i64 = 5 * 60_000;
+/// How soon a file that is open in another app is looked at again.
+const OPEN_AGAIN_MS: i64 = 20_000;
 /// Names a run writes while it works (temporary downloads); never synced, never trigger a run.
 const TEMP_MARK: &str = ".nxsync-";
 /// The versions folder on the server, inside the pair's folder (never synced).
@@ -352,8 +361,11 @@ pub enum Act {
     Forget,
     /// Left alone (a one-way pair's source side, a file only on the server); base unchanged.
     Ignore,
-    /// Being written right now: next run.
+    /// Being written or autosaving right now: up once it settles.
     Wait,
+    /// Open in another app (an Office or LibreOffice lock file beside it): the copy here isn't
+    /// replaced, moved or removed until the app lets go of it.
+    Open,
     /// Only on the server: the copy here goes to the Trash (it matches the server's).
     FreeLocal,
     /// Only on this computer: the server copy is put aside as a version.
@@ -444,8 +456,8 @@ pub fn mode_of(p: &Pair, rel: &str) -> Mode {
     mode_entry(p, rel).map_or(Mode::Sync, |(_, m)| m)
 }
 
-/// Applies "choose what syncs" and leaves files being written for the next run.
-pub fn apply_modes(acts: Vec<(String, Act)>, p: &Pair, local: &Seen, remote: &Seen, now: i64) -> Vec<(String, Act)> {
+/// Applies "choose what syncs".
+pub fn apply_modes(acts: Vec<(String, Act)>, p: &Pair, local: &Seen, remote: &Seen) -> Vec<(String, Act)> {
     acts.into_iter()
         .map(|(rel, a)| {
             let (here, there) = (local.contains_key(&rel), remote.contains_key(&rel));
@@ -467,13 +479,131 @@ pub fn apply_modes(acts: Vec<(String, Act)>, p: &Pair, local: &Seen, remote: &Se
                     (false, false, a) => a,
                 },
             };
-            // Written in the last moment: maybe still being written.
-            let busy = local.get(&rel).is_some_and(|(_, m)| now - m < BUSY_MS);
-            let a =
-                if busy && matches!(a, Act::Upload | Act::Conflict { .. } | Act::FreeLocal) { Act::Wait } else { a };
             (rel, a)
         })
         .collect()
+}
+
+/// Files held back by a run, each with when it's worth another look (ms).
+pub type Held = Vec<(String, i64)>;
+
+/// Holds back what would catch a file mid-save or under an app that has it open, and says when
+/// each held file is worth another look (ms). `uploaded`: when this session last uploaded each
+/// file; `open`: files with a lock file beside them (`open_files`).
+pub fn hold_back(
+    acts: Vec<(String, Act)>,
+    local: &Seen,
+    now: i64,
+    uploaded: &HashMap<String, i64>,
+    open: &HashSet<String>,
+) -> (Vec<(String, Act)>, Held) {
+    let mut held = vec![];
+    let acts = acts
+        .into_iter()
+        .map(|(rel, a)| {
+            let replaces_here =
+                matches!(a, Act::Download | Act::Conflict { local_newer: false } | Act::DeleteLocal | Act::MoveLocal);
+            if (replaces_here || a == Act::FreeLocal) && open.contains(&rel) {
+                held.push((rel.clone(), now + OPEN_AGAIN_MS));
+                return (rel, Act::Open);
+            }
+            let Some(&(_, m)) = local.get(&rel) else { return (rel, a) };
+            if !matches!(a, Act::Upload | Act::Conflict { .. } | Act::FreeLocal) {
+                return (rel, a);
+            }
+            // Written in the last moment: maybe still being written.
+            let mut due = (now - m < BUSY_MS).then_some(m + BUSY_MS);
+            // Saved again soon after its last upload: maybe an app autosaving. Each save would be a
+            // whole upload (and a server version), so it waits for a pause, within a limit.
+            if a != Act::FreeLocal
+                && let Some(&last) = uploaded.get(&rel)
+                && now - m < QUIET_MS
+                && now - last < MAX_HOLD_MS
+            {
+                due = Some(due.unwrap_or(0).max((m + QUIET_MS).min(last + MAX_HOLD_MS)));
+            }
+            match due {
+                Some(t) => {
+                    held.push((rel.clone(), t));
+                    (rel, Act::Wait)
+                }
+                None => (rel, a),
+            }
+        })
+        .collect();
+    (acts, held)
+}
+
+/// Is `name` open in an app that left `lock` beside it? Excel writes `~$Book.xlsx`; Word and
+/// PowerPoint shorten long names (`~$cument.docx` for `Document.docx`); LibreOffice writes
+/// `.~lock.Book.xlsx#`.
+fn locks(lock: &str, name: &str) -> bool {
+    if let Some(n) = lock.strip_prefix(".~lock.").and_then(|l| l.strip_suffix('#')) {
+        return n == name;
+    }
+    let Some(tail) = lock.strip_prefix("~$") else { return false };
+    let (tail, name) = (tail.to_lowercase(), name.to_lowercase());
+    !tail.is_empty() && name.ends_with(&tail) && name.chars().count() - tail.chars().count() <= 2
+}
+
+/// Which of `rels` (files below `root`) are open in an app right now, judged by lock files.
+fn open_files<'a>(root: &Path, rels: impl IntoIterator<Item = &'a String>) -> HashSet<String> {
+    let mut by_dir: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+    for rel in rels {
+        by_dir.entry(rel.rsplit_once('/').map_or("", |(d, _)| d)).or_default().push(rel);
+    }
+    let mut out = HashSet::new();
+    for (dir, rels) in by_dir {
+        let Ok(rd) = std::fs::read_dir(root.join(safe_rel(dir))) else { continue };
+        let lockfiles: Vec<String> = rd
+            .flatten()
+            .map(|e| nfc(&e.file_name().to_string_lossy()))
+            .filter(|n| n.starts_with("~$") || n.starts_with(".~lock."))
+            .collect();
+        if lockfiles.is_empty() {
+            continue;
+        }
+        for rel in rels {
+            let name = rel.rsplit_once('/').map_or(rel.as_str(), |(_, n)| n);
+            if lockfiles.iter().any(|l| locks(l, name)) {
+                out.insert(rel.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Files that would be replaced or removed here (the ones worth checking for lock files).
+fn touch_here<'a>(acts: &'a [(String, Act)], local: &Seen) -> impl Iterator<Item = &'a String> {
+    acts.iter()
+        .filter(|(rel, a)| {
+            local.contains_key(rel)
+                && matches!(
+                    a,
+                    Act::Download
+                        | Act::Conflict { local_newer: false }
+                        | Act::DeleteLocal
+                        | Act::MoveLocal
+                        | Act::FreeLocal
+                )
+        })
+        .map(|(rel, _)| rel)
+}
+
+/// When this session last uploaded each file of a pair (for `hold_back`).
+static UPLOADED: Mutex<Option<HashMap<String, HashMap<String, i64>>>> = Mutex::new(None);
+/// Files the last run of each pair held back, and when to look again (taken by the scheduler).
+static HELD: Mutex<Option<HashMap<String, Held>>> = Mutex::new(None);
+
+fn uploaded_of(id: &str) -> HashMap<String, i64> {
+    UPLOADED.lock().unwrap().get_or_insert_default().get(id).cloned().unwrap_or_default()
+}
+
+/// Runs the plan's last step for a pair: modes, then what can't go yet.
+fn settle(acts: Vec<(String, Act)>, p: &Pair, root: &Path, local: &Seen, remote: &Seen) -> (Vec<(String, Act)>, Held) {
+    let acts = apply_modes(acts, p, local, remote);
+    let open = open_files(root, touch_here(&acts, local));
+    hold_back(acts, local, now_ms(), &uploaded_of(&p.id), &open)
 }
 
 impl Act {
@@ -745,7 +875,8 @@ fn now_ms() -> i64 {
     ms(SystemTime::now())
 }
 
-/// Junk, our temp files, the versions folder and office lock files are never synced.
+/// Junk, our temp files, the versions folder, office lock files and the temporary files apps
+/// write while they save are never synced.
 fn skip_name(name: &str) -> bool {
     SKIP_NAMES.contains(&name)
         || name.contains(TEMP_MARK)
@@ -753,6 +884,30 @@ fn skip_name(name: &str) -> bool {
         || name == VDIR
         || name.starts_with("~$")
         || name.starts_with(".~lock.")
+        || app_temp(name)
+}
+
+/// Files apps write while saving, then rename or delete a moment later. Only shapes no one picks
+/// for a real file: a plain `*.tmp` or `*~` can be someone's own file and is synced.
+fn app_temp(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let hex8 = |s: &str| s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    // Office: `~WRL0001.tmp`, `~WRD0000.tmp`, `~DF1A2B.tmp`.
+    (name.starts_with('~') && lower.ends_with(".tmp"))
+        // Excel's save file: 8 hex digits, no extension (`5B3A1C00`); not an all-digit date.
+        || (hex8(name)
+            && name.bytes().all(|b| !b.is_ascii_lowercase())
+            && name.bytes().any(|b| b.is_ascii_alphabetic())
+            && name.bytes().any(|b| b.is_ascii_digit()))
+        // macOS safe save: `Book.xlsx.sb-2c1f0a7e-AbC123`.
+        || name.match_indices(".sb-").any(|(i, _)| {
+            let rest = &name[i + 4..];
+            rest.len() > 9 && rest.is_char_boundary(8) && hex8(&rest[..8]) && rest.as_bytes()[8] == b'-'
+        })
+        // vim swap files, GNOME's save stream, browsers' downloads in progress.
+        || (name.starts_with('.') && [".swp", ".swo", ".swx"].iter().any(|e| lower.ends_with(e)))
+        || name.starts_with(".goutputstream-")
+        || lower.ends_with(".crdownload")
 }
 
 fn ignored(rules: &[Vec<char>], rel: &str) -> bool {
@@ -1483,7 +1638,7 @@ async fn verify(remote: &Remote, p: &Pair, job: &Job) -> Result<Check, String> {
     let (none, no_tags) = (Seen::new(), Tags::new());
     let (local, listed) = futures::join!(walking, list_remote(remote, p, (&none, &no_tags)));
     let (local, (listed, _)) = (local.map_err(|e| e.to_string())??, listed?);
-    let mut acts = apply_modes(one_way(plan(&local, &listed, &st.base), p.direction), p, &local, &listed, now_ms());
+    let (mut acts, _) = settle(one_way(plan(&local, &listed, &st.base), p.direction), p, &root, &local, &listed);
     let moves = find_moves(&mut acts, &local, &listed, &st.base);
 
     let mut c = Check::default();
@@ -1508,7 +1663,8 @@ async fn verify(remote: &Remote, p: &Pair, job: &Job) -> Result<Check, String> {
             Act::Forget if there && !here => c.only_server += 1,
             Act::Forget => {}
             Act::Ignore => c.one_way += 1,
-            Act::Wait => problem(rel, "busy", pending("being written here; synced once it's done")),
+            Act::Wait => problem(rel, "busy", pending("being saved here; synced once it settles")),
+            Act::Open => problem(rel, "busy", pending("open in another app; updated here once it's closed")),
             Act::DeleteRemote | Act::DeleteLocal if st.pending.iter().any(|x| &x.rel == rel) => {
                 problem(rel, "held", pending("deleted on one side; waits for your OK with many others"))
             }
@@ -1600,7 +1756,8 @@ async fn execute(
         Some(s) => st.base.iter().filter(|(k, _)| s.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect(),
         None => st.base.clone(),
     };
-    let mut acts = apply_modes(one_way(plan(&local, &listed, &base), p.direction), p, &local, &listed, now_ms());
+    let (mut acts, held) = settle(one_way(plan(&local, &listed, &base), p.direction), p, &root, &local, &listed);
+    HELD.lock().unwrap().get_or_insert_default().insert(p.id.clone(), held);
     let moves = find_moves(&mut acts, &local, &listed, &base);
 
     // Deletions go ahead (put aside as versions) unless it looks like a whole side went missing.
@@ -1617,7 +1774,7 @@ async fn execute(
     let doing: Vec<&(String, Act)> = acts
         .iter()
         .filter(|(_, a)| match a {
-            Act::Keep | Act::Forget | Act::Ignore | Act::Wait => false,
+            Act::Keep | Act::Forget | Act::Ignore | Act::Wait | Act::Open => false,
             Act::DeleteRemote | Act::DeleteLocal => !hold,
             _ => true,
         })
@@ -1722,7 +1879,8 @@ async fn execute(
                 }
             }
             Act::Ignore => {}
-            Act::Wait => item(rel, "waits", "still being written; the next run takes it".into()),
+            // Not logged: an autosaving file would fill the log. The scheduler looks again (`HELD`).
+            Act::Wait | Act::Open => {}
             Act::DeleteRemote | Act::DeleteLocal if hold => {
                 pending.extend(deletions.iter().filter(|d| &d.rel == rel).cloned());
                 item(rel, "held", String::new());
@@ -1734,6 +1892,12 @@ async fn execute(
                         st.base.insert(rel.clone(), Base { l, r: r.0.clone() });
                     }
                     let from = || moves.get(rel).cloned().unwrap_or_default();
+                    if matches!(act, Act::Upload | Act::Conflict { local_newer: true }) {
+                        let mut all = UPLOADED.lock().unwrap();
+                        let mine = all.get_or_insert_default().entry(p.id.clone()).or_default();
+                        mine.retain(|_, t| now - *t < MAX_HOLD_MS);
+                        mine.insert(rel.clone(), now_ms());
+                    }
                     match act {
                         Act::Upload => (up += 1, item(rel, "uploaded", String::new())).1,
                         Act::Download => (down += 1, item(rel, "downloaded", String::new())).1,
@@ -1995,9 +2159,6 @@ fn scope_in(
     Some(out)
 }
 
-/// How soon files that were still being written are looked at again.
-const BUSY_AGAIN: Duration = Duration::from_secs(3);
-
 /// The scheduler of one pair: waits for a local change, a timer or nothing, then runs. It reads
 /// the pair again before each run, so settings changes apply without a restart.
 async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
@@ -2033,8 +2194,8 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
     } else {
         None
     };
-    // Files a run skipped because they were still being written.
-    let mut again: HashSet<PathBuf> = HashSet::new();
+    // Files a run held back (being saved, autosaving, open in an app) and when to look again.
+    let mut again: HashMap<PathBuf, i64> = HashMap::new();
     // A run at start catches up with what changed while the app was closed.
     let mut due_now = true;
     loop {
@@ -2044,13 +2205,14 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
             let timer = next_due(&p, chrono::Local::now())
                 .map(|t| (t - chrono::Local::now()).to_std().unwrap_or_default())
                 .unwrap_or(Duration::from_secs(60 * 60 * 24 * 365));
-            let retry = !again.is_empty() && BUSY_AGAIN < timer;
+            let soon = again.values().min().map(|t| Duration::from_millis((t - now_ms()).max(500) as u64));
+            let retry = soon.is_some_and(|s| s < timer);
             // Changes that came in during the last run are still waiting: no need to wait for more.
             let pending = !changed.lock().unwrap().is_empty();
             tokio::select! {
-                _ = tokio::time::sleep(if retry { BUSY_AGAIN } else { timer }), if !pending => {
+                _ = tokio::time::sleep(if retry { soon.unwrap_or(timer) } else { timer }), if !pending => {
                     if retry {
-                        changed.lock().unwrap().extend(again.drain());
+                        changed.lock().unwrap().extend(again.drain().map(|(k, _)| k));
                         scope = Some(std::mem::take(&mut *changed.lock().unwrap()));
                     }
                 }
@@ -2061,7 +2223,7 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
                     // Wait until the folder has been quiet for a moment.
                     while let Ok(Some(())) = tokio::time::timeout(SETTLE, rx.recv()).await {}
                 } => {
-                    changed.lock().unwrap().extend(again.drain());
+                    changed.lock().unwrap().extend(again.drain().map(|(k, _)| k));
                     scope = Some(std::mem::take(&mut *changed.lock().unwrap()));
                 }
             }
@@ -2071,16 +2233,15 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
         if !(sync_on(&app) && p.enabled) {
             continue;
         }
-        let started = now_ms();
         let ran = match scope.map(|paths| scope_of(&p, &paths)) {
             Some(Some(s)) if s.is_empty() => false,
             Some(s) => run(&app, &p, s).await.is_ok(),
             None => run(&app, &p, None).await.is_ok(),
         };
         // Changes made during the run stay in `changed` for the next turn; our own downloads
-        // among them are dropped there (unchanged since the run). Busy files get another look.
-        if ran && let Some(last) = load_state(&id).runs.last().filter(|r| r.at >= started) {
-            again.extend(last.items.iter().filter(|i| i.what == "waits").map(|i| root.join(safe_rel(&i.rel))));
+        // among them are dropped there (unchanged since the run). Held files get another look.
+        if ran && let Some(held) = HELD.lock().unwrap().get_or_insert_default().remove(&id) {
+            again.extend(held.into_iter().map(|(rel, t)| (root.join(safe_rel(&rel)), t)));
         }
     }
 }

@@ -1455,6 +1455,35 @@ key. Saved state is converted once (the snapshot and the check are dropped).
   buttons, trigger chips; the detail view gets a status banner, segmented tabs, stat tiles and a
   timeline for runs; the form puts both folders side by side, direction as a segmented control, and
   three icon buttons per row in the tree.
+
+**Update 2026-12-03 (autosave, open files, temp files).** The maintainer asked how sync copes
+with Excel or apps that autosave.
+- *Autosave is coalesced per file* (`hold_back`). Neither WebDAV nor S3 can write part of a file,
+  so every save is a whole upload, plus a Nextcloud version. A file saved again within 5 minutes
+  of its last upload (`UPLOADED`, kept in memory) waits until it has been left alone for 30 s, and
+  goes up at the latest 5 minutes after that upload. An app autosaving every few seconds therefore
+  costs one upload per ≤ 5 minutes. A single edit later than that goes up at once. After a launch
+  the memory is empty, so the first save after a launch always goes up at once.
+- *Open files aren't replaced.* An Office lock file beside a file (`~$Book.xlsx`, Word's shortened
+  `~$cument.docx`) or a LibreOffice one (`.~lock.Book.ods#`) means an app has it open. A
+  download, a "server copy wins" conflict, a delete, a local move or freeing the copy here waits
+  (`Act::Open`, looked at again every 20 s). Otherwise the app would save its in-memory copy over
+  the new one. Saving an open file still uploads it. Numbers, Pages and Keynote leave no lock
+  file, so those aren't caught.
+- *More temporary names are skipped* (`app_temp`):
+  - Office's `~*.tmp` and Excel's 8-hex-digit save files (not all-digit names, which can be
+    dates);
+  - macOS safe-save `*.sb-xxxxxxxx-*`;
+  - vim swap files, GNOME's `.goutputstream-*` and `.crdownload`.
+
+  A plain `*.tmp` or `*~` can be someone's own file and stays synced (a skip pattern can
+  exclude it).
+- Held files aren't written to the run log, since an autosaving file would fill it every few
+  seconds. The scheduler takes their due times from `HELD` and sleeps until the earliest; Verify
+  lists them as "busy".
+- The remote views refresh after a run that changed something when they show the pair's folder or
+  anything inside it. The job's own refresh only reached views at or above the folder, and quiet
+  runs have no job.
 **Not yet.** OneDrive delta queries, push from servers (Nextcloud notify_push), merging text
 edited on both sides, a real-network comparison with the Nextcloud client.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).

@@ -208,21 +208,24 @@ fn modes_choose_where_things_live() {
         ("secret.txt".into(), Act::Keep),
         ("busy.txt".into(), Act::Upload),
     ];
-    let got: BTreeMap<String, Act> = apply_modes(acts.clone(), &p, &local, &remote, 10_500).into_iter().collect();
+    let got: BTreeMap<String, Act> = apply_modes(acts.clone(), &p, &local, &remote).into_iter().collect();
     assert_eq!(got["Projects/a"], Act::FreeLocal);
     assert_eq!(got["Projects/edited"], Act::Upload, "edited here: up first, freed next run");
     assert_eq!(got["Projects/cloud"], Act::Forget, "only on the server: not downloaded");
     assert_eq!(got["Projects/old-here"], Act::Upload);
     assert_eq!(got["secret.txt"], Act::ShelveRemote);
-    assert_eq!(got["busy.txt"], Act::Wait, "written 0.5 s ago");
-    let later: BTreeMap<String, Act> = apply_modes(acts.clone(), &p, &local, &remote, 99_999).into_iter().collect();
-    assert_eq!(later["busy.txt"], Act::Upload);
+    let (held, again) = hold_back(acts.clone(), &local, 10_500, &HashMap::new(), &HashSet::new());
+    let held: BTreeMap<String, Act> = held.into_iter().collect();
+    assert_eq!(held["busy.txt"], Act::Wait, "written 0.5 s ago");
+    assert_eq!(again, vec![("busy.txt".to_string(), 11_500)]);
+    let (later, _) = hold_back(acts.clone(), &local, 99_999, &HashMap::new(), &HashSet::new());
+    assert_eq!(later.iter().find(|(r, _)| r == "busy.txt").unwrap().1, Act::Upload);
     // A download-only pair never changes the server; an upload-only one never this computer.
     p.direction = Direction::Down;
-    let down: BTreeMap<String, Act> = apply_modes(acts.clone(), &p, &local, &remote, 99_999).into_iter().collect();
+    let down: BTreeMap<String, Act> = apply_modes(acts.clone(), &p, &local, &remote).into_iter().collect();
     assert_eq!(down["secret.txt"], Act::Forget);
     p.direction = Direction::Up;
-    let up: BTreeMap<String, Act> = apply_modes(acts, &p, &local, &remote, 99_999).into_iter().collect();
+    let up: BTreeMap<String, Act> = apply_modes(acts, &p, &local, &remote).into_iter().collect();
     assert_eq!(up["Projects/a"], Act::Keep);
 }
 
@@ -415,8 +418,10 @@ async fn roundtrip() {
     let run = |pair: Pair, scope: Option<HashSet<String>>| {
         let remote = remote.clone();
         async move {
-            // Files written a moment ago count as "being written": let them settle first.
+            // Files written a moment ago count as "being written": let them settle first. Each step
+            // here is an edit of its own, not an app autosaving.
             tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+            UPLOADED.lock().unwrap().take();
             let start: StartJob =
                 Box::new(|_| (Arc::new(Job::untracked("sync", "t".into(), "", "", "")), Box::new(|| ())));
             let r = execute(&remote, &pair, start, scope.as_ref()).await;
@@ -611,6 +616,7 @@ async fn roundtrip() {
         let f = root.join("renamed/s1.txt");
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o000)).unwrap();
         tokio::time::sleep(Duration::from_millis(BUSY_MS as u64 + 100)).await;
+        UPLOADED.lock().unwrap().take();
         let start: StartJob = Box::new(|_| (Arc::new(Job::untracked("sync", "t".into(), "", "", "")), Box::new(|| ())));
         let r = execute(&remote, &pair, start, None).await;
         assert_eq!(r.unwrap_err(), "1 file failed");
@@ -728,4 +734,78 @@ async fn sync_bench() {
         let _ = remote.delete("Files", vec![p.prefix.clone()], None).await;
     }
     std::fs::remove_dir_all(&work).unwrap();
+}
+
+#[test]
+fn autosaving_files_go_up_after_a_pause_or_a_limit() {
+    let file = |m: i64| seen(&[("Book.xlsx", (Stamp { size: 1, tag: m.to_string() }, m))]);
+    let up = vec![("Book.xlsx".to_string(), Act::Upload)];
+    let none = HashSet::new();
+    let uploaded = HashMap::from([("Book.xlsx".to_string(), 100_000)]);
+    let go = |m: i64, now: i64, u: &HashMap<String, i64>| hold_back(up.clone(), &file(m), now, u, &none);
+
+    // Saved once, long after its last upload: up right away.
+    assert_eq!(go(500_000, 505_000, &uploaded).0[0].1, Act::Upload);
+    // Never uploaded this session: up right away.
+    assert_eq!(go(110_000, 115_000, &HashMap::new()).0[0].1, Act::Upload);
+    // Saved 10 s after its upload: waits for 30 s of quiet.
+    let (acts, again) = go(110_000, 115_000, &uploaded);
+    assert_eq!(acts[0].1, Act::Wait);
+    assert_eq!(again[0].1, 140_000);
+    assert_eq!(go(110_000, 140_000, &uploaded).0[0].1, Act::Upload, "quiet for 30 s");
+    // Still saving every few seconds: at most 5 minutes after the last upload.
+    let (acts, again) = go(390_000, 392_000, &uploaded);
+    assert_eq!(acts[0].1, Act::Wait);
+    assert_eq!(again[0].1, 400_000);
+    assert_eq!(go(398_000, 400_000, &uploaded).0[0].1, Act::Upload, "5 minutes since the last upload");
+}
+
+#[test]
+fn files_open_in_an_app_are_not_replaced() {
+    assert!(locks("~$Book.xlsx", "Book.xlsx"));
+    assert!(locks("~$cument.docx", "Document.docx"), "Word shortens long names");
+    assert!(locks("~$ocument.docx", "Document.docx"));
+    assert!(locks(".~lock.Book.ods#", "Book.ods"));
+    assert!(!locks("~$Book.xlsx", "TheBook.xlsx"), "more than two characters cut: another file");
+    assert!(!locks("~$Book.xlsx", "Book.xlsm"));
+
+    let dir = std::env::temp_dir().join(format!("nx-open-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("Sub")).unwrap();
+    for f in ["Sub/Book.xlsx", "Sub/~$Book.xlsx", "Sub/Other.xlsx", "Report.docx"] {
+        std::fs::write(dir.join(f), b"x").unwrap();
+    }
+    let rels: Vec<String> = ["Sub/Book.xlsx", "Sub/Other.xlsx", "Report.docx"].map(String::from).to_vec();
+    let open = open_files(&dir, &rels);
+    assert_eq!(open, HashSet::from(["Sub/Book.xlsx".to_string()]));
+
+    let local = seen(&[("Sub/Book.xlsx", s(1, "1")), ("Sub/Other.xlsx", s(1, "1"))]);
+    let acts = vec![("Sub/Book.xlsx".to_string(), Act::Download), ("Sub/Other.xlsx".to_string(), Act::Download)];
+    assert_eq!(touch_here(&acts, &local).count(), 2);
+    let (acts, again) = hold_back(acts, &local, 99_999, &HashMap::new(), &open);
+    assert_eq!(acts[0].1, Act::Open, "Excel has it open: the server's copy waits");
+    assert_eq!(acts[1].1, Act::Download);
+    assert_eq!(again, vec![("Sub/Book.xlsx".to_string(), 99_999 + 20_000)]);
+    // Saving an open file still goes up.
+    let (acts, _) = hold_back(vec![("Sub/Book.xlsx".to_string(), Act::Upload)], &local, 99_999, &HashMap::new(), &open);
+    assert_eq!(acts[0].1, Act::Upload);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn apps_temporary_files_are_skipped() {
+    for n in [
+        "~WRL0001.tmp",
+        "~DF1A2B3C.TMP",
+        "5B3A1C00",
+        "Book.xlsx.sb-2c1f0a7e-AbC123",
+        ".notes.txt.swp",
+        ".goutputstream-XYZ123",
+        "movie.mp4.crdownload",
+    ] {
+        assert!(skip_name(n), "{n}");
+    }
+    for n in ["20261203", "CAFEBABE", "deadbeef", "notes.tmp", "notes.txt~", "my.sb-file", "Book.xlsx", "swp"] {
+        assert!(!skip_name(n), "{n}");
+    }
 }

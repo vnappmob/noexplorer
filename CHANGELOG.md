@@ -22,7 +22,15 @@ versions: [SemVer](https://semver.org/).
 - **A redesigned Sync folders window**: pair cards with where each side lives and its status, a
   detail view with a status banner, tiles and a timeline of runs, and a cleaner form.
 
+- **Sync folders handle apps that autosave.** A file saved again within a few minutes of its last
+  upload waits for a 30-second pause (at most 5 minutes) instead of going up whole on every save.
+  A file open in Excel, Word or LibreOffice isn't replaced by a newer server copy until it's
+  closed. Saving it still uploads it. Temporary files apps write while saving (`~WRL….tmp`,
+  Excel's save files, macOS `.sb-…`, vim swap files, `.crdownload`) are never synced.
+
 ### Fixed
+- **Sync folders: the remote view refreshes after a sync** when it shows the pair's folder or a
+  folder inside it.
 - **Sync folders: "When files change here" and the timer work from launch.** They only started
   after a settings change, so a file copied in with Finder waited until then. Changes that arrive
   while a sync is running are no longer dropped, and files still being written are picked up a few

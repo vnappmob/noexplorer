@@ -589,12 +589,30 @@ export function setupSync() {
   });
   window.addEventListener("settings-loaded", show);
   let before = 0;
+  // When each pair's runs last changed something, to reload the remote views only then.
+  const changedAt = new Map<string, number | null>();
   listen<string>("sync", async (ev) => {
     await refresh();
     // A finished run of the pair the left pane shows: files came, went or turned ☁.
     const p = list.find((x) => x.id === ev.payload);
     const here = norm(local.cwd);
     if (p && !p.running && (here === norm(p.local) || here.startsWith(`${norm(p.local)}/`))) local.load(true);
+    // Remote views inside the pair's folder (or above it) show what the run uploaded, moved or
+    // removed. The job's own refresh only covers views at or above the pair's folder, and quiet
+    // runs have no job at all.
+    if (p && !p.running) {
+      // The first event of a pair since launch reloads once (its earlier runs aren't known here).
+      const moved = p.changed !== (changedAt.get(p.id) ?? null);
+      changedAt.set(p.id, p.changed);
+      if (moved)
+        for (const v of remotes)
+          if (
+            v.account === p.account &&
+            v.bucket === p.bucket &&
+            (v.cwd.startsWith(p.prefix) || p.prefix.startsWith(v.cwd))
+          )
+            v.load(true);
+    }
     const n = pendingCount();
     if (n > before) toast(`Sync: ${plural(n, "deletion")} wait for your OK (Sync folders)`);
     before = n;
