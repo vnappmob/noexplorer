@@ -3,8 +3,9 @@
 // src/icons.ts, so the menu and the window share one look. macOS only (uses `sips`); run it again
 // after changing an icon used here, and commit the PNGs.
 //
-// Native menus don't recolor images for light/dark, so plain icons use a mid gray that reads on
-// both, and status icons a color (blue = running, green = done, amber = needs you, red = failed).
+// Like the macOS Battery / Control Center menus: a white glyph on a filled circle. Native menus
+// don't recolor images for light/dark, and a filled circle reads on both. Gray = plain, blue =
+// running or in use, green = done, amber = needs you, red = failed.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const GRAY = "#8E8E93";
+const WHITE = "#FFFFFF";
 const BLUE = "#0A84FF";
 const GREEN = "#34C759";
 const AMBER = "#FF9F0A";
@@ -19,21 +21,21 @@ const RED = "#FF3B30";
 /** 18 pt in the menu, drawn at 2× for Retina. */
 const PX = 36;
 
-// file → [icon name in icons.ts (or inline SVG body), color]
+// file → [icon name in icons.ts (or inline SVG body), circle color]
 const WANT = {
-  up: ["arrowUp", GRAY],
-  down: ["arrowDown", GRAY],
-  delete: ["trash", GRAY],
-  copy: ["swap", GRAY],
-  move: ["arrowRight", GRAY],
-  dup: ["copy", GRAY],
+  up: ["arrowUp", BLUE],
+  down: ["arrowDown", BLUE],
+  delete: ["trash", BLUE],
+  copy: ["swap", BLUE],
+  move: ["arrowRight", BLUE],
+  dup: ["copy", BLUE],
   done: ["check", GREEN],
   failed: ["alert", RED],
   cancelled: ["x", GRAY],
   transfers: ["swap", GRAY],
   "transfers-on": ["swap", BLUE],
   account: ["cloud", GRAY],
-  "account-on": ["check", BLUE],
+  "account-on": ["cloud", BLUE],
   add: ["plus", GRAY],
   "sync-run": ["refresh", BLUE],
   "sync-ok": ["check", GREEN],
@@ -61,7 +63,8 @@ const tmp = mkdtempSync(join(tmpdir(), "menu-icons-"));
 try {
   for (const [file, [name, color]] of Object.entries(WANT)) {
     const inner = name.startsWith("<") ? name : body(name);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+    // The 24-unit glyph shrunk into the circle; a thicker stroke keeps it legible that small.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="${color}"/><g transform="translate(5.5 5.5) scale(0.54)" fill="none" stroke="${WHITE}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
     const s = join(tmp, `${file}.svg`);
     writeFileSync(s, svg);
     execFileSync("sips", ["-s", "format", "png", s, "--out", join(out, `${file}.png`)], { stdio: "ignore" });

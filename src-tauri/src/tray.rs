@@ -1,8 +1,10 @@
 //! System tray / macOS menu-bar icon and background running.
 //!
-//! - Every row has an icon ([`icon`]: PNGs in `src-tauri/icons/menu`, made from the app's own
-//!   icons by `scripts/menu-icons.mjs`); status rows color theirs (running, done, needs you, failed).
-//! - The tray menu shows live transfer status (fed by `jobs.rs` via [`on_job`]), then the remote
+//! - Every row has an icon ([`icon`]: white glyphs on filled circles like the macOS Battery menu,
+//!   PNGs in `src-tauri/icons/menu` made from the app's own icons by `scripts/menu-icons.mjs`);
+//!   the circle's color is the state (blue running / in use, green done, amber needs you, red failed).
+//! - The tray menu starts with Open NoExplorer, then live transfers while there are any (fed by
+//!   `jobs.rs` via [`on_job`]), then the remote
 //!   accounts (fed by `config.rs` via [`set_accounts`]): choosing one opens the window on that
 //!   account (`"tray-open-account"`). Then the sync pairs (fed by `sync.rs` via [`set_syncs`], only
 //!   while that experiment is on): choosing one syncs it now, "Open Sync Folders…" emits
@@ -271,12 +273,16 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
     let quit = row(app, "quit", "Quit NoExplorer", true, "quit")?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let sep3 = PredefinedMenuItem::separator(app)?;
     let sep4 = PredefinedMenuItem::separator(app)?;
 
-    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&status];
-    items.extend(line_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
-    items.extend([&sep1 as &dyn IsMenuItem<Wry>, &show, &sep4]);
+    // Open first; transfers only while there are some (running or just finished); then accounts,
+    // sync pairs, and the app's own items last, each group between separators.
+    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show, &sep1];
+    if !lines.is_empty() {
+        items.push(&status);
+        items.extend(line_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
+        items.push(&sep4);
+    }
     if account_items.is_empty() {
         items.push(&add);
     } else {
@@ -288,7 +294,7 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
         items.extend(sync_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
         items.push(&open_sync);
     }
-    items.extend([&sep2 as &dyn IsMenuItem<Wry>, &updates, &sep3, &quit]);
+    items.extend([&sep2 as &dyn IsMenuItem<Wry>, &updates, &quit]);
     let menu = Menu::with_items(app, &items)?;
 
     *st.status_item.lock().unwrap() = Some(status);
