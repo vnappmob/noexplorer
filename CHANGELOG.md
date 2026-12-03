@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.48] - 2026-12-03
+
 ### Changed
 - **Sync folders: see exactly where each pair stands.** Each pair shows its state at a glance
   (100% in sync, files that couldn't sync, differences found) and opens a detail view:
