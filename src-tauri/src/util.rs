@@ -218,6 +218,14 @@ pub fn upload_mime(key: &str, path: &std::path::Path) -> String {
         .map_or_else(|| "application/octet-stream".to_string(), |m| m.to_string())
 }
 
+/// A name or path in the one Unicode form sync and Compare match by (NFC, composed). macOS file names come
+/// decomposed (NFD: "a" + a combining hook for "ả"), Nextcloud and most servers keep them
+/// composed; compared as bytes, "hình ảnh" here and on the server would be two files.
+pub fn nfc(s: &str) -> String {
+    use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
+    if is_nfc_quick(s.chars()) == IsNormalized::Yes { s.to_string() } else { s.nfc().collect() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

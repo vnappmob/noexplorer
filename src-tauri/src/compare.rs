@@ -1,7 +1,10 @@
 //! Compare a local folder with a remote one: what's missing on each side, what differs, and —
 //! with `verify` — whether same-size files really have the same content (ADR-028).
 //!
-//! - Files are paired by their path relative to the two roots.
+//! - Files are paired by their path relative to the two roots, in one Unicode form (NFC): macOS
+//!   names are decomposed, servers keep them composed, and "ảnh.jpg" is one file. Results keep each
+//!   side's own spelling: missing on the server = the local name, missing here and different =
+//!   the server's (so an upload replaces that key; macOS opens a file by either form).
 //! - Junk the uploader skips on purpose (`.DS_Store`, `Thumbs.db`, `desktop.ini`) and symlinks
 //!   (never followed) are reported separately, so they don't look like lost files.
 //! - Content checks never download anything: the local file is hashed and compared with what the
@@ -24,6 +27,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::state::AppState;
 use crate::transfer::SKIP_NAMES;
+use crate::util::nfc;
 
 /// Part sizes other tools use for multipart uploads (MiB): aws-cli/boto3 8, rclone 5, s3cmd 15…
 const COMMON_PART_MIB: [u64; 10] = [5, 8, 10, 15, 16, 32, 50, 64, 100, 128];
@@ -124,18 +128,20 @@ pub async fn diff(
         let mut diff = pair(&files, &remote_map, junk, symlinks);
 
         // Same size on both sides: check content where the server gives us something to check against.
-        let todo: Vec<(String, u64, String)> = if verify {
+        // (local path, server key, size, server hash)
+        let todo: Vec<(String, String, u64, String)> = if verify {
+            let by = by_form(&remote_map);
             files
                 .iter()
                 .filter_map(|(rel, size)| {
-                    let (rsize, hash) = remote_map.get(rel)?;
-                    (rsize == size).then(|| hash.clone().map(|h| (rel.clone(), *size, h))).flatten()
+                    let (key, (rsize, hash)) = by.get(&nfc(rel))?;
+                    (rsize == size).then(|| hash.clone().map(|h| (rel.clone(), (*key).clone(), *size, h))).flatten()
                 })
                 .collect()
         } else {
             vec![]
         };
-        let total: u64 = todo.iter().map(|t| t.1).sum();
+        let total: u64 = todo.iter().map(|t| t.2).sum();
         let done = Arc::new(AtomicU64::new(0));
         let ticker = {
             let (done, cancel) = (done.clone(), cancel.clone());
@@ -151,13 +157,13 @@ pub async fn diff(
         };
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 6);
         let checks = futures::stream::iter(todo)
-            .map(|(rel, size, hash)| {
+            .map(|(rel, key, size, hash)| {
                 let (path, done, cancel) = (Path::new(local).join(&rel), done.clone(), cancel.clone());
                 async move {
                     let v = tokio::task::spawn_blocking(move || matches_hash(&path, size, &hash, &done, &cancel))
                         .await
                         .unwrap_or_else(|e| Err(e.to_string()));
-                    (rel, size, v)
+                    (key, size, v)
                 }
             })
             .buffer_unordered(threads)
@@ -216,7 +222,13 @@ fn walk_local(root: &Path) -> Result<Walk, String> {
     Ok((files, junk, links))
 }
 
-/// Pairs local files with remote ones by relative path (no content checks yet).
+/// Remote files by their path in NFC: (the server's spelling, size, hash).
+type ByForm<'a> = HashMap<String, (&'a String, &'a (u64, Option<String>))>;
+fn by_form(remote: &HashMap<String, (u64, Option<String>)>) -> ByForm<'_> {
+    remote.iter().map(|(k, v)| (nfc(k), (k, v))).collect()
+}
+
+/// Pairs local files with remote ones by relative path in NFC (no content checks yet).
 fn pair(
     files: &[(String, u64)],
     remote: &HashMap<String, (u64, Option<String>)>,
@@ -230,18 +242,19 @@ fn pair(
         symlinks,
         ..Default::default()
     };
-    let local: HashMap<&str, u64> = files.iter().map(|(r, s)| (r.as_str(), *s)).collect();
+    let local: std::collections::HashSet<String> = files.iter().map(|(r, _)| nfc(r)).collect();
+    let by = by_form(remote);
     for (rel, size) in files {
-        match remote.get(rel) {
+        match by.get(&nfc(rel)) {
             None => d.only_local.push(DiffFile { rel: rel.clone(), size: *size }),
-            Some((rs, _)) if rs != size => {
-                d.changed.push(Changed { rel: rel.clone(), local_size: *size, remote_size: *rs, reason: "size" })
+            Some((key, (rs, _))) if rs != size => {
+                d.changed.push(Changed { rel: (*key).clone(), local_size: *size, remote_size: *rs, reason: "size" })
             }
             Some(_) => d.same_size += 1,
         }
     }
     for (rel, (size, _)) in remote {
-        if !local.contains_key(rel.as_str()) {
+        if !local.contains(&nfc(rel)) {
             d.only_remote.push(DiffFile { rel: rel.clone(), size: *size });
         }
     }
@@ -362,6 +375,19 @@ mod tests {
     use crate::config::Profile;
     use crate::jobs::Job;
     use crate::provider::Remote;
+
+    #[test]
+    fn names_pair_in_one_unicode_form() {
+        // macOS gives decomposed names (NFD), servers composed ones (NFC).
+        let (here, there) = ("a\u{0309}nh/hi\u{0300}nh.jpg", "ảnh/hình.jpg");
+        let remote = HashMap::from([(there.to_string(), (5, None)), ("Mới.txt".to_string(), (1, None))]);
+        let files = vec![(here.to_string(), 5), ("Mo\u{031b}\u{0301}i.txt".to_string(), 2)];
+        let d = pair(&files, &remote, vec![], vec![]);
+        assert_eq!(d.same_size, 1);
+        assert!(d.only_local.is_empty() && d.only_remote.is_empty(), "{d:?}");
+        assert_eq!(d.changed.len(), 1);
+        assert_eq!(d.changed[0].rel, "Mới.txt", "an upload replaces the server's own key");
+    }
 
     #[test]
     fn pairs_and_separates_junk() {

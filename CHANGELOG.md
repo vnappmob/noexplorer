@@ -34,6 +34,10 @@ versions: [SemVer](https://semver.org/).
   Excel's save files, macOS `.sb-…`, vim swap files, `.crdownload`) are never synced.
 
 ### Fixed
+- **Compare (and backup pairs) no longer list names with accents twice.** "ảnh.jpg" here and on
+  the server were one file missing on each side, because macOS and servers write such names in
+  different Unicode forms. They are now matched in one form; an upload of a file that differs
+  replaces the server's own copy.
 - **Sync folders: the remote view refreshes after a sync** when it shows the pair's folder or a
   folder inside it.
 - **Sync folders: "When files change here" and the timer work from launch.** They only started

@@ -40,7 +40,7 @@ use crate::jobs::Job;
 use crate::provider::{Entry, Remote};
 use crate::state::AppState;
 use crate::transfer::SKIP_NAMES;
-use crate::util::safe_rel;
+use crate::util::{nfc, safe_rel};
 
 /// Quiet time after the last local change before a run.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -755,14 +755,6 @@ fn mass_delete(pending: &[Pending], local: usize, remote: usize) -> bool {
 }
 
 // ---------- storage ----------
-
-/// A path in the one Unicode form sync compares (NFC, composed). macOS file names come
-/// decomposed (NFD: "a" + a combining hook for "ả"), Nextcloud and most servers keep them
-/// composed; compared as bytes, "hình ảnh" here and on the server would be two files.
-pub(crate) fn nfc(s: &str) -> String {
-    use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
-    if is_nfc_quick(s.chars()) == IsNormalized::Yes { s.to_string() } else { s.nfc().collect() }
-}
 
 /// Server names that aren't in NFC (keys written from a Mac by other tools or older versions,
 /// servers that keep names as sent): pair → NFC path → the name on the server.
