@@ -39,11 +39,15 @@ and you're done.
   upload or download. Drop onto a folder or a breadcrumb to target it.
 - **Drop from Finder / Explorer** onto the bucket pane to upload (the left pane opens their folder),
   or onto the left pane to move them there. Folders keep their structure.
+- **Drag out to other apps** (macOS): drop files from either pane into a browser, Finder or Mail;
+  remote files are fetched first.
 - **Fast**: 6 files in parallel; large files use multipart upload with 4 parts in flight.
 - **Quick look** with Space: images, video, audio, PDF and text, local or remote.
 - **Folder sizes as you browse**, faster than ncdu: every folder on this computer gets its size
   scanned in the background and kept up to date as files change, plus a storage bar showing this
-  folder against the whole disk.
+  folder against the whole disk. Sizes are remembered, so they show at once next time. Online-only
+  cloud folders (iCloud, OneDrive, Google Drive…) get a ☁ and are never scanned, so nothing is
+  downloaded behind your back.
 - **Safe by design**: the app never permanently deletes or overwrites local files. Downloads that
   would collide become `name (1).ext`, partial downloads never look complete, and removing local
   files means **Move to Trash** (recoverable).
@@ -82,6 +86,18 @@ and you're done.
 Newer features ship in **Settings → Experimental**, off until you turn them on
 ([docs](https://noexplorer.vnappmob.com/docs/experimental/)):
 
+- **Sync folders**: keep a folder here and a folder on a server the same, both ways or one way,
+  on changes, every few minutes or at set times. The newest edit wins, and whatever is replaced or
+  deleted is kept in Versions for 30 days. Choose what lives only on the server (☁ rows) or only
+  here. One-way pairs can keep deleted files on the server, like a backup.
+- **Zip and unzip**: compress to .zip or .tar.gz, extract .zip, .tar, .tar.gz and .7z, locally or
+  on a remote. Nothing is overwritten.
+- **iPhone and iPad** by cable: the media area and apps' shared files, plus every app's files
+  (read-only) from a backup NoExplorer makes.
+- **Speed test** between this computer and a remote, or two remotes, with a history to compare.
+- **Bucket access policies**: private or public read for a bucket or some folders, or your own
+  policy JSON, plus *Copy public link*.
+- **Remote folder sizes** counted in the background on S3 and Azure.
 - **Self-signed HTTPS**: trust a NAS's own certificate after comparing its fingerprint.
 
 ## Install
