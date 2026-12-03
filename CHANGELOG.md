@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.49] - 2026-12-03
+
 ### Changed
 - **A redesigned Sync folders window: icons first, explanations on hover.** Each pair is one
   compact row (status ring, both folders, last run, when it runs as small icons, Sync now, ⋯,
