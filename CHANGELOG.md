@@ -24,6 +24,7 @@ versions: [SemVer](https://semver.org/).
 ### Fixed
 - Choose what syncs showed only this computer's folders when the server folder couldn't be
   listed. The error now shows, with Try again.
+- Menus opened inside a dialog (the Sync folders window's account, bucket and ⋯ menus) showed behind it.
 
 ## [0.4.48] - 2026-12-03
 

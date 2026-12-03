@@ -45,6 +45,7 @@ export function openMenu(anchor: HTMLElement, list: MenuItem[], opts: { search?:
   closeMenu();
   anchorEl = anchor;
   items = list;
+  hostIn(anchor);
   anchor.setAttribute("aria-expanded", "true");
   const p = pop();
   p.style.minWidth = `${Math.max(opts.width ?? 0, anchor.offsetWidth, 220)}px`;
@@ -60,6 +61,14 @@ export function openMenu(anchor: HTMLElement, list: MenuItem[], opts: { search?:
     q.addEventListener("input", () => render(q.value));
     q.focus();
   }
+}
+
+/** A modal <dialog> sits in the top layer, above anything outside it whatever its z-index: a menu
+ *  opened from inside one has to live in that dialog to show above it (back in <body> otherwise). */
+function hostIn(anchor: HTMLElement) {
+  const p = pop();
+  const host = anchor.closest<HTMLDialogElement>("dialog[open]") ?? document.body;
+  if (p.parentElement !== host) host.append(p);
 }
 
 function place(anchor: HTMLElement) {
