@@ -1540,7 +1540,7 @@ impl Ctx<'_> {
 /// One sync run of pair `p` (`scope` = only those changed files). Returns a one-line summary.
 pub async fn run(app: &AppHandle, p: &Pair, scope: Option<HashSet<String>>) -> Result<String, String> {
     let guard = claim(&p.id).ok_or("Already syncing")?;
-    let _ = app.emit("sync", &p.id);
+    changed(app, &p.id);
     let started = now_ms();
     let full = scope.is_none();
     let res = run_inner(app, p, scope).await;
@@ -1573,7 +1573,7 @@ pub async fn run(app: &AppHandle, p: &Pair, scope: Option<HashSet<String>>) -> R
         ok: res.is_ok(),
     });
     let _ = write(&state_path(&p.id), &st);
-    let _ = app.emit("sync", &p.id);
+    changed(app, &p.id);
     res
 }
 
@@ -2364,8 +2364,61 @@ async fn watch_server(app: AppHandle, id: String, tx: tokio::sync::mpsc::Unbound
     }
 }
 
+/// A pair started or ended a run (or a check): the UI and the tray menu show it.
+fn changed(app: &AppHandle, id: &str) {
+    let _ = app.emit("sync", id);
+    update_tray(app);
+}
+
+/// The tray menu's line for a pair: what it's doing or needs, at a glance.
+fn tray_text(v: &PairView) -> String {
+    let n = &v.pair.name;
+    let s = |k: usize| if k == 1 { "" } else { "s" };
+    if v.running {
+        format!("⟳ {n} — syncing…")
+    } else if !v.pair.enabled {
+        format!("⏸ {n} — paused")
+    } else if !v.pending.is_empty() {
+        format!("⚠ {n} — {} deletion{} wait for you", v.pending.len(), s(v.pending.len()))
+    } else if v.issues > 0 {
+        format!("⚠ {n} — {} file{} couldn't sync", v.issues, s(v.issues))
+    } else {
+        match &v.last {
+            Some(l) if !l.ok => format!("⚠ {n} — last sync failed"),
+            Some(l) => {
+                let at = chrono::DateTime::from_timestamp_millis(l.at).map(|t| t.with_timezone(&chrono::Local));
+                format!("✓ {n} — synced {}", at.map(|t| t.format("%H:%M").to_string()).unwrap_or_default())
+            }
+            None => format!("{n} — not synced yet"),
+        }
+    }
+}
+
+/// Shows the pairs in the tray menu (none while the experiment is off).
+fn update_tray(app: &AppHandle) {
+    let lines =
+        if sync_on(app) { sync_pairs().iter().map(|v| (v.pair.id.clone(), tray_text(v))).collect() } else { vec![] };
+    crate::tray::set_syncs(app, lines);
+}
+
+/// The tray menu's pair was chosen: sync it now, or open the window when deletions wait for an
+/// answer there.
+pub fn run_from_tray(app: &AppHandle, id: &str) {
+    let Some(p) = pair(id) else { return };
+    if !load_state(id).pending.is_empty() {
+        crate::tray::show_main(app);
+        let _ = app.emit("tray-open-sync", ());
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = run(&app, &p, None).await;
+    });
+}
+
 /// (Re)starts every pair's scheduler, or stops them all when the experiment is off.
 pub fn restart(app: &AppHandle) {
+    update_tray(app);
     let mut tasks = TASKS.lock().unwrap();
     let tasks = tasks.get_or_insert_default();
     for (_, t) in tasks.drain() {
@@ -2678,7 +2731,7 @@ pub fn sync_status(id: String) -> Status {
 pub async fn sync_verify(app: AppHandle, id: String) -> Result<Check, String> {
     let p = pair(&id).ok_or("That sync pair no longer exists")?;
     let guard = claim(&id).ok_or("Wait for the running sync to finish")?;
-    let _ = app.emit("sync", &id);
+    changed(&app, &id);
     let remote = app.state::<AppState>().remote(Some(&p.account))?;
     let job = Job::new(&app, "sync", format!("Checking {}", p.name), remote.account(), &p.bucket, &p.prefix);
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
@@ -2693,7 +2746,7 @@ pub async fn sync_verify(app: AppHandle, id: String) -> Result<Check, String> {
         write(&state_path(&id), &st)?;
     }
     drop(guard);
-    let _ = app.emit("sync", &id);
+    changed(&app, &id);
     res
 }
 

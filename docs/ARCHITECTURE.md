@@ -196,7 +196,10 @@ hashing) is emitted by `compare.rs` for the Compare dialog.
 **`"tray-check-updates"`** is emitted by `tray.rs` when the tray's "Check for Updates…" is
 clicked. `updater.ts` runs a manual check. **`"tray-open-account"`** (payload: profile id) and
 **`"tray-add-account"`** come from the tray's account items; `settings.ts` switches the remote
-pane to that account (or opens the account form) and focuses it.
+pane to that account (or opens the account form) and focuses it. **`"tray-open-sync"`** comes from the tray's
+"Open Sync Folders…" (or a pair whose deletions wait for an answer); `sync.ts` opens the Sync
+folders window. A tray pair item itself runs that pair in the backend (`sync::run_from_tray`); the
+items are fed by `sync.rs` (`tray::set_syncs`) whenever a pair starts or ends a run.
 
 **`"window-visibility"`** (payload: `true` shown / `false` hidden to the tray) is emitted by
 `tray.rs` from `show_main` / `hide_main`. `main.ts` sets `data-asleep` on `<html>` while hidden,

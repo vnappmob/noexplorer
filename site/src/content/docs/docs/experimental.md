@@ -13,7 +13,7 @@ Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**
 
 ## Sync folders
 
-Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**.
+Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
 
 **Folders.** **Choose…** a folder on this computer (or take the one the left pane shows), then the account, bucket and folder on the server (or **Right pane**).
 

@@ -27,6 +27,10 @@ versions: [SemVer](https://semver.org/).
   it, the server folder is checked every 30 seconds with one tiny request (every 2 minutes while
   NoExplorer is hidden), and a sync runs only when something changed. New option per pair:
   **When files change on the server**, on by default.
+- **Sync folders in reach**: the Sync button has its own icon (a folder with two-way arrows, no
+  longer the refresh arrow), right-click it for every pair with its state and **Sync now** in one
+  click, and the tray / menu-bar menu lists the pairs too (choose one to sync it, or **Open Sync
+  Folders…**).
 - **Sync folders handle apps that autosave.** A file saved again within a few minutes of its last
   upload waits for a 30-second pause (at most 5 minutes) instead of going up whole on every save.
   A file open in Excel, Word or LibreOffice isn't replaced by a newer server copy until it's

@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as pickDir } from "@tauri-apps/plugin-dialog";
 import { icon } from "./icons";
+import { openMenu, type MenuItem as PopItem } from "./popover";
 import { local, remote, remotes } from "./panes";
 import { hasContainers } from "./providers";
 import { openRemote } from "./settings";
@@ -573,6 +574,24 @@ export async function syncNow(id: string) {
   }
 }
 
+/** The sync button's right-click menu: every pair with its state; choosing one syncs it now. */
+function quickMenu(): PopItem[] {
+  const pairs: PopItem[] = list.map((p) => {
+    const s = statusOf(p);
+    const last = p.running ? "Syncing now…" : p.last ? `${s.title} · ${when(p.last.at)}` : s.title;
+    return {
+      label: p.name,
+      sub: p.enabled ? last : `Paused · ${last}`,
+      icon: STATUS_ICON[s.kind],
+      run: () => (p.pending.length ? openSync() : p.running ? undefined : syncNow(p.id)),
+    };
+  });
+  return [
+    ...(pairs.length ? [{ header: "Sync now" } as PopItem, ...pairs, { sep: true } as PopItem] : []),
+    { label: pairs.length ? "Open Sync Folders…" : "New sync pair…", icon: "syncFolder", run: () => openSync() },
+  ];
+}
+
 /** The topbar button (only while the experiment is on) and the backend's "sync" events. */
 export function setupSync() {
   dlg();
@@ -586,6 +605,14 @@ export function setupSync() {
     else if (local.entries.some((e) => e.ghost)) local.load(true);
   };
   $("btn-sync").onclick = () => openSync();
+  // Right-click: the pairs at a glance, each one a click away from syncing.
+  $("btn-sync").addEventListener("contextmenu", async (ev) => {
+    ev.preventDefault();
+    await refresh();
+    openMenu($("btn-sync"), quickMenu(), { width: 300 });
+  });
+  // Tray menu → Open Sync Folders… (or a pair whose deletions wait for an answer).
+  listen("tray-open-sync", () => openSync());
   // Settings → Experimental → Sync folders → Open… (a button inside the row's label).
   document.addEventListener("click", (ev) => {
     if (!(ev.target as HTMLElement).closest("[data-open-sync]")) return;

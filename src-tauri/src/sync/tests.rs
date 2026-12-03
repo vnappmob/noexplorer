@@ -809,3 +809,28 @@ fn apps_temporary_files_are_skipped() {
         assert!(!skip_name(n), "{n}");
     }
 }
+
+#[test]
+fn tray_lines_say_what_a_pair_needs() {
+    let v = |enabled, running, issues, last: Option<Last>| PairView {
+        pair: Pair { name: "Docs".into(), enabled, ..Default::default() },
+        last,
+        pending: vec![],
+        running,
+        versions: 0,
+        cloud: 0,
+        files: 0,
+        issues,
+        checked: None,
+        check_problems: 0,
+        changed: None,
+    };
+    assert_eq!(tray_text(&v(true, true, 0, None)), "⟳ Docs — syncing…");
+    assert_eq!(tray_text(&v(false, false, 0, None)), "⏸ Docs — paused");
+    assert_eq!(tray_text(&v(true, false, 1, None)), "⚠ Docs — 1 file couldn't sync");
+    assert_eq!(tray_text(&v(true, false, 0, None)), "Docs — not synced yet");
+    let failed = Last { at: 0, text: "x".into(), ok: false };
+    assert_eq!(tray_text(&v(true, false, 0, Some(failed))), "⚠ Docs — last sync failed");
+    let ok = Last { at: 1_700_000_000_000, text: "x".into(), ok: true };
+    assert!(tray_text(&v(true, false, 0, Some(ok))).starts_with("✓ Docs — synced "));
+}

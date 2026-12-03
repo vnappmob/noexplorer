@@ -117,11 +117,12 @@ pub fn run() {
             let g = &settings.general;
             resume::set_speed_limit(g.speed_limit_kbps);
             app.state::<state::AppState>().set_settings(settings.clone());
-            // After set_settings: the schedulers start only when the sync experiment is on.
+            tray::setup(app.handle(), &settings)?;
+            // After set_settings: the schedulers start only when the sync experiment is on. After the
+            // tray: it lists the pairs.
             sync::init(app.handle());
             // Clean previews left over from earlier sessions.
             let _ = std::fs::remove_dir_all(transfer::temp_root());
-            tray::setup(app.handle(), &settings)?;
             sizes::setup(app.handle());
             devices::setup(app.handle());
             autostart::refresh(app.handle());

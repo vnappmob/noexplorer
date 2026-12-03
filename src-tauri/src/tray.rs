@@ -2,7 +2,9 @@
 //!
 //! - The tray menu shows live transfer status (fed by `jobs.rs` via [`on_job`]), then the remote
 //!   accounts (fed by `config.rs` via [`set_accounts`]): choosing one opens the window on that
-//!   account (`"tray-open-account"`). Then Check for Updates / Quit. On macOS the overall % also
+//!   account (`"tray-open-account"`). Then the sync pairs (fed by `sync.rs` via [`set_syncs`], only
+//!   while that experiment is on): choosing one syncs it now, "Open Sync Folders…" emits
+//!   `"tray-open-sync"`. Then Check for Updates / Quit. On macOS the overall % also
 //!   appears next to the icon.
 //! - Closing the window hides it (when `general.run_in_background` is on, see `lib.rs`);
 //!   jobs keep running. On macOS the Dock icon is hidden while the window is hidden.
@@ -67,11 +69,15 @@ impl Line {
 
 /// A remote account in the menu: (id, name, active).
 type Account = (String, String, bool);
+/// A sync pair in the menu: (id, text).
+pub type SyncLine = (String, String);
 
 #[derive(Default)]
 pub struct TrayState {
     lines: Mutex<Vec<Line>>,
     accounts: Mutex<Vec<Account>>,
+    syncs: Mutex<Vec<SyncLine>>,
+    sync_items: Mutex<Vec<MenuItem<Wry>>>,
     /// Ids currently in the menu; the menu is rebuilt only when this set changes.
     shown: Mutex<Vec<String>>,
     status_item: Mutex<Option<MenuItem<Wry>>>,
@@ -154,6 +160,11 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
                 // (the UI's switch then updates it through set_accounts).
                 rebuild(app);
             }
+            id if id.starts_with("sync:") => crate::sync::run_from_tray(app, &id[5..]),
+            "open-sync" => {
+                show_main(app);
+                let _ = app.emit("tray-open-sync", ());
+            }
             "add-account" => {
                 show_main(app);
                 let _ = app.emit("tray-add-account", ());
@@ -189,6 +200,14 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
         .iter()
         .map(|(id, name, active)| CheckMenuItem::with_id(app, format!("acct:{id}"), name, true, *active, None::<&str>))
         .collect::<tauri::Result<_>>()?;
+    let syncs = st.syncs.lock().unwrap().clone();
+    let sync_header = MenuItem::with_id(app, "syncs", "Sync Folders", false, None::<&str>)?;
+    let sync_items: Vec<MenuItem<Wry>> = syncs
+        .iter()
+        .map(|(id, text)| MenuItem::with_id(app, format!("sync:{id}"), text, true, None::<&str>))
+        .collect::<tauri::Result<_>>()?;
+    let open_sync = MenuItem::with_id(app, "open-sync", "Open Sync Folders…", true, None::<&str>)?;
+    let sep_sync = PredefinedMenuItem::separator(app)?;
     let add = MenuItem::with_id(app, "add-account", "Add Account…", true, None::<&str>)?;
     let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit NoExplorer", true, None::<&str>)?;
@@ -205,11 +224,17 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
         items.push(&header);
         items.extend(account_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
     }
+    if !sync_items.is_empty() {
+        items.extend([&sep_sync as &dyn IsMenuItem<Wry>, &sync_header]);
+        items.extend(sync_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
+        items.push(&open_sync);
+    }
     items.extend([&sep2 as &dyn IsMenuItem<Wry>, &updates, &sep3, &quit]);
     let menu = Menu::with_items(app, &items)?;
 
     *st.status_item.lock().unwrap() = Some(status);
     *st.line_items.lock().unwrap() = line_items;
+    *st.sync_items.lock().unwrap() = sync_items;
     *st.shown.lock().unwrap() = lines.iter().map(|l| l.id.clone()).collect();
     Ok(menu)
 }
@@ -299,6 +324,28 @@ pub fn set_accounts(app: &AppHandle, s: &Settings) {
     }
     *st.accounts.lock().unwrap() = accounts;
     rebuild(app);
+}
+
+/// Called by `sync.rs` when a pair starts or ends a run, and when pairs or the experiment change.
+/// Same pairs: texts change in place (an open menu stays open); others: the menu is rebuilt.
+pub fn set_syncs(app: &AppHandle, syncs: Vec<SyncLine>) {
+    let Some(st) = app.try_state::<TrayState>() else { return };
+    let same_ids = {
+        let mut cur = st.syncs.lock().unwrap();
+        if *cur == syncs {
+            return;
+        }
+        let same = cur.len() == syncs.len() && cur.iter().zip(&syncs).all(|(a, b)| a.0 == b.0);
+        *cur = syncs.clone();
+        same
+    };
+    if same_ids {
+        for (item, (_, text)) in st.sync_items.lock().unwrap().iter().zip(&syncs) {
+            let _ = item.set_text(text);
+        }
+    } else {
+        rebuild(app);
+    }
 }
 
 fn rebuild(app: &AppHandle) {
