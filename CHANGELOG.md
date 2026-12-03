@@ -11,6 +11,13 @@ versions: [SemVer](https://semver.org/).
   what's deleted here, with no automatic runs (**Sync now** runs it, as before), and Sync folders is
   switched on for it.
 
+- **The tray menu has icons.** Each row shows what it is at a glance: transfers (up, down,
+  delete…), accounts (the one in use checked), sync pairs colored by state (syncing, synced, needs
+  you, failed, paused), plus **Open NoExplorer**, updates and quit.
+- **Picking the server folder of a sync pair**: click the Server card, choose the server, and its
+  buckets (when it has them) and folders open as a list right under the card. **Done** closes it.
+  The pair's name moved to the top of the form, where it can be edited at any step.
+
 ### Added
 - **Keep on the server** for sync pairs that only upload (off by default): files deleted or renamed
   on this computer stay on the server, like a backup. Off, the server follows this computer and

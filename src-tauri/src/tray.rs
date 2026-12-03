@@ -1,5 +1,7 @@
 //! System tray / macOS menu-bar icon and background running.
 //!
+//! - Every row has an icon ([`icon`]: PNGs in `src-tauri/icons/menu`, made from the app's own
+//!   icons by `scripts/menu-icons.mjs`); status rows color theirs (running, done, needs you, failed).
 //! - The tray menu shows live transfer status (fed by `jobs.rs` via [`on_job`]), then the remote
 //!   accounts (fed by `config.rs` via [`set_accounts`]): choosing one opens the window on that
 //!   account (`"tray-open-account"`). Then the sync pairs (fed by `sync.rs` via [`set_syncs`], only
@@ -12,11 +14,12 @@
 //!   lets `sizes.rs` / `devices.rs` park and resume their work (ADR-057).
 //! - "Check for Updates…" emits `"tray-check-updates"`; the UI (`updater.ts`) does the check.
 
-use std::sync::Mutex;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
 
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IconMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
@@ -38,15 +41,20 @@ pub struct Line {
 }
 
 impl Line {
+    /// Running: what the job does (up, down, delete…); finished: how it ended.
+    fn icon(&self) -> &'static str {
+        match self.status {
+            "running" => match self.kind {
+                "up" | "delete" | "copy" | "move" | "dup" => self.kind,
+                _ => "down",
+            },
+            "done" => "done",
+            "cancelled" => "cancelled",
+            _ => "failed",
+        }
+    }
+
     fn text(&self) -> String {
-        let arrow = match self.kind {
-            "up" => "⬆",
-            "delete" => "🗑",
-            "copy" => "⇄",
-            "move" => "↪",
-            "dup" => "⧉",
-            _ => "⬇",
-        };
         let label: String = if self.label.chars().count() > 34 {
             format!("{}…", self.label.chars().take(33).collect::<String>())
         } else {
@@ -54,34 +62,83 @@ impl Line {
         };
         match self.status {
             "running" if self.bytes_total > 0 => format!(
-                "{arrow} {label} — {}% ({} of {})",
+                "{label} — {}% ({} of {})",
                 percent(self.bytes_done, self.bytes_total).unwrap_or(0),
                 fmt_bytes(self.bytes_done),
                 fmt_bytes(self.bytes_total)
             ),
-            "running" => format!("{arrow} {label} — preparing…"),
-            "done" => format!("✓ {label} — done"),
-            "cancelled" => format!("⨯ {label} — cancelled"),
-            _ => format!("⚠ {label} — failed"),
+            "running" => format!("{label} — preparing…"),
+            "done" => format!("{label} — done"),
+            "cancelled" => format!("{label} — cancelled"),
+            _ => format!("{label} — failed"),
         }
     }
 }
 
 /// A remote account in the menu: (id, name, active).
 type Account = (String, String, bool);
-/// A sync pair in the menu: (id, text).
-pub type SyncLine = (String, String);
+/// A sync pair in the menu: (id, icon, text).
+pub type SyncLine = (String, &'static str, String);
+
+/// The menu icon `name` (a file in `src-tauri/icons/menu`), decoded once.
+fn icon(name: &str) -> Option<Image<'static>> {
+    static ICONS: OnceLock<HashMap<&'static str, Image<'static>>> = OnceLock::new();
+    macro_rules! icons {
+        ($($n:literal),* $(,)?) => {
+            [$(($n, &include_bytes!(concat!("../icons/menu/", $n, ".png"))[..])),*]
+        };
+    }
+    ICONS
+        .get_or_init(|| {
+            icons![
+                "up",
+                "down",
+                "delete",
+                "copy",
+                "move",
+                "dup",
+                "done",
+                "failed",
+                "cancelled",
+                "transfers",
+                "transfers-on",
+                "account",
+                "account-on",
+                "add",
+                "sync-run",
+                "sync-ok",
+                "sync-warn",
+                "sync-fail",
+                "sync-paused",
+                "sync-new",
+                "sync-open",
+                "show",
+                "updates",
+                "quit",
+            ]
+            .into_iter()
+            .filter_map(|(n, b)| Image::from_bytes(b).ok().map(|i| (n, i)))
+            .collect()
+        })
+        .get(name)
+        .cloned()
+}
+
+/// A menu row with one of the menu icons.
+fn row(app: &AppHandle, id: impl AsRef<str>, text: &str, enabled: bool, ic: &str) -> tauri::Result<IconMenuItem<Wry>> {
+    IconMenuItem::with_id(app, id.as_ref(), text, enabled, icon(ic), None::<&str>)
+}
 
 #[derive(Default)]
 pub struct TrayState {
     lines: Mutex<Vec<Line>>,
     accounts: Mutex<Vec<Account>>,
     syncs: Mutex<Vec<SyncLine>>,
-    sync_items: Mutex<Vec<MenuItem<Wry>>>,
+    sync_items: Mutex<Vec<IconMenuItem<Wry>>>,
     /// Ids currently in the menu; the menu is rebuilt only when this set changes.
     shown: Mutex<Vec<String>>,
-    status_item: Mutex<Option<MenuItem<Wry>>>,
-    line_items: Mutex<Vec<MenuItem<Wry>>>,
+    status_item: Mutex<Option<IconMenuItem<Wry>>>,
+    line_items: Mutex<Vec<IconMenuItem<Wry>>>,
 }
 
 fn tray(app: &AppHandle) -> Option<TrayIcon> {
@@ -156,11 +213,9 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
             id if id.starts_with("acct:") => {
                 show_main(app);
                 let _ = app.emit("tray-open-account", &id[5..]);
-                // A check item toggles itself when clicked: redraw so only the active one is checked
-                // (the UI's switch then updates it through set_accounts).
-                rebuild(app);
             }
             id if id.starts_with("sync:") => crate::sync::run_from_tray(app, &id[5..]),
+            "show" => show_main(app),
             "open-sync" => {
                 show_main(app);
                 let _ = app.emit("tray-open-sync", ());
@@ -189,35 +244,39 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
 
 fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
     let st = app.state::<TrayState>();
-    let status = MenuItem::with_id(app, "status", summary(lines), false, None::<&str>)?;
-    let line_items: Vec<MenuItem<Wry>> = lines
+    let status = row(app, "status", &summary(lines), false, summary_icon(lines))?;
+    let line_items: Vec<IconMenuItem<Wry>> = lines
         .iter()
-        .map(|l| MenuItem::with_id(app, format!("job:{}", l.id), l.text(), false, None::<&str>))
+        .map(|l| row(app, format!("job:{}", l.id), &l.text(), false, l.icon()))
         .collect::<tauri::Result<_>>()?;
+    let show = row(app, "show", "Open NoExplorer", true, "show")?;
     let accounts = st.accounts.lock().unwrap().clone();
     let header = MenuItem::with_id(app, "accounts", "Accounts", false, None::<&str>)?;
-    let account_items: Vec<CheckMenuItem<Wry>> = accounts
+    let account_items: Vec<IconMenuItem<Wry>> = accounts
         .iter()
-        .map(|(id, name, active)| CheckMenuItem::with_id(app, format!("acct:{id}"), name, true, *active, None::<&str>))
+        .map(|(id, name, active)| {
+            row(app, format!("acct:{id}"), name, true, if *active { "account-on" } else { "account" })
+        })
         .collect::<tauri::Result<_>>()?;
     let syncs = st.syncs.lock().unwrap().clone();
     let sync_header = MenuItem::with_id(app, "syncs", "Sync Folders", false, None::<&str>)?;
-    let sync_items: Vec<MenuItem<Wry>> = syncs
+    let sync_items: Vec<IconMenuItem<Wry>> = syncs
         .iter()
-        .map(|(id, text)| MenuItem::with_id(app, format!("sync:{id}"), text, true, None::<&str>))
+        .map(|(id, ic, text)| row(app, format!("sync:{id}"), text, true, ic))
         .collect::<tauri::Result<_>>()?;
-    let open_sync = MenuItem::with_id(app, "open-sync", "Open Sync Folders…", true, None::<&str>)?;
+    let open_sync = row(app, "open-sync", "Open Sync Folders…", true, "sync-open")?;
     let sep_sync = PredefinedMenuItem::separator(app)?;
-    let add = MenuItem::with_id(app, "add-account", "Add Account…", true, None::<&str>)?;
-    let updates = MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit NoExplorer", true, None::<&str>)?;
+    let add = row(app, "add-account", "Add Account…", true, "add")?;
+    let updates = row(app, "updates", "Check for Updates…", true, "updates")?;
+    let quit = row(app, "quit", "Quit NoExplorer", true, "quit")?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
+    let sep4 = PredefinedMenuItem::separator(app)?;
 
     let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&status];
     items.extend(line_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
-    items.push(&sep1);
+    items.extend([&sep1 as &dyn IsMenuItem<Wry>, &show, &sep4]);
     if account_items.is_empty() {
         items.push(&add);
     } else {
@@ -242,6 +301,11 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
 /// Whole-number percentage, or None when the total isn't known yet.
 fn percent(done: u64, total: u64) -> Option<u64> {
     (done * 100).checked_div(total)
+}
+
+/// Blue while something runs.
+fn summary_icon(lines: &[Line]) -> &'static str {
+    if lines.iter().any(|l| l.status == "running") { "transfers-on" } else { "transfers" }
 }
 
 fn summary(lines: &[Line]) -> String {
@@ -294,9 +358,11 @@ fn refresh(app: &AppHandle, st: &TrayState, lines: &[Line]) {
         // Same rows: update texts in place (doesn't close an open menu).
         if let Some(s) = st.status_item.lock().unwrap().as_ref() {
             let _ = s.set_text(summary(lines));
+            let _ = s.set_icon(icon(summary_icon(lines)));
         }
         for (item, line) in st.line_items.lock().unwrap().iter().zip(lines) {
             let _ = item.set_text(line.text());
+            let _ = item.set_icon(icon(line.icon()));
         }
     }
     let _ = tray.set_tooltip(Some(format!("NoExplorer — {}", summary(lines))));
@@ -340,8 +406,9 @@ pub fn set_syncs(app: &AppHandle, syncs: Vec<SyncLine>) {
         same
     };
     if same_ids {
-        for (item, (_, text)) in st.sync_items.lock().unwrap().iter().zip(&syncs) {
+        for (item, (_, ic, text)) in st.sync_items.lock().unwrap().iter().zip(&syncs) {
             let _ = item.set_text(text);
+            let _ = item.set_icon(icon(ic));
         }
     } else {
         rebuild(app);

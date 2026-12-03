@@ -22,7 +22,7 @@ Folders keep their structure. Six files move at a time, and big files go up in p
 
 A card at the bottom of the window shows what's moving, the speed and what's left. Click it for the full list, or ✕ to cancel. When a transfer finishes, the pane showing that folder refreshes on its own. Deleting on a remote works the same way: the card counts the items deleted so far, and the rows stay dimmed until it's done.
 
-Close the window and NoExplorer keeps going from the menu bar (macOS) or system tray (Windows, Linux). Quit from the tray menu. You can turn this off in **Settings → General**.
+Close the window and NoExplorer keeps going from the menu bar (macOS) or system tray (Windows, Linux). Its menu shows each transfer, your accounts (choose one to open it) and, with Sync folders on, each pair with its state. Quit from the tray menu. You can turn this off in **Settings → General**.
 
 If you open other folders while files are moving, a strip above the panes keeps showing each transfer: the full path on each side, lined up with its pane, and the files flowing between them (one strip per transfer). Click a side to open that folder, or the middle to open both.
 

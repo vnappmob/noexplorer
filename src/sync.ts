@@ -290,6 +290,8 @@ function editPair(p: SyncPair) {
   detail = null;
   step = 1;
   rb.key = "";
+  rb.open = false;
+  rb.atBuckets = false;
   render();
 }
 
@@ -406,14 +408,16 @@ async function onClick(ev: Event) {
     }
     if (a === "dir") return setDirection(t.dataset.dir as SyncPair["direction"]);
     if (a === "pick-local" || a === "from-left") return pickLocal(a);
+    if (a === "pick-server") return serverMenu(t);
     if (a === "rb-go") return browseTo(t.dataset.key ?? "");
-    if (a === "rb-up") return browseTo(upOf(formPair()?.prefix ?? ""));
+    if (a === "rb-up") return browseUp();
+    if (a === "rb-buckets") return showBuckets();
+    if (a === "rb-bucket") return pickBucket(t.dataset.key ?? "");
+    if (a === "rb-done") return setBrowser(false);
     if (a === "rb-edit") return editServerPath();
     if (a === "rb-new") return newServerFolder();
     if (a === "rb-reload") return void loadBrowser(true);
     if (a === "rb-right") return fromRightPane();
-    if (a === "rb-account") return accountMenu(t);
-    if (a === "rb-bucket") return bucketMenu(t);
     // Pairs
     if (!p) return;
     if (a === "toggle") {
@@ -443,7 +447,7 @@ let step: 1 | 2 | 3 = 1;
 const STEPS = [
   ["folder", "Folders", "Pick the folder on this computer and the one on the server"],
   ["compare", "Compare", "See what differs and choose what syncs"],
-  ["sliders", "Rules", "Direction, when it runs, and a name"],
+  ["sliders", "Rules", "Direction and when it runs"],
 ] as const;
 
 function renderForm(body: HTMLElement, p: SyncPair) {
@@ -459,8 +463,7 @@ function renderForm(body: HTMLElement, p: SyncPair) {
     <input type="hidden" name="direction" value="${p.direction}" />
     <div class="sy-formtop">
       ${ib("cancel", "arrowLeft", "Back to the pairs")}
-      <b>${p.id ? esc(p.name) : "New pair"}</b>
-      <span class="spacer"></span>
+      <label class="sy-namebox" data-tip="Name (optional)"><input name="name" id="sy-name" value="${esc(p.name)}" placeholder="${esc(defaultName(p))}" spellcheck="false" aria-label="Name" />${icon("pencil")}</label>
       <ol class="sy-stepper">${STEPS.map(
         ([ic, l, tip], i) =>
           `<li data-step="${i + 1}"><button type="button" data-act="step" data-step="${i + 1}" data-tip="${tip}" aria-label="Step ${i + 1}: ${l}"><span class="sy-dot">${icon(ic)}</span><small>${l}</small></button></li>`,
@@ -468,15 +471,12 @@ function renderForm(body: HTMLElement, p: SyncPair) {
     </div>
 
     <div class="sy-step" data-step="1">
-      <div class="sy-ends">
+      <div class="sy-ends" id="sy-ends">
         <div class="sy-endcard" id="sy-here"></div>
         <span class="sy-endsdir" id="sy-endsdir">${icon(DIRS[p.direction][1])}</span>
         <div class="sy-endcard" id="sy-there"></div>
       </div>
-      ${sec("cloud", "Server folder", `<div class="sy-rb" id="sy-rb"></div>`, {
-        tip: "Click a folder to open it; the folder that's open is the one that syncs. A folder that isn't on the server yet is made by the first sync.",
-        tools: `${ib("rb-right", "arrowRight", "Use the folder the right pane shows")}${ib("rb-new", "folderPlus", "New folder here")}${ib("rb-reload", "refresh", "Reload")}`,
-      })}
+      <div class="sy-rb" id="sy-rb" hidden></div>
     </div>
 
     <div class="sy-step" data-step="2">
@@ -511,7 +511,6 @@ function renderForm(body: HTMLElement, p: SyncPair) {
         ${row("calendar", "Daily at", "Times like 08:00, 20:30 (this computer's time)", `<input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" aria-label="Daily at" />`)}`,
         { tip: "Also when NoExplorer starts, and any time with Sync now." },
       )}
-      ${sec("pencil", "Name", `<input name="name" class="sy-namein" value="${esc(p.name)}" placeholder="${esc(defaultName(p))}" spellcheck="false" aria-label="Name" />`)}
     </div>
 
     <div class="sy-formfoot">
@@ -523,6 +522,13 @@ function renderForm(body: HTMLElement, p: SyncPair) {
   </form>`;
   const f = body.querySelector<HTMLFormElement>("#sy-form")!;
   (f.elements.namedItem("skip") as HTMLInputElement).onchange = () => step === 2 && ensureScan();
+  // Enter in the name keeps the form open (it would submit it, even a step before the rules).
+  $("sy-name").onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      (e.target as HTMLInputElement).blur();
+    }
+  };
   drawEnds();
   fillBuckets(p.bucket).then(foldersChanged);
   showStep();
@@ -578,12 +584,15 @@ function drawEnds() {
     </button>
     <span class="sy-endtools">${ib("from-left", "arrowLeft", "Use the folder the left pane shows")}</span>`;
   const prof = profileOf(p.account);
+  there.classList.toggle("open", rb.open);
   there.innerHTML = `<span class="sy-endlabel">${icon("cloud")}Server</span>
-    <div class="sy-endpick sy-endshow">
-      <span class="sy-endico">${icon(p.prefix ? "folder" : "cloud")}</span>
-      <span class="sy-endname"><b>${esc(p.prefix ? baseName(p.prefix) : prof ? "Top folder" : "No account")}</b><small>${esc(prof ? serverPath(p) : "Add one in Settings → Accounts")}</small></span>
-    </div>
-    <span class="sy-endtools"></span>`;
+    <button type="button" class="sy-endpick${prof ? "" : " empty"}" data-act="pick-server" data-tip="${esc(prof ? "Change the server or its folder" : "Choose a server")}" aria-expanded="${rb.open}">
+      <span class="sy-endico">${icon(!prof ? "plus" : p.prefix ? "folder" : hasContainers(prof) ? "bucket" : "cloud")}</span>
+      <span class="sy-endname"><b>${esc(!prof ? "Choose a server" : p.prefix ? baseName(p.prefix) : hasContainers(prof) ? p.bucket || "Choose a bucket" : "Top folder")}</b><small>${esc(prof ? serverPath(p) : "an account from Settings")}</small></span>
+    </button>
+    <span class="sy-endtools">${ib("rb-right", "arrowRight", "Use the folder the right pane shows")}</span>`;
+  const name = document.getElementById("sy-name") as HTMLInputElement | null;
+  if (name) name.placeholder = defaultName(p);
 }
 
 function setDirection(d: SyncPair["direction"]) {
@@ -595,6 +604,9 @@ function setDirection(d: SyncPair["direction"]) {
   if (end) end.innerHTML = icon(DIRS[d][1]);
   const keep = document.getElementById("sy-keep");
   if (keep) keep.hidden = d !== "up";
+  const p = formPair();
+  const name = document.getElementById("sy-name") as HTMLInputElement | null;
+  if (p && name) name.placeholder = defaultName(p);
   drawFirst();
 }
 
@@ -614,10 +626,13 @@ async function pickLocal(a: string) {
   resetTree();
 }
 
-// ---------- the server folder browser (step 1) ----------
+// ---------- the server folder picker (step 1) ----------
+//
+// The Server card first asks which server (the accounts), then opens this panel under the cards,
+// joined to the card: the account's buckets (when it has them), then its folders as a list. The
+// folder that's open is the one that syncs; Done closes the panel.
 
-/** Its listing is also the connection test: an error shows here, before anything is compared. */
-const rb = { key: "", rows: [] as Item[], error: "", busy: false, editing: false };
+const rb = { key: "", rows: [] as Item[], error: "", busy: false, editing: false, open: false, atBuckets: false };
 
 const upOf = (prefix: string) => {
   const parts = prefix.split("/").filter(Boolean);
@@ -625,10 +640,31 @@ const upOf = (prefix: string) => {
   return parts.length ? `${parts.join("/")}/` : "";
 };
 
+/** Opens or closes the panel. */
+function setBrowser(open: boolean) {
+  rb.open = open;
+  rb.editing = false;
+  const box = document.getElementById("sy-rb");
+  if (box) box.hidden = !open;
+  drawEnds();
+  if (open) loadBrowser();
+}
+
+/** The listing is also the connection test: an error shows here, before anything is compared. */
 async function loadBrowser(force = false) {
   const p = formPair();
-  if (!p || !document.getElementById("sy-rb")) return;
+  if (!p || !rb.open || !document.getElementById("sy-rb")) return;
   if (!p.account) return drawBrowser();
+  if (rb.atBuckets) {
+    rb.key = "";
+    rb.error = "";
+    rb.busy = !buckets.has(p.account);
+    drawBrowser();
+    if (force) buckets.delete(p.account);
+    await fillBuckets(p.bucket);
+    rb.busy = false;
+    return drawBrowser();
+  }
   const key = `${p.account}|${p.bucket}|${p.prefix}`;
   if (key !== rb.key || force) {
     rb.key = key;
@@ -654,45 +690,53 @@ function drawBrowser() {
   const box = document.getElementById("sy-rb");
   const p = formPair();
   if (!box || !p) return;
+  box.hidden = !rb.open;
+  if (!rb.open) return;
   const prof = profileOf(p.account);
+  const multi = !!prof && hasContainers(prof);
   const parts = p.prefix.split("/").filter(Boolean);
-  const chip = (a: string, ic: string, label: string, tip: string) =>
-    `<button type="button" class="sy-chipbtn" data-act="${a}" data-tip="${esc(tip)}">${icon(ic)}<span>${esc(label)}</span>${icon("chevDown")}</button>`;
+  const sep = `<span class="sy-crumbsep">${icon("chevRight")}</span>`;
+  const crumb = (key: string, inner: string, tip = "") =>
+    `<button type="button" class="sy-crumb" data-act="rb-go" data-key="${esc(key)}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${inner}</button>`;
+  const head = multi
+    ? `<button type="button" class="sy-crumb" data-act="rb-buckets" data-tip="All buckets">${icon("bucket")}</button>${rb.atBuckets ? "" : `${sep}${crumb("", esc(p.bucket || "…"))}`}`
+    : crumb("", icon("home"), "Top");
   const crumbs = rb.editing
     ? `<input class="sy-rb-path" id="sy-rb-path" value="${esc(p.prefix)}" placeholder="folder/sub-folder/" spellcheck="false" aria-label="Server folder path" />`
-    : [`<button type="button" class="sy-crumb" data-act="rb-go" data-key="" data-tip="Top">${icon("home")}</button>`]
-        .concat(
-          parts.map(
-            (n, i) =>
-              `<span class="sy-crumbsep">${icon("chevRight")}</span><button type="button" class="sy-crumb" data-act="rb-go" data-key="${esc(`${parts.slice(0, i + 1).join("/")}/`)}">${esc(n)}</button>`,
-          ),
-        )
-        .join("");
+    : head +
+      (rb.atBuckets ? "" : parts.map((n, i) => sep + crumb(`${parts.slice(0, i + 1).join("/")}/`, esc(n))).join(""));
+  const line = (act: string, ic: string, name: string, key: string, on = false) =>
+    `<button type="button" class="sy-rb-row${on ? " on" : ""}" data-act="${act}" data-key="${esc(key)}">${icon(ic)}<span>${esc(name)}</span>${icon("chevRight")}</button>`;
+  const all = buckets.get(p.account) ?? [];
   const rows = rb.busy
     ? `<div class="sy-rb-msg"><span class="sy-spin">${icon("refresh")}</span>Connecting…</div>`
-    : rb.error === "new"
-      ? `<div class="sy-rb-msg">${icon("plus")}New folder · made by the first sync</div>`
-      : rb.error
-        ? `<div class="sy-rb-msg err">${icon("alert")}<span>${esc(rb.error)}</span>${ib("rb-reload", "refresh", "Try again")}</div>`
-        : rb.rows.length
-          ? rb.rows
-              .map(
-                (e) =>
-                  `<button type="button" class="sy-rb-row" data-act="rb-go" data-key="${esc(e.key)}">${icon("folder")}<span>${esc(e.name.replace(/\/$/, ""))}</span>${icon("chevRight")}</button>`,
-              )
-              .join("")
-          : `<div class="sy-rb-msg ok">${icon("check")}Connected · no folders inside</div>`;
-  box.innerHTML = `<div class="sy-rb-bar">
-      ${prof ? chip("rb-account", "cloud", prof.name, "Account") : `<span class="sy-rb-msg err">${icon("alert")}No account</span>`}
-      ${prof && hasContainers(prof) ? chip("rb-bucket", "bucket", p.bucket || "Choose…", "Bucket") : ""}
-    </div>
-    <div class="sy-rb-nav">
-      ${ib("rb-up", "arrowUp", "Up one folder", parts.length ? "" : "disabled")}
+    : rb.atBuckets
+      ? all.length
+        ? all.map((b) => line("rb-bucket", "bucket", b.name, b.name, b.name === p.bucket)).join("")
+        : `<div class="sy-rb-msg">${icon("bucket")}No buckets</div>`
+      : rb.error === "new"
+        ? `<div class="sy-rb-msg">${icon("plus")}New folder · made by the first sync</div>`
+        : rb.error
+          ? `<div class="sy-rb-msg err">${icon("alert")}<span>${esc(rb.error)}</span>${ib("rb-reload", "refresh", "Try again")}</div>`
+          : rb.rows.length
+            ? rb.rows.map((e) => line("rb-go", "folder", e.name.replace(/\/$/, ""), e.key)).join("")
+            : `<div class="sy-rb-msg ok">${icon("check")}Connected · no folders inside</div>`;
+  const top = !parts.length && (!multi || rb.atBuckets);
+  box.innerHTML = `<div class="sy-rb-nav">
+      ${ib("rb-up", "arrowUp", "Up one folder", top ? "disabled" : "")}
       <div class="sy-crumbs">${crumbs}</div>
-      ${ib("rb-edit", rb.editing ? "check" : "pencil", rb.editing ? "Go" : "Type a path")}
+      ${rb.atBuckets ? "" : `${ib("rb-edit", rb.editing ? "check" : "pencil", rb.editing ? "Go" : "Type a path")}${ib("rb-new", "folderPlus", "New folder here")}`}
+      ${ib("rb-reload", "refresh", "Reload")}
     </div>
     <div class="sy-rb-list">${rows}</div>
-    <div class="sy-rb-here">${icon("check")}<span>Syncs with <b>${esc(p.prefix ? `/${p.prefix}` : "/ (top)")}</b></span></div>`;
+    <div class="sy-rb-foot">
+      ${
+        rb.atBuckets
+          ? `<span class="sy-rb-here">${icon("bucket")}<span>Pick a bucket</span></span>`
+          : `<span class="sy-rb-here">${icon("check")}<span>Syncs with <b>${esc(serverPath(p))}</b></span>${help("The folder that's open is the one that syncs. A folder that isn't on the server yet is made by the first sync.")}</span>`
+      }
+      <button type="button" class="primary" data-act="rb-done"${rb.atBuckets ? " disabled" : ""}>${icon("check")}Done</button>
+    </div>`;
   const path = document.getElementById("sy-rb-path") as HTMLInputElement | null;
   if (path) {
     path.focus();
@@ -716,6 +760,29 @@ function browseTo(key: string) {
   const k = key.replace(/^\/+/, "");
   setField("prefix", k && !k.endsWith("/") ? `${k}/` : k);
   rb.editing = false;
+  rb.atBuckets = false;
+  foldersChanged();
+}
+
+/** Up: the parent folder, or the bucket list from a bucket's top. */
+function browseUp() {
+  const p = formPair();
+  if (!p) return;
+  const prof = profileOf(p.account);
+  if (!p.prefix && prof && hasContainers(prof)) return showBuckets();
+  browseTo(upOf(p.prefix));
+}
+
+function showBuckets() {
+  rb.atBuckets = true;
+  rb.editing = false;
+  loadBrowser();
+}
+
+function pickBucket(name: string) {
+  setField("bucket", name);
+  setField("prefix", "");
+  rb.atBuckets = false;
   foldersChanged();
 }
 
@@ -747,47 +814,37 @@ function fromRightPane() {
   if (!view) return toast("Open a remote folder on the right first", true);
   setField("account", view.account);
   setField("prefix", view.cwd);
+  rb.atBuckets = false;
   fillBuckets(view.bucket).then(foldersChanged);
 }
 
-function accountMenu(anchor: HTMLElement) {
+/** The Server card: which server first; the panel then opens on its buckets or folders. */
+function serverMenu(anchor: HTMLElement) {
+  const profiles = app.settings.profiles;
+  if (!profiles.length) return toast("Add an account first (Settings → Accounts)", true);
   const cur = formPair()?.account;
-  openMenu(
-    anchor,
-    app.settings.profiles.map((x) => ({
+  const items: PopItem[] = [{ header: "Server" }];
+  for (const x of profiles)
+    items.push({
       label: x.name,
       icon: "cloud",
       iconClass: "acct-ico",
       checked: x.id === cur,
       run: () => {
-        if (x.id === cur) return;
+        if (x.id === cur) return setBrowser(true);
         setField("account", x.id);
         setField("bucket", "");
         setField("prefix", "");
-        fillBuckets("").then(foldersChanged);
+        rb.atBuckets = hasContainers(x);
+        rb.key = "";
+        fillBuckets("").then(() => {
+          foldersChanged();
+          setBrowser(true);
+        });
       },
-    })),
-    { search: app.settings.profiles.length > 8 ? "Find an account" : undefined },
-  );
-}
-
-function bucketMenu(anchor: HTMLElement) {
-  const p = formPair();
-  const all = (p && buckets.get(p.account)) ?? [];
-  openMenu(
-    anchor,
-    all.map((b) => ({
-      label: b.name,
-      icon: "bucket",
-      checked: b.name === p?.bucket,
-      run: () => {
-        setField("bucket", b.name);
-        setField("prefix", "");
-        foldersChanged();
-      },
-    })),
-    { search: all.length > 8 ? "Find a bucket" : undefined },
-  );
+    });
+  if (rb.open) items.push({ sep: true }, { label: "Close the folder list", icon: "x", run: () => setBrowser(false) });
+  openMenu(anchor, items, { width: 280, search: profiles.length > 8 ? "Find an account" : undefined });
 }
 
 /** Any folder changed: the cards and the browser follow, the comparison is out of date. */
@@ -876,6 +933,8 @@ function newPair(draw = true) {
   step = 1;
   rb.key = "";
   rb.editing = false;
+  rb.open = false;
+  rb.atBuckets = false;
   detail = null;
   const view = remote.profile() ? remote : remotes.find((v) => v.profile());
   editing = {

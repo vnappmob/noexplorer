@@ -2379,33 +2379,43 @@ fn changed(app: &AppHandle, id: &str) {
 }
 
 /// The tray menu's line for a pair: what it's doing or needs, at a glance.
-fn tray_text(v: &PairView) -> String {
+/// The pair's tray line: its icon (a file in `src-tauri/icons/menu`, see `tray::icon`) and text.
+fn tray_text(v: &PairView) -> (&'static str, String) {
     let n = &v.pair.name;
     let s = |k: usize| if k == 1 { "" } else { "s" };
     if v.running {
-        format!("⟳ {n} — syncing…")
+        ("sync-run", format!("{n} — syncing…"))
     } else if !v.pair.enabled {
-        format!("⏸ {n} — paused")
+        ("sync-paused", format!("{n} — paused"))
     } else if !v.pending.is_empty() {
-        format!("⚠ {n} — {} deletion{} wait for you", v.pending.len(), s(v.pending.len()))
+        ("sync-warn", format!("{n} — {} deletion{} wait for you", v.pending.len(), s(v.pending.len())))
     } else if v.issues > 0 {
-        format!("⚠ {n} — {} file{} couldn't sync", v.issues, s(v.issues))
+        ("sync-warn", format!("{n} — {} file{} couldn't sync", v.issues, s(v.issues)))
     } else {
         match &v.last {
-            Some(l) if !l.ok => format!("⚠ {n} — last sync failed"),
+            Some(l) if !l.ok => ("sync-fail", format!("{n} — last sync failed")),
             Some(l) => {
                 let at = chrono::DateTime::from_timestamp_millis(l.at).map(|t| t.with_timezone(&chrono::Local));
-                format!("✓ {n} — synced {}", at.map(|t| t.format("%H:%M").to_string()).unwrap_or_default())
+                ("sync-ok", format!("{n} — synced {}", at.map(|t| t.format("%H:%M").to_string()).unwrap_or_default()))
             }
-            None => format!("{n} — not synced yet"),
+            None => ("sync-new", format!("{n} — not synced yet")),
         }
     }
 }
 
 /// Shows the pairs in the tray menu (none while the experiment is off).
 fn update_tray(app: &AppHandle) {
-    let lines =
-        if sync_on(app) { sync_pairs().iter().map(|v| (v.pair.id.clone(), tray_text(v))).collect() } else { vec![] };
+    let lines = if sync_on(app) {
+        sync_pairs()
+            .iter()
+            .map(|v| {
+                let (icon, text) = tray_text(v);
+                (v.pair.id.clone(), icon, text)
+            })
+            .collect()
+    } else {
+        vec![]
+    };
     crate::tray::set_syncs(app, lines);
 }
 

@@ -830,14 +830,14 @@ fn tray_lines_say_what_a_pair_needs() {
         check_problems: 0,
         changed: None,
     };
-    assert_eq!(tray_text(&v(true, true, 0, None)), "⟳ Docs — syncing…");
-    assert_eq!(tray_text(&v(false, false, 0, None)), "⏸ Docs — paused");
-    assert_eq!(tray_text(&v(true, false, 1, None)), "⚠ Docs — 1 file couldn't sync");
-    assert_eq!(tray_text(&v(true, false, 0, None)), "Docs — not synced yet");
+    assert_eq!(tray_text(&v(true, true, 0, None)), ("sync-run", "Docs — syncing…".into()));
+    assert_eq!(tray_text(&v(false, false, 0, None)), ("sync-paused", "Docs — paused".into()));
+    assert_eq!(tray_text(&v(true, false, 1, None)), ("sync-warn", "Docs — 1 file couldn't sync".into()));
+    assert_eq!(tray_text(&v(true, false, 0, None)), ("sync-new", "Docs — not synced yet".into()));
     let failed = Last { at: 0, text: "x".into(), ok: false };
-    assert_eq!(tray_text(&v(true, false, 0, Some(failed))), "⚠ Docs — last sync failed");
+    assert_eq!(tray_text(&v(true, false, 0, Some(failed))), ("sync-fail", "Docs — last sync failed".into()));
     let ok = Last { at: 1_700_000_000_000, text: "x".into(), ok: true };
-    assert!(tray_text(&v(true, false, 0, Some(ok))).starts_with("✓ Docs — synced "));
+    assert!(tray_text(&v(true, false, 0, Some(ok))).1.starts_with("Docs — synced "));
 }
 
 #[test]

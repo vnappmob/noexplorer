@@ -4125,34 +4125,28 @@ button.sy-endpick:hover {
   height: 26px;
 }
 
-/* Step 1: the server folder browser */
+/* Step 1: the server folder picker, a panel joined to the open Server card */
+.sy-endcard.open {
+  border-color: var(--accent);
+  border-bottom-color: var(--bg);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  /* reach down over the step's gap and the panel's top border, so card and panel read as one */
+  margin-bottom: -13px;
+  padding-bottom: 23px;
+  z-index: 1;
+}
+.sy-endcard.open .sy-endpick {
+  border-color: var(--accent) !important;
+}
 .sy-rb {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.sy-rb-bar {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.sy-chipbtn {
-  padding: 4px 8px 4px 10px !important;
-  border-radius: 999px !important;
-  max-width: 260px;
-  font-size: var(--fs-sm);
-}
-.sy-chipbtn > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sy-chipbtn > .i:first-child {
-  color: var(--accent);
-}
-.sy-chipbtn > .i:last-child {
-  color: var(--faint);
-  width: 13px;
-  height: 13px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--sy-r) 0 var(--sy-r) var(--sy-r);
 }
 .sy-rb-nav {
   display: flex;
@@ -4177,6 +4171,8 @@ button.sy-endpick:hover {
   scrollbar-width: none;
 }
 .sy-crumb {
+  display: inline-flex !important;
+  align-items: center;
   padding: 3px 7px !important;
   border: 0 !important;
   background: none;
@@ -4209,26 +4205,36 @@ button.sy-endpick:hover {
   border-radius: 6px;
   padding: 4px 8px;
 }
+/* One folder per line, like the panes */
 .sy-rb-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 4px;
-  max-height: 210px;
+  display: flex;
+  flex-direction: column;
+  max-height: 248px;
   overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 .sy-rb-row {
+  display: flex !important;
   justify-content: flex-start !important;
-  gap: 8px !important;
-  padding: 7px 8px !important;
-  border: 1px solid transparent !important;
+  gap: 10px !important;
+  padding: 7px 10px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0;
   background: none;
-  border-radius: 8px;
   text-align: left;
   min-width: 0;
+  flex: none;
+}
+.sy-rb-row:last-child {
+  border-bottom: 0 !important;
 }
 .sy-rb-row:hover {
   background: var(--hover);
-  border-color: var(--line) !important;
+}
+.sy-rb-row.on {
+  background: var(--accent-soft);
 }
 .sy-rb-row > .i:first-child {
   color: var(--accent);
@@ -4238,22 +4244,18 @@ button.sy-endpick:hover {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sy-rb-row > .i:last-child {
   color: var(--faint);
   width: 13px;
   height: 13px;
-  opacity: 0;
-}
-.sy-rb-row:hover > .i:last-child {
-  opacity: 1;
 }
 .sy-rb-msg {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px;
+  padding: 12px;
   color: var(--muted);
   font-size: var(--fs-sm);
 }
@@ -4266,11 +4268,18 @@ button.sy-endpick:hover {
 .sy-rb-msg.ok .i {
   color: var(--sy-ok);
 }
-.sy-rb-here {
+.sy-rb-foot {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+}
+.sy-rb-here {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: 10px;
   background: var(--accent-soft);
   color: var(--fg2);
@@ -4278,10 +4287,63 @@ button.sy-endpick:hover {
 }
 .sy-rb-here > .i {
   color: var(--accent);
+  flex: none;
+}
+.sy-rb-here > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sy-rb-here b {
   color: var(--fg);
-  word-break: break-all;
+}
+
+/* The pair's name, as the form's title */
+.sy-namebox {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: text;
+}
+.sy-namebox:hover {
+  border-color: var(--line);
+}
+.sy-namebox:focus-within {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.sy-namebox input {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  outline: none;
+  padding: 5px 0 !important;
+  font-size: calc(var(--fs) + 1px);
+  font-weight: 600;
+  color: var(--fg);
+}
+.sy-namebox input::placeholder {
+  color: var(--fg);
+  font-weight: 600;
+  opacity: 0.85;
+}
+.sy-namebox > .i {
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+  flex: none;
+}
+.sy-namebox:hover > .i,
+.sy-namebox:focus-within > .i {
+  color: var(--accent);
 }
 
 /* Step 2: Compare and what syncs */
@@ -4541,9 +4603,6 @@ button.sy-endpick:hover {
 }
 .sy-unit input {
   width: 5em;
-}
-.sy-namein {
-  width: 100%;
 }
 
 /* A pair's detail view */
@@ -4918,6 +4977,9 @@ button.sy-endpick:hover {
   .sy-endsdir {
     justify-self: center;
     transform: rotate(90deg);
+  }
+  .sy-rb {
+    border-radius: 0 0 var(--sy-r) var(--sy-r);
   }
   .sy-stats,
   .sy-stats4 {
