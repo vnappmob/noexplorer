@@ -834,3 +834,36 @@ fn tray_lines_say_what_a_pair_needs() {
     let ok = Last { at: 1_700_000_000_000, text: "x".into(), ok: true };
     assert!(tray_text(&v(true, false, 0, Some(ok))).starts_with("✓ Docs — synced "));
 }
+
+#[test]
+fn compare_step_counts_each_side_and_rolls_folders_up() {
+    let f = |size: u64, m: i64| (Stamp { size, tag: m.to_string() }, m);
+    let local: Seen = [
+        ("a/only-here.txt".to_string(), f(10, 1)),
+        ("a/same.txt".to_string(), f(5, 1)),
+        ("a/b/newer-here.txt".to_string(), f(7, 9)),
+        ("top.txt".to_string(), f(1, 1)),
+    ]
+    .into();
+    let remote: Seen = [
+        ("a/same.txt".to_string(), f(5, 2)),
+        ("a/b/newer-here.txt".to_string(), f(8, 3)),
+        ("c/only-server.txt".to_string(), f(20, 1)),
+    ]
+    .into();
+    let p = Pair { modes: [("c".to_string(), Mode::Server)].into(), ..Default::default() };
+    let s = Scan { key: String::new(), local, remote, base: BTreeMap::new() };
+    let top = tree_rows(&p, &s, "");
+    let names: Vec<(&str, bool)> = top.iter().map(|r| (r.name.as_str(), r.dir)).collect();
+    assert_eq!(names, [("a", true), ("c", true), ("top.txt", false)]);
+    let a = &top[0].diff;
+    assert_eq!((a.here, a.server, a.differ, a.same, a.here_newer, a.here_bytes), (1, 0, 1, 1, 1, 10));
+    assert_eq!((top[1].diff.server, top[1].diff.server_bytes, top[1].mode, top[1].set), (1, 20, Mode::Server, true));
+    let inside = tree_rows(&p, &s, "a/b");
+    assert_eq!(inside.len(), 1);
+    assert_eq!((inside[0].rel.as_str(), inside[0].diff.differ), ("a/b/newer-here.txt", 1));
+    // With a saved base, a side that changed since the last sync makes a same-size file different.
+    let b = Base { l: f(5, 0).0, r: f(5, 2).0 };
+    assert_eq!(Diff::of(Some(&f(5, 1)), Some(&f(5, 2)), Some(&b)).differ, 1);
+    assert_eq!(Diff::of(Some(&f(5, 0)), Some(&f(5, 2)), Some(&b)).same, 1);
+}

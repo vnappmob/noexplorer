@@ -137,7 +137,8 @@ means the active account (ADR-025).
 | `sync_resolve` | `id, delete` | – | sync | Pending deletions: delete on the other side (remote delete / local Trash), or copy back |
 | `sync_restart` | – | – | sync | Restarts the scheduler (after the experiment is switched) |
 | `sync_set_mode` | `id, rel, mode` (`sync`/`server`/`local`) | `SyncPairView[]` | sync | Choose what syncs for one path; runs the pair in the background |
-| `sync_tree` | `pair, rel` | `SyncTreeRow[]` | sync | One level of both sides merged, with each row's mode (works for an unsaved pair) |
+| `sync_scan` | `pair` | `SyncDiff` | sync | Lists and compares both folders of a pair (saved or not): same / only here / only on the server / different; kept for `sync_tree`; errors are returned, never hidden |
+| `sync_tree` | `pair, rel` | `SyncTreeRow[]` | sync | One level of the last `sync_scan`, both sides merged, with each row's differences (folders: everything inside) and mode |
 | `sync_cloud` | `path` | `SyncCloudRow[]` | sync | What a local folder keeps only on the server (☁ rows) |
 | `sync_versions` | `id` | `SyncVersion[]` | sync | A pair's versions, newest first |
 | `sync_restore` | `id, version` | string | sync | Puts a version back (the current copy becomes a version), then syncs |

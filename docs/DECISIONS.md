@@ -1520,3 +1520,11 @@ Deleting automatically (one bad mount or an emptied folder would wipe the other 
 **Consequences.** Server changes are seen only at the next timer or run (no push from servers).
 Renames are moves since phase 2 (a rename plus an edit is still delete + new). The first run of a new
 pair has no base, so files that differ on both sides become conflict pairs, never lost.
+
+**Update (pair setup, 2026-12-03).** The pair form is three steps: Folders → Compare → Rules. The
+server folder is picked from a folder list (its listing is the connection test). Compare lists both
+sides once (`sync_scan`, the same `walk` + `list_remote` a run uses) and keeps the result in memory
+for the tree (`sync_tree`), so each row shows its differences and choosing what syncs happens with
+them in view; the direction comes after, with what the first sync will do. Before, the tree listed
+one level at a time and a server error left only this computer's side, silently. A folder in either
+pane starts a pair from the right-click menu with the other pane's folder.

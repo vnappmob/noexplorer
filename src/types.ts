@@ -224,12 +224,24 @@ export type SyncVersion = {
 };
 
 /** `sync::TreeRow`: a row of "Choose what syncs". */
+/** `sync::Diff`: how the two folders of a pair compare (files). */
+export type SyncDiff = {
+  here: number;
+  server: number;
+  differ: number;
+  same: number;
+  here_bytes: number;
+  server_bytes: number;
+  /** Different files whose copy on this computer is the newer one. */
+  here_newer: number;
+};
+
 export type SyncTreeRow = {
   name: string;
   rel: string;
   dir: boolean;
-  here: boolean;
-  server: boolean;
+  /** How the two sides compare (a folder: everything inside it). */
+  diff: SyncDiff;
   mode: SyncMode;
   set: boolean;
 };

@@ -169,6 +169,7 @@ pub fn run() {
             sync::sync_restart,
             sync::sync_set_mode,
             sync::sync_tree,
+            sync::sync_scan,
             sync::sync_cloud,
             sync::sync_versions,
             sync::sync_restore,

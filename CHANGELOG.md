@@ -5,6 +5,20 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Setting up a sync pair: folders, then what differs, then the rules.** The form has three
+  steps. **Folders**: pick the server folder from its list (that's also the connection test).
+  **Compare**: both folders are compared first (the same, only here, only on the server,
+  different and which side is newer), and "Choose what syncs" shows those differences on every
+  folder, with **Only differences**. **Rules**: the direction shows what the first sync will do.
+- **Start a sync pair from a folder**: right-click a folder in either pane → **New sync pair with
+  this folder…** (or a pane's empty space → **Sync this folder…**). The folder the other pane
+  shows fills the other side, and the form opens at Compare.
+
+### Fixed
+- Choose what syncs showed only this computer's folders when the server folder couldn't be
+  listed. The error now shows, with Try again.
+
 ## [0.4.48] - 2026-12-03
 
 ### Changed

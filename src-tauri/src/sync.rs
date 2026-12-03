@@ -2579,60 +2579,159 @@ fn set_mode(p: &mut Pair, rel: &str, mode: Mode) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- the pair form: compare first, then choose ----------
+
+/// Both folders listed for the pair form (step 2, Compare), before any rule applies. One at a
+/// time: the form's. `sync_tree` reads it level by level.
+struct Scan {
+    key: String,
+    local: Seen,
+    remote: Seen,
+    base: BTreeMap<String, Base>,
+}
+
+static SCAN: Mutex<Option<Scan>> = Mutex::new(None);
+
+/// What a scan depends on: the folders and the skip patterns.
+fn scan_key(p: &Pair) -> String {
+    format!("{}|{}|{}|{}|{}", p.local, p.account, p.bucket, p.prefix, p.skip.join(","))
+}
+
+/// How the two sides compare (files): only here, only on the server, different, the same.
+#[derive(Serialize, Default, Clone, Copy, Debug, PartialEq)]
+pub struct Diff {
+    pub here: usize,
+    pub server: usize,
+    pub differ: usize,
+    pub same: usize,
+    pub here_bytes: u64,
+    pub server_bytes: u64,
+    /// Different files whose copy here is the newer one (the rest are newer on the server).
+    pub here_newer: usize,
+}
+
+impl Diff {
+    fn add(&mut self, o: &Diff) {
+        self.here += o.here;
+        self.server += o.server;
+        self.differ += o.differ;
+        self.same += o.same;
+        self.here_bytes += o.here_bytes;
+        self.server_bytes += o.server_bytes;
+        self.here_newer += o.here_newer;
+    }
+
+    /// One file. Without a saved base (a new pair) the same size counts as the same, as the first
+    /// run decides; with one, a side that changed since the last sync makes it different.
+    fn of(l: Option<&(Stamp, i64)>, r: Option<&(Stamp, i64)>, b: Option<&Base>) -> Diff {
+        let mut d = Diff::default();
+        match (l, r) {
+            (Some((l, _)), None) => {
+                d.here = 1;
+                d.here_bytes = l.size;
+            }
+            (None, Some((r, _))) => {
+                d.server = 1;
+                d.server_bytes = r.size;
+            }
+            (Some((l, lm)), Some((r, rm))) => {
+                let changed = match b {
+                    Some(b) => *l != b.l || *r != b.r,
+                    None => false,
+                };
+                if l.size != r.size || changed {
+                    d.differ = 1;
+                    d.here_newer = usize::from(lm >= rm);
+                } else {
+                    d.same = 1;
+                }
+            }
+            (None, None) => {}
+        }
+        d
+    }
+}
+
+/// Lists both folders of a pair (saved or not) and says how they compare. Errors on either side
+/// are the answer, never hidden: the form shows them on step 2.
+#[tauri::command]
+pub async fn sync_scan(state: tauri::State<'_, AppState>, mut pair: Pair) -> Result<Diff, String> {
+    if !pair.prefix.is_empty() && !pair.prefix.ends_with('/') {
+        pair.prefix.push('/');
+    }
+    if pair.local.trim().is_empty() || !Path::new(&pair.local).is_dir() {
+        return Err("Choose a folder on this computer".into());
+    }
+    let remote = state.remote(Some(&pair.account))?;
+    // A saved pair on the same folders: its last listing and base (only changed folders are listed
+    // again on Nextcloud, and "different" means changed since the last sync).
+    let saved = self::pair(&pair.id).filter(|s| {
+        (&s.local, &s.account, &s.bucket, &s.prefix) == (&pair.local, &pair.account, &pair.bucket, &pair.prefix)
+    });
+    let st = if saved.is_some() { load_state(&pair.id) } else { PairState::default() };
+    let (root, rules) = (PathBuf::from(&pair.local), skip_rules(&pair));
+    let walking = async { tokio::task::spawn_blocking(move || walk(&root, &rules)).await.map_err(|e| e.to_string())? };
+    let (local, listed) = futures::join!(walking, list_remote(&remote, &pair, (&st.rsnap, &st.rtags)));
+    let (local, (remote, _)) = (local?, listed.map_err(|e| format!("The server folder: {e}"))?);
+    let mut total = Diff::default();
+    for rel in local.keys().chain(remote.keys().filter(|k| !local.contains_key(*k))) {
+        total.add(&Diff::of(local.get(rel), remote.get(rel), st.base.get(rel)));
+    }
+    *SCAN.lock().unwrap() = Some(Scan { key: scan_key(&pair), local, remote, base: st.base });
+    Ok(total)
+}
+
 /// One row of the "Choose what syncs" tree.
 #[derive(Serialize)]
 pub struct TreeRow {
     pub name: String,
     pub rel: String,
     pub dir: bool,
-    /// Exists on this computer / on the server.
-    pub here: bool,
-    pub server: bool,
+    /// How the two sides compare (a folder: everything inside it).
+    pub diff: Diff,
     pub mode: Mode,
     /// The mode is set on this row itself (not inherited).
     pub set: bool,
 }
 
-/// The folders and files directly in `rel` (both sides merged) for "Choose what syncs". Works for
-/// a pair that isn't saved yet. A server that can't be listed shows this computer's side only.
+/// The folders and files directly in `rel` (both sides merged) from the last `sync_scan` of these
+/// folders. Folders show only through the files inside them (empty folders aren't synced).
 #[tauri::command]
-pub async fn sync_tree(state: tauri::State<'_, AppState>, pair: Pair, rel: String) -> Result<Vec<TreeRow>, String> {
-    let rel = rel.trim_matches('/').to_string();
-    let rules = skip_rules(&pair);
-    let join = |name: &str| if rel.is_empty() { name.to_string() } else { format!("{rel}/{name}") };
-    let mut rows: BTreeMap<String, (bool, bool, bool)> = BTreeMap::new(); // name → (dir, here, server)
-    if let Ok(rd) = std::fs::read_dir(Path::new(&pair.local).join(safe_rel(&rel))) {
-        for e in rd.flatten() {
-            let name = nfc(&e.file_name().to_string_lossy());
-            let Ok(ft) = e.file_type() else { continue };
-            if ft.is_symlink() || ignored(&rules, &join(&name)) {
-                continue;
-            }
-            rows.insert(name, (ft.is_dir(), true, false));
-        }
+pub fn sync_tree(mut pair: Pair, rel: String) -> Result<Vec<TreeRow>, String> {
+    if !pair.prefix.is_empty() && !pair.prefix.ends_with('/') {
+        pair.prefix.push('/');
     }
-    if let Ok(remote) = state.remote(Some(&pair.account)) {
-        let prefix = if rel.is_empty() { pair.prefix.clone() } else { format!("{}{rel}/", pair.prefix) };
-        if let Ok(list) = remote.list(&pair.bucket, &prefix).await {
-            for e in list {
-                let name = nfc(e.name.trim_end_matches('/'));
-                if name.is_empty() || ignored(&rules, &join(&name)) {
-                    continue;
-                }
-                rows.entry(name).or_insert((e.dir, false, false)).2 = true;
-            }
-        }
+    let scan = SCAN.lock().unwrap();
+    let s = scan.as_ref().filter(|s| s.key == scan_key(&pair)).ok_or("Compare the folders first")?;
+    Ok(tree_rows(&pair, s, rel.trim_matches('/')))
+}
+
+fn tree_rows(pair: &Pair, s: &Scan, rel: &str) -> Vec<TreeRow> {
+    let pre = if rel.is_empty() { String::new() } else { format!("{rel}/") };
+    let below = |m: &Seen| -> Vec<String> {
+        m.range(pre.clone()..).take_while(|(k, _)| k.starts_with(&pre)).map(|(k, _)| k.clone()).collect()
+    };
+    let files: BTreeSet<String> = below(&s.local).into_iter().chain(below(&s.remote)).collect();
+    let mut rows: BTreeMap<String, (bool, Diff)> = BTreeMap::new();
+    for f in &files {
+        let rest = &f[pre.len()..];
+        let (name, dir) = match rest.split_once('/') {
+            Some((n, _)) => (n, true),
+            None => (rest, false),
+        };
+        let row = rows.entry(name.to_string()).or_insert((dir, Diff::default()));
+        row.1.add(&Diff::of(s.local.get(f), s.remote.get(f), s.base.get(f)));
     }
     let mut out: Vec<TreeRow> = rows
         .into_iter()
-        .map(|(name, (dir, here, server))| {
-            let r = join(&name);
-            let set = mode_entry(&pair, &r).is_some_and(|(k, _)| k == r);
-            TreeRow { mode: mode_of(&pair, &r), set, name, rel: r, dir, here, server }
+        .map(|(name, (dir, diff))| {
+            let r = format!("{pre}{name}");
+            let set = mode_entry(pair, &r).is_some_and(|(k, _)| k == r);
+            TreeRow { mode: mode_of(pair, &r), set, name, rel: r, dir, diff }
         })
         .collect();
     out.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-    Ok(out)
+    out
 }
 
 /// A ☁ row for the left pane: something in `path` kept only on the server.

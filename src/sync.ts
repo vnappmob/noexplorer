@@ -22,6 +22,7 @@ import type {
   BucketInfo,
   Item,
   SyncCheck,
+  SyncDiff,
   SyncMode,
   SyncPair,
   SyncPairView,
@@ -134,7 +135,7 @@ function dlg() {
   d.setAttribute("aria-label", "Sync folders");
   d.innerHTML = `<div class="sy">
     <header class="sy-head">
-      <span class="sy-logo">${icon("refresh")}</span>
+      <span class="sy-logo">${icon("syncFolder")}</span>
       <div class="sy-title"><b>Sync folders</b><small>Folders on this computer kept in step with a server</small></div>
       <span class="spacer"></span>
       <button type="button" class="ib" data-close aria-label="Close">${icon("x")}</button>
@@ -225,6 +226,15 @@ const note = () =>
 const opt = (v: string, label: string, on: boolean) =>
   `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
 
+/** The form's step: 1 = the two folders (and that the server answers), 2 = how they compare and
+ *  what syncs, 3 = the rules. Connection first, then the differences, then the rules. */
+let step: 1 | 2 | 3 = 1;
+const STEPS = [
+  ["folder", "Folders"],
+  ["compare", "Compare"],
+  ["sliders", "Rules"],
+] as const;
+
 function renderForm(body: HTMLElement, p: SyncPair) {
   const accounts = app.settings.profiles.map((x) => opt(x.id, x.name, x.id === p.account)).join("");
   const sec = (ic: string, title: string, inner: string, sub = "") =>
@@ -236,34 +246,70 @@ function renderForm(body: HTMLElement, p: SyncPair) {
       <button type="button" class="ib" data-act="cancel" aria-label="Back">${icon("arrowLeft")}</button>
       <input name="name" class="sy-namein" value="${esc(p.name)}" placeholder="Name this pair (e.g. Photos)" spellcheck="false" aria-label="Name" />
     </div>
+    <nav class="sy-tabs sy-steps" aria-label="Steps">${STEPS.map(
+      ([ic, l], i) =>
+        `<button type="button" class="sy-tab" data-act="step" data-step="${i + 1}"><span class="sy-stepn">${i + 1}</span>${icon(ic)}${l}</button>`,
+    ).join("")}</nav>
 
+    <div class="sy-step" data-step="1">
     ${sec(
-      "folder",
-      "Folders",
-      `<div class="sy-ends">
-        <div class="sy-endbox">
-          <span class="sy-endlabel">${icon("laptop")} This computer</span>
-          <input name="local" value="${esc(p.local)}" placeholder="Choose a folder…" readonly />
-          <div class="sy-btns">
-            <button type="button" data-act="pick-local">${icon("folder")}Choose…</button>
-            <button type="button" data-act="from-left" title="The folder the left pane shows">${icon("arrowLeft")}Left pane</button>
-          </div>
-        </div>
-        <span class="sy-endsdir">${icon(DIRS[p.direction][1])}</span>
-        <div class="sy-endbox">
-          <span class="sy-endlabel">${icon("cloud")} Server</span>
-          <div class="sy-line">
-            <select name="account" aria-label="Account">${accounts || opt("", "No accounts yet", true)}</select>
-            <select name="bucket" aria-label="Bucket"><option>${esc(p.bucket)}</option></select>
-          </div>
-          <input name="prefix" value="${esc(p.prefix)}" placeholder="Folder (empty = the top)" spellcheck="false" aria-label="Folder on the server" />
-          <div class="sy-btns">
-            <button type="button" data-act="from-right" title="The folder the focused remote view shows">${icon("arrowRight")}Right pane</button>
-          </div>
+      "laptop",
+      "This computer",
+      `<div class="sy-endbox">
+        <input name="local" value="${esc(p.local)}" placeholder="Choose a folder…" readonly />
+        <div class="sy-btns">
+          <button type="button" data-act="pick-local">${icon("folder")}Choose…</button>
+          <button type="button" data-act="from-left" title="The folder the left pane shows">${icon("arrowLeft")}Left pane</button>
         </div>
       </div>`,
     )}
+    ${sec(
+      "cloud",
+      "Server",
+      `<div class="sy-endbox">
+        <div class="sy-line">
+          <select name="account" aria-label="Account">${accounts || opt("", "No accounts yet", true)}</select>
+          <select name="bucket" aria-label="Bucket"><option>${esc(p.bucket)}</option></select>
+        </div>
+        <div class="sy-line">
+          <input name="prefix" value="${esc(p.prefix)}" placeholder="Folder (empty = the top)" spellcheck="false" aria-label="Folder on the server" />
+          <button type="button" data-act="from-right" title="The folder the focused remote view shows">${icon("arrowRight")}Right pane</button>
+        </div>
+        <div class="sy-rb" id="sy-rb"></div>
+      </div>`,
+      "Pick the folder below, or type its path",
+    )}
+    </div>
 
+    <div class="sy-step" data-step="2">
+      <div id="sy-scan"></div>
+      ${sec(
+        "tree",
+        "Choose what syncs",
+        `<div class="sy-treebar">
+          <div class="sy-legend-modes">${MODES.map(([, l, ic, d]) => `<span title="${d}">${icon(ic)}${l}</span>`).join("")}</div>
+          <span class="spacer"></span>
+          <label class="sy-onlydiff"><input type="checkbox" id="sy-onlydiff"${tree.onlyDiff ? " checked" : ""} /> Only differences</label>
+        </div>
+        <div class="sy-tree" id="sy-tree"></div>
+        ${row("filter", "Skip", "Names or patterns, comma-separated; <code>build/*</code> = from the top", `<input name="skip" value="${esc(p.skip.join(", "))}" placeholder="*.tmp, node_modules" spellcheck="false" />`)}
+        <p class="sy-hint">A folder's choice applies to everything inside it. <b>Only on the server</b>: the copy here goes to the Trash once the server copy is checked; it still shows in the left pane with ☁. <b>Only on this computer</b>: never uploaded; a copy already on the server goes into Versions.</p>`,
+      )}
+    </div>
+
+    <div class="sy-step" data-step="3">
+    ${sec(
+      "sliders",
+      "Direction",
+      `<div class="sy-seg sy-dirs" role="radiogroup" aria-label="Direction">${(["both", "up", "down"] as const)
+        .map(
+          (d) =>
+            `<label title="${DIRS[d][2]}"><input type="radio" name="direction" value="${d}"${p.direction === d ? " checked" : ""} />${icon(DIRS[d][1])}<span>${DIRS[d][0]}</span></label>`,
+        )
+        .join("")}</div>
+      <div id="sy-first"></div>`,
+      "Edited on both sides → the newer edit wins; replaced or deleted files go to Versions for 30 days",
+    )}
     ${sec(
       "clock",
       "When",
@@ -273,32 +319,14 @@ function renderForm(body: HTMLElement, p: SyncPair) {
       ${row("calendar", "Daily at", "Times like 08:00, 20:30 (this computer's time)", `<input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" />`)}`,
       "Also when NoExplorer starts, and any time with Sync now",
     )}
-
-    ${sec(
-      "sliders",
-      "Rules",
-      `<div class="sy-seg sy-dirs" role="radiogroup" aria-label="Direction">${(["both", "up", "down"] as const)
-        .map(
-          (d) =>
-            `<label title="${DIRS[d][2]}"><input type="radio" name="direction" value="${d}"${p.direction === d ? " checked" : ""} />${icon(DIRS[d][1])}<span>${DIRS[d][0]}</span></label>`,
-        )
-        .join("")}</div>
-      ${row("filter", "Skip", "Names or patterns, comma-separated; <code>build/*</code> = from the top", `<input name="skip" value="${esc(p.skip.join(", "))}" placeholder="*.tmp, node_modules" spellcheck="false" />`)}`,
-      "Edited on both sides → the newer edit wins; replaced or deleted files go to Versions for 30 days",
-    )}
-
-    ${sec(
-      "tree",
-      "Choose what syncs",
-      `<div class="sy-legend-modes">${MODES.map(([, l, ic, d]) => `<span title="${d}">${icon(ic)}${l}</span>`).join("")}</div>
-      <div class="sy-tree" id="sy-tree"></div>
-      <p class="sy-hint">A folder's choice applies to everything inside it. <b>Only on the server</b>: the copy here goes to the Trash once the server copy is checked; it still shows in the left pane with ☁. <b>Only on this computer</b>: never uploaded; a copy already on the server goes into Versions.</p>`,
-    )}
+    </div>
 
     <div class="sy-btns sy-formfoot">
+      <button type="button" data-act="prev" id="sy-prev">${icon("arrowLeft")}Back</button>
       <span class="spacer"></span>
       <button type="button" data-act="cancel">Cancel</button>
-      <button type="submit" class="primary">${icon("check")}Save${p.id ? "" : " and sync"}</button>
+      <button type="button" class="primary" data-act="next" id="sy-next">Next${icon("arrowRight")}</button>
+      <button type="submit" class="primary" id="sy-save">${icon("check")}Save${p.id ? "" : " and sync"}</button>
     </div>
   </form>`;
   const f = body.querySelector<HTMLFormElement>("#sy-form")!;
@@ -306,17 +334,127 @@ function renderForm(body: HTMLElement, p: SyncPair) {
   acct.onchange = () => {
     editing = { ...readForm(f), bucket: "", prefix: "" };
     (f.elements.namedItem("prefix") as HTMLInputElement).value = "";
-    fillBuckets(f, "").then(resetTree);
+    fillBuckets(f, "").then(foldersChanged);
   };
-  fillBuckets(f, p.bucket).then(resetTree);
-  (f.elements.namedItem("prefix") as HTMLInputElement).onchange = () => resetTree();
-  // The arrow between the two folders follows the direction.
-  f.querySelectorAll<HTMLInputElement>('input[name="direction"]').forEach(
-    (r) =>
-      (r.onchange = () => {
-        f.querySelector(".sy-endsdir")!.innerHTML = icon(DIRS[r.value as SyncPair["direction"]][1]);
-      }),
-  );
+  (f.elements.namedItem("bucket") as HTMLSelectElement).onchange = () => {
+    (f.elements.namedItem("prefix") as HTMLInputElement).value = "";
+    foldersChanged();
+  };
+  fillBuckets(f, p.bucket).then(foldersChanged);
+  (f.elements.namedItem("prefix") as HTMLInputElement).onchange = () => foldersChanged();
+  (f.elements.namedItem("skip") as HTMLInputElement).onchange = () => step === 2 && ensureScan();
+  ($("sy-onlydiff") as HTMLInputElement).onchange = (e) => {
+    tree.onlyDiff = (e.target as HTMLInputElement).checked;
+    drawTree();
+  };
+  // The arrow between the two folders follows the direction; so does what the first sync does.
+  f.querySelectorAll<HTMLInputElement>('input[name="direction"]').forEach((r) => (r.onchange = () => drawFirst()));
+  showStep();
+}
+
+/** Shows the current step and the buttons that fit it. */
+function showStep() {
+  const f = document.getElementById("sy-form") as HTMLFormElement | null;
+  if (!f || !editing) return;
+  f.querySelectorAll<HTMLElement>(".sy-step").forEach((el) => (el.hidden = Number(el.dataset.step) !== step));
+  f.querySelectorAll<HTMLElement>(".sy-steps .sy-tab").forEach((el) => {
+    const n = Number(el.dataset.step);
+    el.classList.toggle("on", n === step);
+    el.classList.toggle("done", n < step);
+  });
+  $("sy-prev").hidden = step === 1;
+  $("sy-next").hidden = step === 3;
+  // A saved pair can be saved from any step; a new one after its rules.
+  $("sy-save").hidden = !editing.id && step !== 3;
+  if (step === 2) ensureScan();
+  if (step === 3) drawFirst();
+}
+
+/** Goes to step `n`; leaving step 1 needs both folders. */
+function goStep(n: number) {
+  const p = formPair();
+  if (!p) return;
+  if (n > 1 && !p.local) return toast("Choose a folder on this computer", true);
+  if (n > 1 && !p.account) return toast("Choose an account (add one in Settings → Accounts)", true);
+  if (n > 2 && !scan.diff && !editing?.id)
+    return toast(scan.error ? "Fix the folders first" : "Wait for the comparison", true);
+  step = Math.max(1, Math.min(3, n)) as 1 | 2 | 3;
+  showStep();
+  document.querySelector(".sy-form")?.scrollIntoView({ block: "start" });
+}
+
+/** The server folder browser on step 1: its sub-folders, to click through. Listing it is also
+ *  the connection test: an error shows here, before anything is compared. */
+const rb = { key: "", rows: [] as Item[], error: "", busy: false };
+
+async function loadBrowser() {
+  const box = document.getElementById("sy-rb");
+  const p = formPair();
+  if (!box || !p) return;
+  if (!p.account) return void (box.innerHTML = "");
+  const key = `${p.account}|${p.bucket}|${p.prefix}`;
+  if (key !== rb.key) {
+    rb.key = key;
+    rb.busy = true;
+    rb.error = "";
+    drawBrowser();
+    try {
+      const rows = await invoke<Item[]>("list", { account: p.account, bucket: p.bucket, prefix: p.prefix });
+      if (key !== rb.key) return;
+      rb.rows = rows.filter((e) => e.dir);
+    } catch (e) {
+      if (key !== rb.key) return;
+      rb.rows = [];
+      // A folder that isn't there yet is fine: the first sync makes it.
+      rb.error = /404|not found|NoSuchKey/i.test(String(e)) ? "new" : String(e);
+    }
+    rb.busy = false;
+  }
+  drawBrowser();
+}
+
+function drawBrowser() {
+  const box = document.getElementById("sy-rb");
+  const p = formPair();
+  if (!box || !p) return;
+  const parts = p.prefix.split("/").filter(Boolean);
+  const crumbs = [`<button type="button" class="link" data-act="rb-go" data-key="">${icon("home")}Top</button>`]
+    .concat(
+      parts.map(
+        (n, i) =>
+          `<button type="button" class="link" data-act="rb-go" data-key="${esc(`${parts.slice(0, i + 1).join("/")}/`)}">${esc(n)}</button>`,
+      ),
+    )
+    .join(`<span class="sy-rb-sep">/</span>`);
+  const list = rb.busy
+    ? `<div class="sy-t-msg">Connecting…</div>`
+    : rb.error === "new"
+      ? `<div class="sy-t-msg">${icon("plus")} This folder isn't on the server yet: the first sync makes it.</div>`
+      : rb.error
+        ? `<div class="sy-t-msg sy-err">${icon("alert")} ${esc(rb.error)}</div>`
+        : rb.rows.length
+          ? rb.rows
+              .map(
+                (e) =>
+                  `<button type="button" class="sy-rb-row" data-act="rb-go" data-key="${esc(e.key)}">${icon("folder")}<span>${esc(e.name.replace(/\/$/, ""))}</span>${icon("chevRight")}</button>`,
+              )
+              .join("")
+          : `<div class="sy-t-msg">${icon("check")} Connected · no folders inside</div>`;
+  box.innerHTML = `<div class="sy-rb-crumbs">${crumbs}</div><div class="sy-rb-list">${list}</div>`;
+}
+
+/** The server folder browser: open `key` (also sets the pair's server folder). */
+function browseTo(key: string) {
+  const f = document.getElementById("sy-form") as HTMLFormElement | null;
+  if (!f) return;
+  (f.elements.namedItem("prefix") as HTMLInputElement).value = key;
+  foldersChanged();
+}
+
+/** Any folder changed: the browser follows, the comparison is out of date. */
+function foldersChanged() {
+  loadBrowser();
+  resetTree();
 }
 
 const buckets = new Map<string, BucketInfo[]>();
@@ -409,6 +547,11 @@ async function onClick(ev: Event) {
       return render();
     }
     if (act === "tree-toggle") return toggleTree(t.dataset.rel ?? "");
+    if (act === "step") return goStep(Number(t.dataset.step));
+    if (act === "next") return goStep(step + 1);
+    if (act === "prev") return goStep(step - 1);
+    if (act === "rescan") return void ensureScan(true);
+    if (act === "rb-go") return browseTo(t.dataset.key ?? "");
     if (act === "tree-mode") return setTreeMode(t.dataset.rel ?? "", t.dataset.mode as SyncMode);
     const form = document.getElementById("sy-form") as HTMLFormElement | null;
     if (form && (act === "pick-local" || act === "from-left" || act === "from-right")) return fillFrom(form, act);
@@ -417,8 +560,11 @@ async function onClick(ev: Event) {
       list = await invoke("sync_save", { pair: { ...p, enabled: (t as HTMLInputElement).checked } });
     else if (act === "now") toast(`“${p.name}”: ${await invoke<string>("sync_now", { id: p.id })}`);
     else if (act === "show") await Promise.all([local.go(p.local), openRemote(p.account, p.bucket, p.prefix)]);
-    else if (act === "edit") editing = { ...p, modes: { ...(p.modes ?? {}) } };
-    else if (act === "details") detail = { id: p.id, tab: "overview", rel: "" };
+    else if (act === "edit") {
+      editing = { ...p, modes: { ...(p.modes ?? {}) } };
+      step = 1;
+      rb.key = "";
+    } else if (act === "details") detail = { id: p.id, tab: "overview", rel: "" };
     else if (act === "all-versions") detail = { id: p.id, tab: "versions", rel: "" };
     else if (act === "verify") {
       const run = invoke<SyncCheck>("sync_verify", { id: p.id });
@@ -510,7 +656,9 @@ const defaultName = (p: SyncPair) => {
 };
 
 /** A new pair, starting from the folders the panes show (all of it can be changed in the form). */
-function newPair() {
+function newPair(draw = true) {
+  step = 1;
+  rb.key = "";
   const view = remote.profile() ? remote : remotes.find((v) => v.profile());
   editing = {
     id: "",
@@ -528,7 +676,7 @@ function newPair() {
     skip: [],
     modes: {},
   };
-  render();
+  if (draw) render();
 }
 
 /** Choose… (system folder picker) or the folder a pane shows. */
@@ -954,9 +1102,15 @@ function setModeIn(p: SyncPair, rel: string, mode: SyncMode) {
   if (mode !== "sync") p.modes[rel] = mode;
 }
 
-const tree = { rows: new Map<string, SyncTreeRow[]>(), open: new Set<string>(), loading: new Set<string>(), key: "" };
+const tree = {
+  rows: new Map<string, SyncTreeRow[]>(),
+  open: new Set<string>(),
+  loading: new Set<string>(),
+  key: "",
+  onlyDiff: false,
+};
 const MODES: [SyncMode, string, string, string][] = [
-  ["sync", "Sync", "refresh", "Here and on the server"],
+  ["sync", "Sync", "syncFolder", "Here and on the server"],
   ["server", "Only on the server", "cloud", "Not kept on this computer (☁ in the left pane)"],
   ["local", "Only on this computer", "laptop", "Never uploaded"],
 ];
@@ -967,18 +1121,113 @@ function formPair(): SyncPair | null {
   return f && editing ? readForm(f) : editing;
 }
 
-/** Starts the tree again from the top when the folders changed. */
+/** What a comparison depends on (sync.rs `scan_key`). */
+const scanKey = (p: SyncPair) => `${p.local}|${p.account}|${p.bucket}|${p.prefix}|${p.skip.join(",")}`;
+
+/** The last comparison of the form's folders (step 2). */
+const scan = { key: "", diff: null as SyncDiff | null, error: "", busy: false };
+
+/** Compares the two folders when they changed since the last time (step 2 shows it). */
+async function ensureScan(force = false) {
+  const p = formPair();
+  if (!p?.local || !p.account) return drawScan();
+  const key = scanKey(p);
+  if (key === scan.key && !force && (scan.diff || scan.busy)) return drawScan();
+  scan.key = key;
+  scan.diff = null;
+  scan.error = "";
+  scan.busy = true;
+  tree.rows.clear();
+  tree.open.clear();
+  tree.key = key;
+  drawScan();
+  drawTree();
+  try {
+    const d = await invoke<SyncDiff>("sync_scan", { pair: p });
+    if (key !== scan.key) return;
+    scan.diff = d;
+  } catch (e) {
+    if (key !== scan.key) return;
+    scan.error = String(e);
+  }
+  scan.busy = false;
+  drawScan();
+  if (scan.diff) loadTree("");
+  else drawTree();
+  drawFirst();
+}
+
+function drawScan() {
+  const box = document.getElementById("sy-scan");
+  if (!box) return;
+  const d = scan.diff;
+  if (scan.busy) {
+    box.innerHTML = `<section class="sy-card-sec"><h5>${icon("compare")} Comparing the two folders…<small>Listing this computer and the server</small></h5><div class="loadbar sy-loadbar"></div></section>`;
+    return;
+  }
+  if (scan.error) {
+    box.innerHTML = `<section class="sy-card-sec err"><h5>${icon("alert")} Couldn't compare<small>${esc(scan.error)}</small></h5>
+      <div class="sy-btns"><button type="button" data-act="step" data-step="1">${icon("arrowLeft")}Check the folders</button><button type="button" data-act="rescan">${icon("refresh")}Try again</button></div></section>`;
+    return;
+  }
+  if (!d) return void (box.innerHTML = "");
+  const stat = (ic: string, n: number, label: string, sub: string, cls = "") =>
+    `<div class="sy-stat ${cls}" title="${esc(sub)}"><span class="sy-stat-ic">${icon(ic)}</span><b>${n.toLocaleString()}</b><small>${label}${sub ? `<br>${esc(sub)}` : ""}</small></div>`;
+  const total = d.here + d.server + d.differ + d.same;
+  box.innerHTML = `<section class="sy-card-sec">
+    <h5>${icon("compare")} How the two folders compare<small>${plural(total, "file")} in all</small>
+      <span class="spacer"></span><button type="button" class="link sy-rescan" data-act="rescan">${icon("refresh")}Compare again</button></h5>
+    <div class="sy-stats sy-stats4">
+      ${stat("check", d.same, "the same", "", "ok")}
+      ${stat("laptop", d.here, "only on this computer", fmtSize(d.here_bytes))}
+      ${stat("cloud", d.server, "only on the server", fmtSize(d.server_bytes))}
+      ${stat("compare", d.differ, "different", d.differ ? `${d.here_newer} newer here · ${d.differ - d.here_newer} newer on the server` : "", d.differ ? "warn" : "")}
+    </div>
+  </section>`;
+}
+
+/** Step 3: what the first sync will do with the differences, by direction. */
+function drawFirst() {
+  const box = document.getElementById("sy-first");
+  const p = formPair();
+  if (!box || !p) return;
+  const end = document.querySelector(".sy-endsdir");
+  if (end) end.innerHTML = icon(DIRS[p.direction][1]);
+  const d = scan.key === scanKey(p) ? scan.diff : null;
+  if (!d) return void (box.innerHTML = "");
+  const up = p.direction !== "down";
+  const down = p.direction !== "up";
+  const lines = [
+    d.here &&
+      (up
+        ? `${icon("arrowRight")}<b>${plural(d.here, "file")}</b> (${fmtSize(d.here_bytes)}) uploaded`
+        : `${icon("laptop")}<b>${plural(d.here, "file")}</b> only here, left alone`),
+    d.server &&
+      (down
+        ? `${icon("arrowLeft")}<b>${plural(d.server, "file")}</b> (${fmtSize(d.server_bytes)}) downloaded`
+        : `${icon("cloud")}<b>${plural(d.server, "file")}</b> only on the server, left alone`),
+    d.differ &&
+      (p.direction === "both"
+        ? `${icon("compare")}<b>${plural(d.differ, "different file")}</b>: the newer copy wins (${d.here_newer} from here, ${d.differ - d.here_newer} from the server), the other goes to Versions`
+        : `${icon("compare")}<b>${plural(d.differ, "different file")}</b>: ${up ? "this computer's" : "the server's"} copy wins, the other goes to Versions`),
+    d.same && `${icon("check")}<b>${plural(d.same, "file")}</b> already the same`,
+  ].filter(Boolean);
+  const modes = Object.keys(p.modes ?? {}).length;
+  box.innerHTML = `<div class="sy-first"><b>The first sync</b>${lines.map((l) => `<div>${l}</div>`).join("") || "<div>Nothing to do: both folders are empty</div>"}${modes ? `<small>Plus what you chose in Compare for ${modes} ${modes === 1 ? "folder or file" : "folders or files"}.</small>` : ""}</div>`;
+}
+
+/** The comparison is out of date (a folder changed): compare again on step 2. */
 function resetTree() {
   const p = formPair();
   if (!p) return;
-  const key = `${p.local}|${p.account}|${p.bucket}|${p.prefix}`;
-  if (key !== tree.key) {
-    tree.key = key;
+  if (scanKey(p) !== scan.key) {
+    scan.key = "";
+    scan.diff = null;
+    scan.error = "";
     tree.rows.clear();
     tree.open.clear();
   }
-  if (p.local && p.account && !tree.rows.has("")) loadTree("");
-  else drawTree();
+  if (step === 2) ensureScan();
 }
 
 async function loadTree(rel: string) {
@@ -1006,6 +1255,29 @@ function toggleTree(rel: string) {
   drawTree();
 }
 
+/** A row's differences as small chips (a folder: everything inside it). */
+function diffChips(r: SyncTreeRow) {
+  const d = r.diff;
+  if (!r.dir) {
+    const [cls, t] = d.here
+      ? ["here", "only here"]
+      : d.server
+        ? ["server", "only on the server"]
+        : d.differ
+          ? ["differ", d.here_newer ? "different · newer here" : "different · newer on the server"]
+          : ["same", ""];
+    return t ? `<small class="sy-d ${cls}">${t}</small>` : "";
+  }
+  const chip = (n: number, cls: string, ic: string, title: string) =>
+    n ? `<small class="sy-d ${cls}" title="${title}">${icon(ic)}${n.toLocaleString()}</small>` : "";
+  return (
+    chip(d.here, "here", "laptop", "only on this computer") +
+    chip(d.server, "server", "cloud", "only on the server") +
+    chip(d.differ, "differ", "compare", "different") +
+    (d.here + d.server + d.differ ? "" : `<small class="sy-d same">${icon("check")}same</small>`)
+  );
+}
+
 function drawTree() {
   const box = document.getElementById("sy-tree");
   if (!box || !editing) return;
@@ -1014,17 +1286,22 @@ function drawTree() {
     box.innerHTML = `<p class="sy-t-msg">Choose both folders first.</p>`;
     return;
   }
+  if (!scan.diff) {
+    box.innerHTML = `<p class="sy-t-msg">${scan.busy ? "Comparing…" : "Compare the folders first."}</p>`;
+    return;
+  }
   const rowsOf = (rel: string, depth: number): string => {
-    const rows = tree.rows.get(rel);
+    let rows = tree.rows.get(rel);
     if (!rows) return tree.loading.has(rel) ? `<div class="sy-t-msg" style="--d:${depth}">Loading…</div>` : "";
-    if (!rows.length) return `<div class="sy-t-msg" style="--d:${depth}">Empty</div>`;
+    if (tree.onlyDiff) rows = rows.filter((r) => r.diff.here + r.diff.server + r.diff.differ > 0);
+    if (!rows.length)
+      return `<div class="sy-t-msg" style="--d:${depth}">${tree.onlyDiff ? "No differences" : "Empty"}</div>`;
     return rows
       .map((r) => {
         const mode = modeOf(editing!, r.rel);
         const by = lockedBy(editing!, r.rel);
         const set = !by && mode !== "sync";
         const open = tree.open.has(r.rel);
-        const where = !r.here ? "on the server" : !r.server ? "only here so far" : "";
         const name = esc(r.name);
         const seg = MODES.map(
           ([m, l, ic]) =>
@@ -1032,7 +1309,7 @@ function drawTree() {
         ).join("");
         return `<div class="sy-t-row${set ? " set" : ""}${by ? " locked" : ""} m-${mode}" style="--d:${depth}">
           ${r.dir ? `<button type="button" class="sy-t-caret" data-act="tree-toggle" data-rel="${esc(r.rel)}" aria-label="${open ? "Close" : "Open"} ${name}">${icon(open ? "chevDown" : "chevRight")}</button>` : `<span class="sy-t-caret"></span>`}
-          <span class="sy-t-name">${icon(r.dir ? "folder" : "doc")}<span>${name}</span>${where ? `<small>${where}</small>` : ""}${by ? `<small class="sy-t-lock" title="“${esc(by)}” decides for everything inside it">${icon("lock")}</small>` : ""}</span>
+          <span class="sy-t-name">${icon(r.dir ? "folder" : "doc")}<span>${name}</span>${diffChips(r)}${by ? `<small class="sy-t-lock" title="“${esc(by)}” decides for everything inside it">${icon("lock")}</small>` : ""}</span>
           <span class="sy-seg sy-t-seg" role="group" aria-label="Where ${name} lives">${seg}</span>
         </div>${open ? rowsOf(r.rel, depth + 1) : ""}`;
       })
@@ -1067,9 +1344,11 @@ type MenuItem = [action: string, label: string, iconName: string];
 
 /** Right-click items for local items inside one sync pair. */
 export function syncMenu(pane: Pane, sel: Item[]): MenuItem[] {
-  if (pane.isRemote || !sel.length) return [];
+  if (!exp("sync")) return [];
+  const start = newPairMenu(pane, sel);
+  if (pane.isRemote || !sel.length) return start;
   const where = sel.map((e) => pairOf(e.key));
-  if (where.some((w) => !w) || new Set(where.map((w) => w!.p.id)).size > 1) return [];
+  if (where.some((w) => !w) || new Set(where.map((w) => w!.p.id)).size > 1) return start;
   const modes = where.map((w) => modeOf(w!.p, w!.rel));
   // Inside a folder that chose for everything in it: change that folder instead.
   const free = !where.some((w) => lockedBy(w!.p, w!.rel));
@@ -1084,6 +1363,37 @@ export function syncMenu(pane: Pane, sel: Item[]): MenuItem[] {
   return out;
 }
 
+/** "New sync pair…" on a folder (or a pane's own folder when nothing is selected): that folder and
+ *  the one the other side shows start the pair. Not inside a pair that exists already. */
+function newPairMenu(pane: Pane, sel: Item[]): MenuItem[] {
+  if (pane.search || sel.length > 1 || (sel[0] && (!sel[0].dir || sel[0].ghost))) return [];
+  if (pane.isRemote ? !pane.account : !(sel[0]?.key ?? pane.cwd)) return [];
+  if (!pane.isRemote) {
+    const path = norm(sel[0]?.key ?? pane.cwd ?? "");
+    if (list.some((p) => norm(p.local) === path) || pairOf(path)) return [];
+  }
+  return [["sync-new", sel.length ? "New sync pair with this folder…" : "Sync this folder…", "syncFolder"]];
+}
+
+/** Opens the pair form on the folder right-clicked in `pane` and the folder the other side shows.
+ *  With both known it starts at Compare: the folders are what the right-click said. */
+async function newPairFrom(pane: Pane, item: Item | null) {
+  await refresh();
+  newPair(false);
+  if (!editing) return;
+  if (pane.isRemote) {
+    editing.account = pane.account;
+    editing.bucket = pane.bucket;
+    editing.prefix = item?.key ?? pane.cwd;
+  } else {
+    editing.local = item?.key ?? pane.cwd ?? "";
+  }
+  if (editing.local && editing.account) step = 2;
+  detail = null;
+  render();
+  if (!dlg().open) dlg().showModal();
+}
+
 /** The right-click actions above (and ☁ rows' double-click). */
 export async function syncAction(pane: Pane, act: string, sel: Item[]) {
   const where = sel.map((e) => pairOf(e.key)).filter((w) => !!w);
@@ -1095,6 +1405,7 @@ export async function syncAction(pane: Pane, act: string, sel: Item[]) {
       const k = one.ghost.remote_key.replace(/\/$/, "");
       return void (await openRemote(one.ghost.account, one.ghost.bucket, k.slice(0, k.lastIndexOf("/") + 1)));
     }
+    if (act === "sync-new") return void (await newPairFrom(pane, one));
     if (act === "sync-versions" && where[0]) return void (await openVersions(where[0].p.id, where[0].rel));
     const mode: SyncMode | null =
       act === "sync-server" ? "server" : act === "sync-local" ? "local" : act === "sync-again" ? "sync" : null;

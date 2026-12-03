@@ -13,7 +13,7 @@ Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**
 
 ## Sync folders
 
-Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
+Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**; or right-click a folder in either pane (or a pane's empty space) → **New sync pair with this folder…**: that folder and the one the other pane shows start the pair. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
 
 **Folders.** **Choose…** a folder on this computer (or take the one the left pane shows), then the account, bucket and folder on the server (or **Right pane**).
 
@@ -45,7 +45,9 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 
 **Versions.** Whatever a sync replaces or deletes is kept for 30 days: on this computer compressed in the pair's own vault (at most 2 GB per pair), on the server in the pair's hidden `.noexplorer-versions` folder (moved there on the server, nothing downloaded). Open **Versions** on the pair, or right-click a file → **Versions…**, and **Restore**: the copy there now becomes a version itself. Expired versions on this computer go to the Trash.
 
-**Choose what syncs.** In the pair's form, a folder tree sets each folder or file to **Sync**, **Only on the server** or **Only on this computer**; a folder's setting applies to everything inside it and nothing inside can choose otherwise (set `Projects` to only on the server and all of `Projects` follows; to change something inside, change the folder). The same three choices are in the left pane's right-click menu for anything inside a synced folder: **Keep only on the server**, **Keep only on this computer**, **Sync again**.
+**Setting up a pair** takes three steps. *Folders*: the folder here and the one on the server (pick it in the server's folder list; listing it is also the connection test, and a folder that isn't there yet is made by the first sync). *Compare*: both folders are listed and compared before anything is copied: files the same, only here, only on the server, and different (which side is newer), in all and per folder; server errors show here instead of an empty server side. *Rules*: the direction, with what the first sync will do, and when it runs.
+
+**Choose what syncs.** On the Compare step, a folder tree (each row with its differences; **Only differences** hides the rest) sets each folder or file to **Sync**, **Only on the server** or **Only on this computer**; a folder's setting applies to everything inside it and nothing inside can choose otherwise (set `Projects` to only on the server and all of `Projects` follows; to change something inside, change the folder). The same three choices are in the left pane's right-click menu for anything inside a synced folder: **Keep only on the server**, **Keep only on this computer**, **Sync again**.
 
 - **Only on the server**: once the sync knows the server copy matches, the copy here goes to the Trash (empty it to get the space back). It still shows in the left pane, greyed with ☁. Double-click opens a copy; **Sync again** brings it back for good.
 - **Only on this computer**: never uploaded; a copy already on the server goes into Versions.
