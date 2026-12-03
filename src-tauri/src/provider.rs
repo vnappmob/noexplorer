@@ -192,6 +192,31 @@ impl Remote {
         }
     }
 
+    /// A marker that changes whenever anything below `prefix` changes (Nextcloud's folder ETag),
+    /// or None where the provider has none (then only a full listing can tell).
+    pub async fn folder_tag(&self, prefix: &str) -> Result<Option<String>, String> {
+        match self {
+            Remote::Dav(d) if d.propagates_etags() => d.folder_tag(prefix).await,
+            _ => Ok(None),
+        }
+    }
+
+    /// The server's push channel for file changes (Nextcloud Client Push), when it has one.
+    pub async fn push_endpoint(&self) -> Result<Option<String>, String> {
+        match self {
+            Remote::Dav(d) => d.push_endpoint().await,
+            _ => Ok(None),
+        }
+    }
+
+    /// Listens on `push_endpoint` until the connection ends.
+    pub async fn push_listen(&self, ws: &str, ready: impl FnMut(), changed: impl FnMut()) -> Result<(), String> {
+        match self {
+            Remote::Dav(d) => d.push_listen(ws, ready, changed).await,
+            _ => Err("no push channel".into()),
+        }
+    }
+
     /// One folder level.
     pub async fn list(&self, container: &str, prefix: &str) -> Result<Vec<Entry>, String> {
         match self {

@@ -37,6 +37,7 @@ mod oauth;
 mod onedrive;
 mod provider;
 mod proxy;
+mod push;
 mod remote;
 mod resume;
 mod s3;

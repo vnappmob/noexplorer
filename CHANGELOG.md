@@ -22,6 +22,11 @@ versions: [SemVer](https://semver.org/).
 - **A redesigned Sync folders window**: pair cards with where each side lives and its status, a
   detail view with a status banner, tiles and a timeline of runs, and a cleaner form.
 
+- **Sync folders: changes on a Nextcloud server arrive by themselves.** With the server's Client
+  Push app, a file someone else changes (in a shared folder too) syncs down within seconds; without
+  it, the server folder is checked every 30 seconds with one tiny request (every 2 minutes while
+  NoExplorer is hidden), and a sync runs only when something changed. New option per pair:
+  **When files change on the server**, on by default.
 - **Sync folders handle apps that autosave.** A file saved again within a few minutes of its last
   upload waits for a 30-second pause (at most 5 minutes) instead of going up whole on every save.
   A file open in Excel, Word or LibreOffice isn't replaced by a newer server copy until it's

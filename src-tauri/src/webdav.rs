@@ -238,6 +238,33 @@ impl Dav {
         self.nextcloud
     }
 
+    /// The folder's own ETag (Nextcloud changes it when anything below changes): one PROPFIND,
+    /// depth 0. Sync's server watch compares it with the last run's.
+    pub async fn folder_tag(&self, prefix: &str) -> Result<Option<String>, String> {
+        let me = prefix.trim_start_matches('/');
+        Ok(self.propfind_tagged(me, "0").await?.into_iter().next().and_then(|(_, t)| t))
+    }
+
+    /// Nextcloud's Client Push (notify_push) WebSocket, when the server runs it and it's on the
+    /// account's own server (it gets the app password).
+    pub async fn push_endpoint(&self) -> Result<Option<String>, String> {
+        if !self.nextcloud {
+            return Ok(None);
+        }
+        let server = server_of(&self.profile.endpoint);
+        let url = format!("{server}/ocs/v2.php/cloud/capabilities?format=json");
+        let r = self.send(self.req(Method::GET, &url).header("OCS-APIREQUEST", "true")).await.map_err(net_err)?;
+        let v: serde_json::Value = ok(r).await?.json().await.map_err(net_err)?;
+        let ws = v.pointer("/ocs/data/capabilities/notify_push/endpoints/websocket").and_then(|x| x.as_str());
+        Ok(ws.filter(|w| crate::push::same_server(w, &server)).map(str::to_string))
+    }
+
+    /// Listens on Client Push until the connection ends (see `push::listen`).
+    pub async fn push_listen(&self, ws: &str, ready: impl FnMut(), changed: impl FnMut()) -> Result<(), String> {
+        let (user, pass) = (self.profile.access_key.trim(), self.profile.secret_key.trim());
+        crate::push::listen(&self.http, ws, user, pass, ready, changed).await
+    }
+
     /// One folder level with ETags: the folder's own, and each entry's.
     pub async fn list_tagged(&self, prefix: &str) -> Result<(Option<String>, Vec<(Entry, Option<String>)>), String> {
         let me = prefix.trim_start_matches('/');

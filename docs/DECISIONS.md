@@ -1484,7 +1484,36 @@ with Excel or apps that autosave.
 - The remote views refresh after a run that changed something when they show the pair's folder or
   anything inside it. The job's own refresh only reached views at or above the folder, and quiet
   runs have no job.
-**Not yet.** OneDrive delta queries, push from servers (Nextcloud notify_push), merging text
+**Update 2026-12-03 (server changes without waiting for the timer).** The maintainer asked for
+server changes to arrive at once, for shared folders that several people edit. Per pair,
+`on_server` (default on, also for older pairs) starts `watch_server` beside the scheduler; it is
+aborted with the scheduler.
+- *Client Push* (notify_push), when the server's authenticated capabilities name a WebSocket on
+  the account's own host (`push::same_server`; TLS whenever the account uses it, since the app
+  password is sent).
+  - `push.rs` is a minimal RFC 6455 client over the account's reqwest connection
+    (`Response::upgrade`). Pinned certificates and proxies apply, and no WebSocket crate was added:
+    notify_push only sends short text frames.
+  - Sign-in is user, then app password; "notify_file" means some file of the user changed.
+  - Bursts are folded (1 s), then the pair folder's ETag is compared with the last full run's
+    (`rtags[""]`), and the scheduler runs only if it moved.
+  - The connection is idle when nothing changes: a ping only after 2 silent minutes, to notice a
+    dead connection after sleep. A safety check runs every 10 min.
+  - When the connection drops, the watcher falls back to ETag checks for 5 minutes, then reconnects.
+- *Without Client Push*: one PROPFIND depth 0 for the pair folder's ETag every 30 s (2 min while
+  hidden, ADR-057). On the maintainer's server that is ~13 ms with the session cookie. The
+  endpoint is asked for again every 30 minutes, in case an admin installs Client Push.
+- The scheduler re-checks the ETag before a run the watcher asked for, because a run that was busy
+  meanwhile may already have caught the change.
+- Our own uploads move the ETag too. A full run saves the new ETag at its end, so there is no echo;
+  after a scoped run (a local change) one cheap full run follows and records it.
+- *Other providers* have no folder marker, so the watcher ends at once and the timer remains.
+  Rejected for them: S3 / Azure / GCS event notifications (they need SNS/SQS, Event Grid or
+  Pub/Sub set up in the cloud console, which doesn't fit a desktop app) and Graph webhooks (they
+  need a public HTTPS endpoint). OneDrive delta queries and MinIO's ListenBucketNotification
+  remain possible.
+
+**Not yet.** OneDrive delta queries, MinIO bucket notifications, merging text
 edited on both sides, a real-network comparison with the Nextcloud client.
 **Rejected.** Mirror one way without a base (that's Backup pairs). Last-writer-wins on conflicts (loses edits).
 Deleting automatically (one bad mount or an emptied folder would wipe the other side).

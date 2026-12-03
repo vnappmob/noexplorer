@@ -20,7 +20,8 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 **When** it runs (any mix):
 
 - **When files change here**: a few seconds after the last change.
-- **Every … minutes**: picks up changes on the server.
+- **When files change on the server** (Nextcloud): if your server runs the **Client Push** app (notify_push), changes others make arrive within a second or two; otherwise the server folder is checked every 30 seconds (every 2 minutes while NoExplorer is hidden in the menu bar). Each check is one tiny request; a sync runs only when something changed. Handy for shared folders that several people edit.
+- **Every … minutes**: picks up changes on the server (on other servers the only way; on Nextcloud a safety net).
 - **Daily at**: times like `08:00, 20:30`.
 - When NoExplorer starts, and with **Sync now**.
 

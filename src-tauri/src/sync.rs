@@ -87,6 +87,10 @@ pub struct Pair {
     pub enabled: bool,
     /// Run when files change in the local folder.
     pub on_change: bool,
+    /// Run when files change on the server: Nextcloud pushes them at once (Client Push) or its
+    /// folder ETag is checked every 30 s (`watch_server`). Other providers rely on the timer.
+    #[serde(default = "yes")]
+    pub on_server: bool,
     /// Run every N minutes (0 = off): picks up changes on the server.
     pub every_min: u32,
     /// Daily run times, "HH:MM" in local time.
@@ -98,6 +102,10 @@ pub struct Pair {
     pub skip: Vec<String>,
     /// Choose what syncs: path ("a/b", a folder or a file) → where it lives. Unlisted = `Sync`.
     pub modes: BTreeMap<String, Mode>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Which way a pair moves files.
@@ -2161,9 +2169,13 @@ fn scope_in(
 
 /// The scheduler of one pair: waits for a local change, a timer or nothing, then runs. It reads
 /// the pair again before each run, so settings changes apply without a restart.
-async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
+async fn schedule(app: AppHandle, id: String, on_change: bool, on_server: bool, local: String) {
     let changed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    // Changes on the server (`watch_server`); the task stops with this one.
+    let (stx, mut srx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let _server =
+        on_server.then(|| AbortOnDrop(tauri::async_runtime::spawn(watch_server(app.clone(), id.clone(), stx))));
     let root = PathBuf::from(&local);
     let _watcher = if on_change {
         use notify::{RecursiveMode, Watcher};
@@ -2200,6 +2212,7 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
     let mut due_now = true;
     loop {
         let mut scope = None;
+        let mut from_server = false;
         if !due_now {
             let Some(p) = pair(&id) else { return };
             let timer = next_due(&p, chrono::Local::now())
@@ -2215,6 +2228,10 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
                         changed.lock().unwrap().extend(again.drain().map(|(k, _)| k));
                         scope = Some(std::mem::take(&mut *changed.lock().unwrap()));
                     }
+                }
+                Some(()) = srx.recv(), if !pending => {
+                    while srx.try_recv().is_ok() {}
+                    from_server = true;
                 }
                 _ = async {
                     if !pending {
@@ -2233,6 +2250,10 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
         if !(sync_on(&app) && p.enabled) {
             continue;
         }
+        // The watcher saw a change while a run was busy: that run may have caught it already.
+        if from_server && server_moved(&app, &p).await == Ok(Some(false)) {
+            continue;
+        }
         let ran = match scope.map(|paths| scope_of(&p, &paths)) {
             Some(Some(s)) if s.is_empty() => false,
             Some(s) => run(&app, &p, s).await.is_ok(),
@@ -2243,6 +2264,111 @@ async fn schedule(app: AppHandle, id: String, on_change: bool, local: String) {
         if ran && let Some(held) = HELD.lock().unwrap().get_or_insert_default().remove(&id) {
             again.extend(held.into_iter().map(|(rel, t)| (root.join(safe_rel(&rel)), t)));
         }
+    }
+}
+
+/// Aborts a task when dropped (a scheduler's server watcher stops with it).
+struct AbortOnDrop(tauri::async_runtime::JoinHandle<()>);
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// How often the server folder's ETag is checked when the server can't push: window shown, hidden.
+const POLL: Duration = Duration::from_secs(30);
+const POLL_HIDDEN: Duration = Duration::from_secs(120);
+/// With Client Push, a check this often anyway (a lost message, a change during a busy run).
+const PUSH_CHECK: Duration = Duration::from_secs(10 * 60);
+/// After the push connection drops: ETag checks for this long, then connect again.
+const PUSH_RETRY: Duration = Duration::from_secs(5 * 60);
+
+/// Has the pair's server folder changed since the last full run listed it? None: the provider has
+/// no folder marker (Nextcloud has; the others pick server changes up with the timer).
+async fn server_moved(app: &AppHandle, p: &Pair) -> Result<Option<bool>, String> {
+    let remote = app.state::<AppState>().remote(Some(&p.account))?;
+    let Some(tag) = remote.folder_tag(&p.prefix).await? else { return Ok(None) };
+    Ok(Some(load_state(&p.id).rtags.get("") != Some(&tag)))
+}
+
+/// Watches the pair's server folder and sends to `tx` when it changed since the last run: over
+/// Client Push where the server runs it, else by checking the folder's ETag every 30 s (2 min while
+/// the window is hidden, ADR-057). Each check is one small PROPFIND; nothing else happens unless
+/// the ETag moved. Ends at once for providers without folder ETags.
+async fn watch_server(app: AppHandle, id: String, tx: tokio::sync::mpsc::UnboundedSender<()>) {
+    let check = |tx: &tokio::sync::mpsc::UnboundedSender<()>| {
+        let (app, id, tx) = (app.clone(), id.clone(), tx.clone());
+        async move {
+            let Some(p) = pair(&id) else { return Ok(None) };
+            let moved = server_moved(&app, &p).await;
+            if moved == Ok(Some(true)) {
+                let _ = tx.send(());
+            }
+            moved
+        }
+    };
+    // ETag checks for `how_long` (forever: None).
+    let poll = |how_long: Option<Duration>| {
+        let check = &check;
+        let tx = tx.clone();
+        async move {
+            let until = how_long.map(|d| tokio::time::Instant::now() + d);
+            while until.is_none_or(|u| tokio::time::Instant::now() < u) {
+                tokio::time::sleep(if crate::tray::visible() { POLL } else { POLL_HIDDEN }).await;
+                let _ = check(&tx).await;
+            }
+        }
+    };
+    loop {
+        // No marker on this provider: nothing to watch. No server right now: try again later.
+        match check(&tx).await {
+            Ok(None) => return,
+            Err(_) => {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
+            }
+            Ok(Some(_)) => {}
+        }
+        let Some(p) = pair(&id) else { return };
+        let Ok(remote) = app.state::<AppState>().remote(Some(&p.account)) else { return };
+        let ws = match remote.push_endpoint().await {
+            Ok(Some(ws)) => ws,
+            // No Client Push on this server: ETag checks (the endpoint is asked again now and then,
+            // in case the admin installs it).
+            _ => {
+                poll(Some(Duration::from_secs(30 * 60))).await;
+                continue;
+            }
+        };
+        let (ntx, mut nrx) = tokio::sync::mpsc::unbounded_channel::<()>();
+        let ready = ntx.clone();
+        let listening = remote.push_listen(
+            &ws,
+            // Signed in: catch up with what changed while not connected.
+            move || {
+                let _ = ready.send(());
+            },
+            move || {
+                let _ = ntx.send(());
+            },
+        );
+        let checking = async {
+            loop {
+                let _ = tokio::time::timeout(PUSH_CHECK, nrx.recv()).await;
+                // Messages come in bursts (someone uploading many files): one check after them.
+                while let Ok(Some(())) = tokio::time::timeout(Duration::from_secs(1), nrx.recv()).await {}
+                let _ = check(&tx).await;
+            }
+        };
+        tokio::select! {
+            r = listening => {
+                if let Err(e) = r {
+                    crate::diag::log("sync", &format!("{}: Client Push ended ({e}); checking every 30 s", p.name));
+                }
+            }
+            _ = checking => {}
+        }
+        poll(Some(PUSH_RETRY)).await;
     }
 }
 
@@ -2257,7 +2383,7 @@ pub fn restart(app: &AppHandle) {
         return;
     }
     for p in pairs().into_iter().filter(|p| p.enabled) {
-        let task = schedule(app.clone(), p.id.clone(), p.on_change, p.local.clone());
+        let task = schedule(app.clone(), p.id.clone(), p.on_change, p.on_server, p.local.clone());
         tasks.insert(p.id, tauri::async_runtime::spawn(task));
     }
 }

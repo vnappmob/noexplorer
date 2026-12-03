@@ -106,10 +106,16 @@ function route(p: SyncPair, full = false) {
   </div>`;
 }
 
+/** Server changes are watched on Nextcloud only (folder ETags, Client Push). */
+function isNextcloud(p: SyncPair) {
+  return app.settings.profiles.find((x) => x.id === p.account)?.kind === "nextcloud";
+}
+
 /** When a pair runs, as chips. */
 function triggers(p: SyncPair) {
   const t: [string, string][] = [];
   if (p.on_change) t.push(["bolt", "On changes here"]);
+  if (p.on_server && isNextcloud(p)) t.push(["cloud", "On changes on the server"]);
   if (p.every_min) t.push(["clock", `Every ${p.every_min} min`]);
   if (p.at.length) t.push(["calendar", `Daily ${p.at.join(", ")}`]);
   if (!t.length) t.push(["play", "Only with Sync now"]);
@@ -261,6 +267,7 @@ function renderForm(body: HTMLElement, p: SyncPair) {
       "clock",
       "When",
       `${row("bolt", "When files change here", "A few seconds after the last change", `<input type="checkbox" class="switch" name="on_change"${p.on_change ? " checked" : ""} />`)}
+      ${row("cloud", "When files change on the server", "Nextcloud: at once with Client Push, else checked every 30 s", `<input type="checkbox" class="switch" name="on_server"${p.on_server ? " checked" : ""} />`)}
       ${row("clock", "Every … minutes", "Picks up changes on the server · 0 = off", `<input type="number" name="every_min" min="0" max="1440" value="${p.every_min}" />`)}
       ${row("calendar", "Daily at", "Times like 08:00, 20:30 (this computer's time)", `<input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" />`)}`,
       "Also when NoExplorer starts, and any time with Sync now",
@@ -345,6 +352,7 @@ function readForm(f: HTMLFormElement): SyncPair {
     bucket: val("bucket"),
     prefix: folder && !folder.endsWith("/") ? `${folder}/` : folder,
     on_change: (f.elements.namedItem("on_change") as HTMLInputElement).checked,
+    on_server: (f.elements.namedItem("on_server") as HTMLInputElement).checked,
     every_min: Math.max(0, Math.min(1440, Number(val("every_min")) || 0)),
     at: val("at")
       .split(/[,\s]+/)
@@ -512,6 +520,7 @@ function newPair() {
     prefix: view?.cwd ?? "",
     enabled: true,
     on_change: true,
+    on_server: true,
     every_min: 15,
     at: [],
     direction: "both",

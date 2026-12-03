@@ -197,6 +197,8 @@ export type SyncPair = {
   prefix: string;
   enabled: boolean;
   on_change: boolean;
+  /** Run when files change on the server (Nextcloud: Client Push, else its folder ETag every 30 s). */
+  on_server: boolean;
   every_min: number;
   at: string[];
   /** Which way files go: both, this computer → server only, server → this computer only. */
