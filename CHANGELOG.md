@@ -6,6 +6,12 @@ versions: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **A redesigned Sync folders window: icons first, explanations on hover.** Each pair is one
+  compact row (status ring, both folders, last run, when it runs as small icons, Sync now, ⋯,
+  on/off). Every explanation moved into a [?] or an icon's tooltip. Picking the server folder is a
+  real folder browser: account and bucket chips, a breadcrumb with Up, type a path, New folder,
+  and the folder that's open is the one that syncs. The steps show as a stepper; Direction is three
+  big buttons with what the first sync does as icon chips; the name comes last.
 - **Setting up a sync pair: folders, then what differs, then the rules.** The form has three
   steps. **Folders**: pick the server folder from its list (that's also the connection test).
   **Compare**: both folders are compared first (the same, only here, only on the server,

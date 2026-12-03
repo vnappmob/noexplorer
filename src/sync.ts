@@ -1,12 +1,12 @@
 // Sync folders (experimental "sync", sync.rs): pairs of a local folder and a remote folder, run by
 // the backend on folder changes, every N minutes and at daily times, also while the window is
-// hidden. This module is the window to add, edit and run pairs, "Choose what syncs" (a folder tree
-// with Sync / Only on the server / Only on this computer), the Versions list with Restore, the
-// left pane's right-click items for files in a pair, and the ☁ rows of files kept only on the
-// server. Only a mass deletion waits for the user; everything else is decided and recoverable.
-// Each pair has a detail view: Overview (is it 100% in sync? Verify), Problems (failed files,
-// waiting deletions, differences the check found, with Fix), Activity (every run, file by file)
-// and Versions.
+// hidden. This module is the Sync window: the list of pairs, a pair's detail view (Overview,
+// Problems, Activity, Versions), and the pair form in three steps (Folders with a server folder
+// browser, Compare with "Choose what syncs", Rules). Also the left pane's right-click items for
+// files in a pair and the ☁ rows of files kept only on the server.
+//
+// Look: icons first, few words. Every explanation lives in a [?] (`help()`) or an icon's tooltip
+// (`data-tip`), shown by one tooltip element (`tipOn`), never as paragraphs in the window.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -32,7 +32,7 @@ import type {
   SyncTreeRow,
   SyncVersion,
 } from "./types";
-import { $, esc, fail, fmtSize, plural, toast } from "./util";
+import { $, askText, esc, fail, fmtSize, plural, toast } from "./util";
 
 let list: SyncPairView[] = [];
 /** The pair being edited (form shown), or null for the list. */
@@ -43,42 +43,23 @@ let detail: { id: string; tab: Tab; rel: string } | null = null;
 /** Runs expanded in the Activity tab (by start time). */
 const openRuns = new Set<number>();
 
-const accountName = (id: string) => app.settings.profiles.find((p) => p.id === id)?.name ?? "Removed account";
+const profileOf = (id: string) => app.settings.profiles.find((p) => p.id === id);
+const accountName = (id: string) => profileOf(id)?.name ?? "Removed account";
 const baseName = (p: string) =>
   p
     .replace(/[\\/]+$/, "")
     .split(/[\\/]/)
     .pop() || p;
-const remotePath = (p: SyncPair) => `${accountName(p.account)} · ${p.bucket}/${p.prefix}`;
+const fileOf = (rel: string) => rel.split("/").pop() || rel;
+const dirOf = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
+/** The server side as one line: account · bucket / folder (no bucket for one-root accounts). */
+const serverPath = (p: Pick<SyncPair, "account" | "bucket" | "prefix">) => {
+  const box = hasContainers(profileOf(p.account)) && p.bucket ? `${p.bucket}/` : "/";
+  return `${accountName(p.account)} · ${box}${p.prefix}`;
+};
 const pendingCount = () => list.reduce((n, p) => n + p.pending.length, 0);
 const issueCount = () => list.reduce((n, p) => n + p.issues, 0);
-
-/** A pair's state in a few words, for its card and the detail header. */
-function statusOf(p: SyncPairView): { kind: "ok" | "warn" | "err" | "busy" | "idle"; title: string; sub: string } {
-  if (p.running) return { kind: "busy", title: "Syncing…", sub: "" };
-  if (p.pending.length)
-    return { kind: "err", title: `${plural(p.pending.length, "deletion")} wait for you`, sub: "See Problems" };
-  if (p.issues)
-    return { kind: "err", title: `${plural(p.issues, "file")} couldn't sync`, sub: "Retried automatically" };
-  if (p.last && !p.last.ok) return { kind: "err", title: "Last run failed", sub: p.last.text };
-  if (!p.last) return { kind: "idle", title: "Never synced", sub: "" };
-  if (p.checked && p.check_problems)
-    return { kind: "warn", title: `Last check found ${plural(p.check_problems, "difference")}`, sub: "See Problems" };
-  const files = `${plural(p.files, "file")} in sync`;
-  if (p.checked && p.checked >= (p.changed ?? 0))
-    return { kind: "ok", title: "100% in sync", sub: `${files} · verified ${when(p.checked)}` };
-  return {
-    kind: "ok",
-    title: "In sync",
-    sub: p.checked ? `${files} · last verified ${when(p.checked)}` : `${files} · not verified yet`,
-  };
-}
-
-const STATUS_ICON = { ok: "check", warn: "info", err: "alert", busy: "refresh", idle: "clock" } as const;
-function statusChip(p: SyncPairView) {
-  const s = statusOf(p);
-  return `<span class="sy-st ${s.kind}" title="${esc(s.sub)}">${icon(STATUS_ICON[s.kind])}${esc(s.title)}</span>`;
-}
+const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
 
 function when(t: number) {
   const m = Math.round((Date.now() - t) / 60000);
@@ -91,41 +72,119 @@ function when(t: number) {
         : new Date(t).toLocaleString();
 }
 
+// ---------- small building blocks ----------
+
+/** A [?] that explains something on hover or focus. */
+const help = (text: string) =>
+  `<span class="sy-help" tabindex="0" role="img" aria-label="${esc(text)}" data-tip="${esc(text)}">${icon("help")}</span>`;
+
+/** An icon-only button; its name is its tooltip. */
+const ib = (act: string, ic: string, tip: string, extra = "") =>
+  `<button type="button" class="ib" data-act="${act}" data-tip="${esc(tip)}" aria-label="${esc(tip)}" ${extra}>${icon(ic)}</button>`;
+
+/** A section: icon, a word or two, a [?], and tools on the right. */
+const sec = (ic: string, title: string, inner: string, o: { tip?: string; tools?: string; cls?: string } = {}) =>
+  `<section class="sy-sec${o.cls ? ` ${o.cls}` : ""}">
+    <header class="sy-sechead">${icon(ic)}<b>${title}</b>${o.tip ? help(o.tip) : ""}<span class="spacer"></span>${o.tools ?? ""}</header>
+    ${inner}
+  </section>`;
+
+/** A count with an icon (a stat chip); its meaning is its tooltip. */
+const stat = (ic: string, n: number | string, label: string, o: { cls?: string; sub?: string; short?: string } = {}) =>
+  `<div class="sy-stat${o.cls ? ` ${o.cls}` : ""}" data-tip="${esc(label)}${o.sub ? ` · ${esc(o.sub)}` : ""}">
+    <span class="sy-stat-ic">${icon(ic)}</span>
+    <span class="sy-stat-t"><b>${typeof n === "number" ? n.toLocaleString() : esc(n)}</b><small>${esc(o.short ?? label)}</small></span>
+  </div>`;
+
+// ---------- the one tooltip ----------
+
+let tipTimer = 0;
+function tipOn(el: HTMLElement) {
+  const tip = document.getElementById("sy-tip");
+  const text = el.dataset.tip;
+  if (!tip || !text) return;
+  clearTimeout(tipTimer);
+  tipTimer = window.setTimeout(
+    () => {
+      tip.textContent = text;
+      tip.hidden = false;
+      const r = el.getBoundingClientRect();
+      const t = tip.getBoundingClientRect();
+      const below = r.bottom + 8 + t.height < innerHeight;
+      tip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8))}px`;
+      tip.style.top = `${below ? r.bottom + 8 : r.top - t.height - 8}px`;
+    },
+    el.classList.contains("sy-help") ? 0 : 350,
+  );
+}
+function tipOff() {
+  clearTimeout(tipTimer);
+  const tip = document.getElementById("sy-tip");
+  if (tip) tip.hidden = true;
+}
+
+// ---------- status ----------
+
+type Kind = "ok" | "warn" | "err" | "busy" | "idle";
+/** A pair's state in a few words, for its row and the detail header. */
+function statusOf(p: SyncPairView): { kind: Kind; title: string; sub: string } {
+  if (p.running) return { kind: "busy", title: "Syncing…", sub: "" };
+  if (p.pending.length)
+    return { kind: "err", title: `${plural(p.pending.length, "deletion")} to confirm`, sub: "See Problems" };
+  if (p.issues) return { kind: "err", title: `${plural(p.issues, "file")} failed`, sub: "Retried automatically" };
+  if (p.last && !p.last.ok) return { kind: "err", title: "Last run failed", sub: p.last.text };
+  if (!p.last) return { kind: "idle", title: "Not synced yet", sub: "" };
+  if (p.checked && p.check_problems)
+    return { kind: "warn", title: `${plural(p.check_problems, "difference")} found`, sub: "See Problems" };
+  const files = `${plural(p.files, "file")}`;
+  if (p.checked && p.checked >= (p.changed ?? 0))
+    return { kind: "ok", title: "100% in sync", sub: `${files} · verified ${when(p.checked)}` };
+  return {
+    kind: "ok",
+    title: "In sync",
+    sub: `${files} · ${p.checked ? `verified ${when(p.checked)}` : "not verified"}`,
+  };
+}
+const STATUS_ICON: Record<Kind, string> = { ok: "check", warn: "info", err: "alert", busy: "refresh", idle: "clock" };
+
 const DIRS = {
-  both: ["Both ways", "swap", "Changes go both ways"],
-  up: ["Upload only", "arrowRight", "This computer → server; the server side is never changed"],
-  down: ["Download only", "arrowLeft", "Server → this computer; this side is never changed"],
+  both: ["Both ways", "swap", "Changes go both ways; edited on both sides → the newer edit wins"],
+  up: ["Upload", "arrowRight", "This computer → server only; the server side is never changed here"],
+  down: ["Download", "arrowLeft", "Server → this computer only; this computer's side is never changed"],
 } as const;
 const ARROW = { both: "⇄", up: "→", down: "←" };
 
-/** This computer → server, as two end chips with the direction between them. */
-function route(p: SyncPair, full = false) {
+/** This computer ⇄ server, one line: icons, folder names, full paths in the tooltips. */
+function route(p: SyncPair) {
   const [label, ic] = DIRS[p.direction];
-  return `<div class="sy-route">
-    <span class="sy-end" title="${esc(p.local)}">${icon("laptop")}<span>${esc(full ? p.local : baseName(p.local))}</span></span>
-    <span class="sy-dir" title="${label}">${icon(ic)}</span>
-    <span class="sy-end" title="${esc(remotePath(p))}">${icon("cloud")}<span>${esc(remotePath(p))}</span></span>
-  </div>`;
+  return `<span class="sy-route">
+    <span class="sy-end" data-tip="${esc(p.local)}">${icon("laptop")}<span>${esc(baseName(p.local))}</span></span>
+    <span class="sy-dir" data-tip="${label}">${icon(ic)}</span>
+    <span class="sy-end" data-tip="${esc(serverPath(p))}">${icon("cloud")}<span>${esc(serverPath(p))}</span></span>
+  </span>`;
 }
 
 /** Server changes are watched on Nextcloud only (folder ETags, Client Push). */
-function isNextcloud(p: SyncPair) {
-  return app.settings.profiles.find((x) => x.id === p.account)?.kind === "nextcloud";
-}
+const isNextcloud = (p: SyncPair) => profileOf(p.account)?.kind === "nextcloud";
 
-/** When a pair runs, as chips. */
+/** When a pair runs, as small icons (what each means is its tooltip). */
 function triggers(p: SyncPair) {
   const t: [string, string][] = [];
-  if (p.on_change) t.push(["bolt", "On changes here"]);
-  if (p.on_server && isNextcloud(p)) t.push(["cloud", "On changes on the server"]);
+  if (p.on_change) t.push(["bolt", "When files change here"]);
+  if (p.on_server && isNextcloud(p)) t.push(["cloud", "When files change on the server"]);
   if (p.every_min) t.push(["clock", `Every ${p.every_min} min`]);
-  if (p.at.length) t.push(["calendar", `Daily ${p.at.join(", ")}`]);
+  if (p.at.length) t.push(["calendar", `Daily at ${p.at.join(", ")}`]);
   if (!t.length) t.push(["play", "Only with Sync now"]);
   const chosen = Object.keys(p.modes ?? {}).length;
   if (chosen) t.push(["sliders", `${plural(chosen, "folder/file")} with its own place`]);
   if (p.skip.length) t.push(["filter", `Skips ${p.skip.join(", ")}`]);
-  return t.map(([i, l]) => `<span class="sy-chip">${icon(i)}${esc(l)}</span>`).join("");
+  return `<span class="sy-trig">${t.map(([i, l]) => `<span data-tip="${esc(l)}" aria-label="${esc(l)}">${icon(i)}</span>`).join("")}</span>`;
 }
+
+const RULES =
+  "Changed on one side → copied to the other. Changed on both → the newer edit wins. Deleted on one side → deleted on the other (many at once wait for you). Whatever is replaced or deleted is kept in Versions for 30 days. Empty folders aren't synced.";
+
+// ---------- the window ----------
 
 function dlg() {
   let d = document.getElementById("sync") as HTMLDialogElement | null;
@@ -136,41 +195,37 @@ function dlg() {
   d.innerHTML = `<div class="sy">
     <header class="sy-head">
       <span class="sy-logo">${icon("syncFolder")}</span>
-      <div class="sy-title"><b>Sync folders</b><small>Folders on this computer kept in step with a server</small></div>
+      <b class="sy-title">Sync folders</b>${help(RULES)}
       <span class="spacer"></span>
-      <button type="button" class="ib" data-close aria-label="Close">${icon("x")}</button>
+      <button type="button" class="ib" data-close data-tip="Close" aria-label="Close">${icon("x")}</button>
     </header>
     <div class="sy-body" id="sy-body"></div>
+    <div class="sy-tip" id="sy-tip" role="tooltip" hidden></div>
   </div>`;
   document.body.append(d);
   d.querySelector("[data-close]")!.addEventListener("click", () => d!.close());
   d.addEventListener("click", onClick);
   d.addEventListener("submit", onSubmit);
+  const tipped = (ev: Event) => (ev.target as HTMLElement).closest<HTMLElement>("[data-tip]");
+  d.addEventListener("pointerover", (ev) => {
+    const el = tipped(ev);
+    if (el) tipOn(el);
+    else tipOff();
+  });
+  d.addEventListener("focusin", (ev) => {
+    const el = tipped(ev);
+    if (el) tipOn(el);
+  });
+  d.addEventListener("pointerleave", tipOff);
+  d.addEventListener("focusout", tipOff);
+  d.addEventListener("pointerdown", tipOff);
+  d.addEventListener("scroll", tipOff, true);
+  d.addEventListener("close", tipOff);
   return d;
 }
 
-const pendBlock = (p: SyncPairView) =>
-  p.pending.length
-    ? `<section class="sy-card-sec err">
-        <h5>${icon("alert")} ${plural(p.pending.length, "file")} deleted on one side at once</h5>
-        <p class="sy-hint">That many at once usually means a disk or folder went missing, so they wait for you. Deleted copies are kept in Versions for 30 days.</p>
-        <ul class="sy-files">${p.pending
-          .slice(0, 50)
-          .map((x) =>
-            fileRow(
-              x.rel,
-              `${x.side === "remote" ? "Deleted here, still on the server" : "Deleted on the server, still here"} · ${fmtSize(x.size)}`,
-            ),
-          )
-          .join("")}${p.pending.length > 50 ? `<li class="sy-more">… and ${p.pending.length - 50} more</li>` : ""}</ul>
-        <div class="sy-btns">
-          <button type="button" class="danger" data-act="delete" data-id="${p.id}">${icon("trash")} Delete them on the other side too</button>
-          <button type="button" data-act="keep" data-id="${p.id}">${icon("history")} Keep them (copy back)</button>
-        </div>
-      </section>`
-    : "";
-
 function render(): void | Promise<void> {
+  tipOff();
   const body = $("sy-body");
   if (editing) return renderForm(body, editing);
   if (detail) return renderDetail(body, detail);
@@ -178,177 +233,296 @@ function render(): void | Promise<void> {
     body.innerHTML = `<div class="sy-hello">
       <div class="sy-hello-art"><span>${icon("laptop")}</span><i>${icon("swap")}</i><span>${icon("cloud")}</span></div>
       <b>Keep a folder in sync with a server</b>
-      <p>Pick a folder on this computer and one on a server. Changes on either side are copied to the other, on changes, on a timer or at set times.</p>
-      <button type="button" class="primary" data-act="new">${icon("plus")} New sync pair</button>
-    </div>
-    ${note()}`;
+      <small>Or right-click a folder in either pane ${help("Right-click a folder → New sync pair with this folder…: that folder and the one the other pane shows start the pair.")}</small>
+      <button type="button" class="primary" data-act="new">${icon("plus")}New pair</button>
+    </div>`;
     return;
   }
-  const items = list
+  const rows = list
     .map((p) => {
       const s = statusOf(p);
-      const last = p.running ? "Syncing now…" : p.last ? `${p.last.text} · ${when(p.last.at)}` : "Never synced";
-      return `<li class="sy-pair${p.enabled ? "" : " off"}">
-        <div class="sy-pair-top">
-          <span class="sy-avatar ${s.kind}">${icon(STATUS_ICON[s.kind])}</span>
-          <button type="button" class="sy-open" data-act="details" data-id="${p.id}" title="Details">
-            <b>${esc(p.name)}</b>${route(p)}
-          </button>
-          <label class="sy-on" title="${p.enabled ? "On" : "Paused"}"><input type="checkbox" class="switch" data-act="toggle" data-id="${p.id}" aria-label="Sync ${esc(p.name)}"${p.enabled ? " checked" : ""} /></label>
-        </div>
-        <div class="sy-pair-state">
-          ${statusChip(p)}
-          <small class="${p.last && !p.last.ok ? "sy-err" : ""}">${icon("history")}${esc(last)}</small>
-        </div>
-        <div class="sy-pair-foot">
-          <div class="sy-chips">${triggers(p)}</div>
-          <span class="spacer"></span>
-          <button type="button" class="ib" data-act="show" data-id="${p.id}" title="Show both folders" aria-label="Show both folders">${icon("folder")}</button>
-          <button type="button" class="ib" data-act="edit" data-id="${p.id}" title="Edit" aria-label="Edit">${icon("pencil")}</button>
-          <button type="button" class="ib" data-act="remove" data-id="${p.id}" title="Remove pair" aria-label="Remove pair">${icon("trash")}</button>
-          <button type="button" class="primary sy-sm" data-act="now" data-id="${p.id}"${p.running ? " disabled" : ""}>${icon("refresh")}Sync now</button>
-        </div>
+      const last = p.running ? "now" : p.last ? when(p.last.at) : "";
+      return `<li class="sy-pair s-${s.kind}${p.enabled ? "" : " off"}">
+        <button type="button" class="sy-pair-main" data-act="details" data-id="${p.id}" aria-label="${esc(p.name)}: details">
+          <span class="sy-ring">${icon(STATUS_ICON[s.kind])}</span>
+          <span class="sy-pair-t">
+            <b>${esc(p.name)}</b>
+            ${route(p)}
+            <span class="sy-pair-meta">
+              <span class="sy-state" data-tip="${esc(s.sub || s.title)}">${esc(s.title)}${last ? ` · ${esc(last)}` : ""}</span>
+              ${triggers(p)}
+            </span>
+          </span>
+        </button>
+        <span class="sy-pair-act">
+          ${ib("now", "refresh", "Sync now", `data-id="${p.id}"${p.running ? " disabled" : ""}`)}
+          ${ib("pair-menu", "more", "More", `data-id="${p.id}"`)}
+          <label class="sy-on" data-tip="${p.enabled ? "On · click to pause" : "Paused · click to turn on"}"><input type="checkbox" class="switch" data-act="toggle" data-id="${p.id}" aria-label="Sync ${esc(p.name)}"${p.enabled ? " checked" : ""} /></label>
+        </span>
       </li>`;
     })
     .join("");
-  body.innerHTML = `<div class="sy-listhead">
-      <b>${plural(list.length, "pair")}</b>
+  body.innerHTML = `<div class="sy-listbar">
+      <b>Pairs</b><span class="sy-count">${list.length}</span>
       <span class="spacer"></span>
-      <button type="button" class="primary sy-sm" data-act="new">${icon("plus")}New sync pair</button>
+      <button type="button" class="primary sy-new" data-act="new" data-tip="New sync pair · or right-click a folder in either pane">${icon("plus")}New pair</button>
     </div>
-    <ul class="sy-list">${items}</ul>
-    ${note()}`;
+    <ul class="sy-list">${rows}</ul>`;
 }
 
-const note = () =>
-  `<p class="sy-note">${icon("info")}<span>Changed on one side → copied to the other. Changed on both → the newer edit wins. Deleted on one side → deleted on the other. Whatever is replaced or deleted is kept in Versions for 30 days (compressed). Empty folders aren't synced.</span></p>`;
+/** A pair's ⋯ menu (list and detail view). */
+function pairMenu(anchor: HTMLElement, p: SyncPairView) {
+  openMenu(anchor, [
+    { label: "Show both folders", icon: "folder", run: () => showBoth(p) },
+    { label: "Edit", icon: "pencil", run: () => editPair(p) },
+    { label: "Verify", icon: "shield", run: () => act("verify", p) },
+    { label: "Versions", icon: "archive", run: () => openVersions(p.id) },
+    { sep: true },
+    { label: "Remove pair", icon: "trash", run: () => act("remove", p) },
+  ]);
+}
 
-const opt = (v: string, label: string, on: boolean) =>
-  `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
+const showBoth = (p: SyncPair) => Promise.all([local.go(p.local), openRemote(p.account, p.bucket, p.prefix)]);
+
+function editPair(p: SyncPair) {
+  editing = { ...p, modes: { ...(p.modes ?? {}) } };
+  detail = null;
+  step = 1;
+  rb.key = "";
+  render();
+}
+
+async function refresh() {
+  try {
+    list = await invoke<SyncPairView[]>("sync_pairs");
+  } catch (e) {
+    return fail(e);
+  }
+  const n = pendingCount();
+  const bad = issueCount();
+  const b = $("btn-sync");
+  b.classList.toggle("badge", n + bad > 0);
+  b.title = n
+    ? `Sync folders: ${plural(n, "deletion")} to confirm`
+    : bad
+      ? `Sync folders: ${plural(bad, "file")} failed`
+      : "Sync folders";
+  // The form keeps its own state: only the list and the detail view follow the backend.
+  if (document.getElementById("sync")?.hasAttribute("open") && !editing) render();
+}
+
+/** Actions on a pair that ask, run and report (buttons and menus). */
+async function act(a: string, p: SyncPairView, t?: HTMLElement) {
+  try {
+    if (a === "now") toast(`“${p.name}”: ${await invoke<string>("sync_now", { id: p.id })}`);
+    else if (a === "verify") {
+      const run = invoke<SyncCheck>("sync_verify", { id: p.id });
+      await refresh(); // shows "Syncing…"
+      const c = await run;
+      const bad = c.problems.length + c.more;
+      toast(
+        bad
+          ? `“${p.name}”: ${plural(bad, "file")} not in sync (see Problems)`
+          : `“${p.name}”: 100% in sync, ${plural(c.in_sync, "file")} checked`,
+        bad > 0,
+      );
+      if (detail?.id === p.id) detail = { ...detail, tab: bad ? "problems" : "overview" };
+    } else if (a === "repair" || a === "repair-all") {
+      const rels =
+        a === "repair"
+          ? [t?.dataset.rel ?? ""]
+          : (status?.check?.problems ?? []).filter((x) => x.kind === "differs").map((x) => x.rel);
+      const what = rels.length === 1 ? `“${fileOf(rels[0])}”` : plural(rels.length, "file");
+      if (!confirm(`Compare ${what} again and sync? The newer copy wins; the other is kept in Versions.`)) return;
+      await invoke("sync_repair", { id: p.id, rels });
+      toast("Syncing those files again…");
+    } else if (a === "reveal") {
+      const dir = dirOf(t?.dataset.rel ?? "");
+      dlg().close();
+      await local.go(dir ? `${p.local.replace(/[\\/]+$/, "")}/${dir}` : p.local);
+    } else if (a === "restore") {
+      const v = (await invoke<SyncVersion[]>("sync_versions", { id: p.id })).find((x) => x.id === t?.dataset.v);
+      if (!v) return;
+      const at = new Date(v.at).toLocaleString();
+      if (!confirm(`Restore “${fileOf(v.rel)}” from ${at}? The copy there now is kept in Versions.`)) return;
+      toast(await invoke<string>("sync_restore", { id: p.id, version: v.id }));
+    } else if (a === "remove") {
+      if (!confirm(`Stop syncing “${p.name}”? No files are deleted; its versions on this computer go to the Trash.`))
+        return;
+      list = await invoke("sync_remove", { id: p.id });
+      if (detail?.id === p.id) detail = null;
+    } else if (a === "delete" || a === "keep") {
+      const msg =
+        a === "delete"
+          ? `Delete ${plural(p.pending.length, "file")} on the other side too? Their copies are kept in Versions for 30 days.`
+          : `Copy ${plural(p.pending.length, "file")} back to where they were deleted?`;
+      if (!confirm(msg)) return;
+      toast(`“${p.name}”: ${await invoke<string>("sync_resolve", { id: p.id, delete: a === "delete" })}`);
+    }
+  } catch (e) {
+    fail(e);
+  }
+  await refresh();
+  render();
+}
+
+async function onClick(ev: Event) {
+  const t = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
+  if (!t) return;
+  const p = list.find((x) => x.id === t.dataset.id);
+  const a = t.dataset.act!;
+  try {
+    if (a === "new") return newPair();
+    if (a === "cancel") {
+      editing = null;
+      return render();
+    }
+    if (a === "back") {
+      detail = null;
+      return render();
+    }
+    if (a === "tab" && detail) {
+      detail = { ...detail, tab: t.dataset.tab as Tab, rel: "" };
+      return render();
+    }
+    if (a === "run") {
+      const at = Number(t.dataset.at);
+      if (!openRuns.delete(at)) openRuns.add(at);
+      return render();
+    }
+    // The form
+    if (a === "step") return goStep(Number(t.dataset.step));
+    if (a === "next") return goStep(step + 1);
+    if (a === "prev") return goStep(step - 1);
+    if (a === "rescan") return void ensureScan(true);
+    if (a === "tree-toggle") return toggleTree(t.dataset.rel ?? "");
+    if (a === "tree-mode") return setTreeMode(t.dataset.rel ?? "", t.dataset.mode as SyncMode);
+    if (a === "only-diff") {
+      tree.onlyDiff = !tree.onlyDiff;
+      t.classList.toggle("on", tree.onlyDiff);
+      t.setAttribute("aria-pressed", String(tree.onlyDiff));
+      return drawTree();
+    }
+    if (a === "dir") return setDirection(t.dataset.dir as SyncPair["direction"]);
+    if (a === "pick-local" || a === "from-left") return pickLocal(a);
+    if (a === "rb-go") return browseTo(t.dataset.key ?? "");
+    if (a === "rb-up") return browseTo(upOf(formPair()?.prefix ?? ""));
+    if (a === "rb-edit") return editServerPath();
+    if (a === "rb-new") return newServerFolder();
+    if (a === "rb-reload") return void loadBrowser(true);
+    if (a === "rb-right") return fromRightPane();
+    if (a === "rb-account") return accountMenu(t);
+    if (a === "rb-bucket") return bucketMenu(t);
+    // Pairs
+    if (!p) return;
+    if (a === "toggle") {
+      list = await invoke("sync_save", { pair: { ...p, enabled: (t as HTMLInputElement).checked } });
+      return render();
+    }
+    if (a === "pair-menu") return pairMenu(t, p);
+    if (a === "details") {
+      detail = { id: p.id, tab: "overview", rel: "" };
+      return render();
+    }
+    if (a === "all-versions") {
+      detail = { id: p.id, tab: "versions", rel: "" };
+      return render();
+    }
+    return act(a, p, t);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+// ---------- the pair form ----------
 
 /** The form's step: 1 = the two folders (and that the server answers), 2 = how they compare and
  *  what syncs, 3 = the rules. Connection first, then the differences, then the rules. */
 let step: 1 | 2 | 3 = 1;
 const STEPS = [
-  ["folder", "Folders"],
-  ["compare", "Compare"],
-  ["sliders", "Rules"],
+  ["folder", "Folders", "Pick the folder on this computer and the one on the server"],
+  ["compare", "Compare", "See what differs and choose what syncs"],
+  ["sliders", "Rules", "Direction, when it runs, and a name"],
 ] as const;
 
 function renderForm(body: HTMLElement, p: SyncPair) {
-  const accounts = app.settings.profiles.map((x) => opt(x.id, x.name, x.id === p.account)).join("");
-  const sec = (ic: string, title: string, inner: string, sub = "") =>
-    `<section class="sy-card-sec"><h5>${icon(ic)} ${title}${sub ? `<small>${sub}</small>` : ""}</h5>${inner}</section>`;
-  const row = (ic: string, title: string, sub: string, control: string) =>
-    `<label class="sy-row"><span class="sy-row-ic">${icon(ic)}</span><span class="sy-row-t">${title}<small>${sub}</small></span>${control}</label>`;
-  body.innerHTML = `<form class="sy-form" id="sy-form">
-    <div class="sy-formhead">
-      <button type="button" class="ib" data-act="cancel" aria-label="Back">${icon("arrowLeft")}</button>
-      <input name="name" class="sy-namein" value="${esc(p.name)}" placeholder="Name this pair (e.g. Photos)" spellcheck="false" aria-label="Name" />
+  const row = (ic: string, title: string, tip: string, control: string) =>
+    `<label class="sy-row"><span class="sy-row-ic">${icon(ic)}</span><span class="sy-row-t">${title}</span>${help(tip)}<span class="spacer"></span>${control}</label>`;
+  const sw = (name: string, on: boolean) =>
+    `<input type="checkbox" class="switch" name="${name}"${on ? " checked" : ""} />`;
+  body.innerHTML = `<form class="sy-form" id="sy-form" autocomplete="off">
+    <input type="hidden" name="local" value="${esc(p.local)}" />
+    <input type="hidden" name="account" value="${esc(p.account)}" />
+    <input type="hidden" name="bucket" value="${esc(p.bucket)}" />
+    <input type="hidden" name="prefix" value="${esc(p.prefix)}" />
+    <input type="hidden" name="direction" value="${p.direction}" />
+    <div class="sy-formtop">
+      ${ib("cancel", "arrowLeft", "Back to the pairs")}
+      <b>${p.id ? esc(p.name) : "New pair"}</b>
+      <span class="spacer"></span>
+      <ol class="sy-stepper">${STEPS.map(
+        ([ic, l, tip], i) =>
+          `<li data-step="${i + 1}"><button type="button" data-act="step" data-step="${i + 1}" data-tip="${tip}" aria-label="Step ${i + 1}: ${l}"><span class="sy-dot">${icon(ic)}</span><small>${l}</small></button></li>`,
+      ).join("")}</ol>
     </div>
-    <nav class="sy-tabs sy-steps" aria-label="Steps">${STEPS.map(
-      ([ic, l], i) =>
-        `<button type="button" class="sy-tab" data-act="step" data-step="${i + 1}"><span class="sy-stepn">${i + 1}</span>${icon(ic)}${l}</button>`,
-    ).join("")}</nav>
 
     <div class="sy-step" data-step="1">
-    ${sec(
-      "laptop",
-      "This computer",
-      `<div class="sy-endbox">
-        <input name="local" value="${esc(p.local)}" placeholder="Choose a folder…" readonly />
-        <div class="sy-btns">
-          <button type="button" data-act="pick-local">${icon("folder")}Choose…</button>
-          <button type="button" data-act="from-left" title="The folder the left pane shows">${icon("arrowLeft")}Left pane</button>
-        </div>
-      </div>`,
-    )}
-    ${sec(
-      "cloud",
-      "Server",
-      `<div class="sy-endbox">
-        <div class="sy-line">
-          <select name="account" aria-label="Account">${accounts || opt("", "No accounts yet", true)}</select>
-          <select name="bucket" aria-label="Bucket"><option>${esc(p.bucket)}</option></select>
-        </div>
-        <div class="sy-line">
-          <input name="prefix" value="${esc(p.prefix)}" placeholder="Folder (empty = the top)" spellcheck="false" aria-label="Folder on the server" />
-          <button type="button" data-act="from-right" title="The folder the focused remote view shows">${icon("arrowRight")}Right pane</button>
-        </div>
-        <div class="sy-rb" id="sy-rb"></div>
-      </div>`,
-      "Pick the folder below, or type its path",
-    )}
+      <div class="sy-ends">
+        <div class="sy-endcard" id="sy-here"></div>
+        <span class="sy-endsdir" id="sy-endsdir">${icon(DIRS[p.direction][1])}</span>
+        <div class="sy-endcard" id="sy-there"></div>
+      </div>
+      ${sec("cloud", "Server folder", `<div class="sy-rb" id="sy-rb"></div>`, {
+        tip: "Click a folder to open it; the folder that's open is the one that syncs. A folder that isn't on the server yet is made by the first sync.",
+        tools: `${ib("rb-right", "arrowRight", "Use the folder the right pane shows")}${ib("rb-new", "folderPlus", "New folder here")}${ib("rb-reload", "refresh", "Reload")}`,
+      })}
     </div>
 
     <div class="sy-step" data-step="2">
       <div id="sy-scan"></div>
-      ${sec(
-        "tree",
-        "Choose what syncs",
-        `<div class="sy-treebar">
-          <div class="sy-legend-modes">${MODES.map(([, l, ic, d]) => `<span title="${d}">${icon(ic)}${l}</span>`).join("")}</div>
-          <span class="spacer"></span>
-          <label class="sy-onlydiff"><input type="checkbox" id="sy-onlydiff"${tree.onlyDiff ? " checked" : ""} /> Only differences</label>
-        </div>
-        <div class="sy-tree" id="sy-tree"></div>
-        ${row("filter", "Skip", "Names or patterns, comma-separated; <code>build/*</code> = from the top", `<input name="skip" value="${esc(p.skip.join(", "))}" placeholder="*.tmp, node_modules" spellcheck="false" />`)}
-        <p class="sy-hint">A folder's choice applies to everything inside it. <b>Only on the server</b>: the copy here goes to the Trash once the server copy is checked; it still shows in the left pane with ☁. <b>Only on this computer</b>: never uploaded; a copy already on the server goes into Versions.</p>`,
-      )}
+      ${sec("tree", "What syncs", `<div class="sy-tree" id="sy-tree"></div>`, {
+        tip: "Each row: Sync (both sides), Only on the server (the copy here goes to the Trash once the server copy is checked; it shows in the left pane with ☁), or Only on this computer (never uploaded; a server copy goes into Versions). A folder's choice applies to everything inside it.",
+        tools: `<button type="button" class="ib${tree.onlyDiff ? " on" : ""}" data-act="only-diff" aria-pressed="${tree.onlyDiff}" data-tip="Only differences" aria-label="Only differences">${icon("filter")}</button>`,
+      })}
+      <label class="sy-skip">${icon("x")}<input name="skip" value="${esc(p.skip.join(", "))}" placeholder="Skip: *.tmp, node_modules" spellcheck="false" aria-label="Skip" />${help("Names or patterns never synced, comma-separated. With a slash they match from the top: build/*")}</label>
     </div>
 
     <div class="sy-step" data-step="3">
-    ${sec(
-      "sliders",
-      "Direction",
-      `<div class="sy-seg sy-dirs" role="radiogroup" aria-label="Direction">${(["both", "up", "down"] as const)
-        .map(
-          (d) =>
-            `<label title="${DIRS[d][2]}"><input type="radio" name="direction" value="${d}"${p.direction === d ? " checked" : ""} />${icon(DIRS[d][1])}<span>${DIRS[d][0]}</span></label>`,
-        )
-        .join("")}</div>
-      <div id="sy-first"></div>`,
-      "Edited on both sides → the newer edit wins; replaced or deleted files go to Versions for 30 days",
-    )}
-    ${sec(
-      "clock",
-      "When",
-      `${row("bolt", "When files change here", "A few seconds after the last change", `<input type="checkbox" class="switch" name="on_change"${p.on_change ? " checked" : ""} />`)}
-      ${row("cloud", "When files change on the server", "Nextcloud: at once with Client Push, else checked every 30 s", `<input type="checkbox" class="switch" name="on_server"${p.on_server ? " checked" : ""} />`)}
-      ${row("clock", "Every … minutes", "Picks up changes on the server · 0 = off", `<input type="number" name="every_min" min="0" max="1440" value="${p.every_min}" />`)}
-      ${row("calendar", "Daily at", "Times like 08:00, 20:30 (this computer's time)", `<input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" />`)}`,
-      "Also when NoExplorer starts, and any time with Sync now",
-    )}
+      ${sec(
+        "swap",
+        "Direction",
+        `<div class="sy-dirs" role="radiogroup" aria-label="Direction">${(["both", "up", "down"] as const)
+          .map(
+            (d) =>
+              `<button type="button" role="radio" class="sy-dirbtn" data-act="dir" data-dir="${d}" aria-checked="${p.direction === d}" data-tip="${DIRS[d][2]}">${icon(DIRS[d][1])}<small>${DIRS[d][0]}</small></button>`,
+          )
+          .join("")}</div>
+        <div id="sy-first"></div>`,
+        { tip: "Replaced or deleted files go to Versions for 30 days, on both sides." },
+      )}
+      ${sec(
+        "clock",
+        "When",
+        `${row("bolt", "Changes here", "A few seconds after the last change on this computer", sw("on_change", p.on_change))}
+        ${row("cloud", "Changes on the server", "Nextcloud: at once with its Client Push app, otherwise the folder is checked every 30 s", sw("on_server", p.on_server))}
+        ${row("clock", "Every", "Minutes between full checks, which also pick up server changes · 0 = off", `<span class="sy-unit"><input type="number" name="every_min" min="0" max="1440" value="${p.every_min}" aria-label="Every … minutes" />min</span>`)}
+        ${row("calendar", "Daily at", "Times like 08:00, 20:30 (this computer's time)", `<input name="at" value="${esc(p.at.join(", "))}" placeholder="08:00, 20:30" spellcheck="false" aria-label="Daily at" />`)}`,
+        { tip: "Also when NoExplorer starts, and any time with Sync now." },
+      )}
+      ${sec("pencil", "Name", `<input name="name" class="sy-namein" value="${esc(p.name)}" placeholder="${esc(defaultName(p))}" spellcheck="false" aria-label="Name" />`)}
     </div>
 
-    <div class="sy-btns sy-formfoot">
+    <div class="sy-formfoot">
       <button type="button" data-act="prev" id="sy-prev">${icon("arrowLeft")}Back</button>
       <span class="spacer"></span>
-      <button type="button" data-act="cancel">Cancel</button>
       <button type="button" class="primary" data-act="next" id="sy-next">Next${icon("arrowRight")}</button>
-      <button type="submit" class="primary" id="sy-save">${icon("check")}Save${p.id ? "" : " and sync"}</button>
+      <button type="submit" class="primary" id="sy-save">${icon("check")}${p.id ? "Save" : "Save and sync"}</button>
     </div>
   </form>`;
   const f = body.querySelector<HTMLFormElement>("#sy-form")!;
-  const acct = f.elements.namedItem("account") as HTMLSelectElement;
-  acct.onchange = () => {
-    editing = { ...readForm(f), bucket: "", prefix: "" };
-    (f.elements.namedItem("prefix") as HTMLInputElement).value = "";
-    fillBuckets(f, "").then(foldersChanged);
-  };
-  (f.elements.namedItem("bucket") as HTMLSelectElement).onchange = () => {
-    (f.elements.namedItem("prefix") as HTMLInputElement).value = "";
-    foldersChanged();
-  };
-  fillBuckets(f, p.bucket).then(foldersChanged);
-  (f.elements.namedItem("prefix") as HTMLInputElement).onchange = () => foldersChanged();
   (f.elements.namedItem("skip") as HTMLInputElement).onchange = () => step === 2 && ensureScan();
-  ($("sy-onlydiff") as HTMLInputElement).onchange = (e) => {
-    tree.onlyDiff = (e.target as HTMLInputElement).checked;
-    drawTree();
-  };
-  // The arrow between the two folders follows the direction; so does what the first sync does.
-  f.querySelectorAll<HTMLInputElement>('input[name="direction"]').forEach((r) => (r.onchange = () => drawFirst()));
+  drawEnds();
+  fillBuckets(p.bucket).then(foldersChanged);
   showStep();
 }
 
@@ -357,7 +531,7 @@ function showStep() {
   const f = document.getElementById("sy-form") as HTMLFormElement | null;
   if (!f || !editing) return;
   f.querySelectorAll<HTMLElement>(".sy-step").forEach((el) => (el.hidden = Number(el.dataset.step) !== step));
-  f.querySelectorAll<HTMLElement>(".sy-steps .sy-tab").forEach((el) => {
+  f.querySelectorAll<HTMLElement>(".sy-stepper li").forEach((el) => {
     const n = Number(el.dataset.step);
     el.classList.toggle("on", n === step);
     el.classList.toggle("done", n < step);
@@ -380,20 +554,79 @@ function goStep(n: number) {
     return toast(scan.error ? "Fix the folders first" : "Wait for the comparison", true);
   step = Math.max(1, Math.min(3, n)) as 1 | 2 | 3;
   showStep();
-  document.querySelector(".sy-form")?.scrollIntoView({ block: "start" });
+  $("sy-body").scrollTop = 0;
 }
 
-/** The server folder browser on step 1: its sub-folders, to click through. Listing it is also
- *  the connection test: an error shows here, before anything is compared. */
-const rb = { key: "", rows: [] as Item[], error: "", busy: false };
+const formEl = () => document.getElementById("sy-form") as HTMLFormElement | null;
+function setField(name: string, value: string) {
+  const f = formEl();
+  if (f) (f.elements.namedItem(name) as HTMLInputElement).value = value;
+}
 
-async function loadBrowser() {
-  const box = document.getElementById("sy-rb");
+/** The two end cards on step 1: this computer's folder and the server's. */
+function drawEnds() {
   const p = formPair();
-  if (!box || !p) return;
-  if (!p.account) return void (box.innerHTML = "");
+  const here = document.getElementById("sy-here");
+  const there = document.getElementById("sy-there");
+  if (!p || !here || !there) return;
+  here.innerHTML = `<span class="sy-endlabel">${icon("laptop")}This computer</span>
+    <button type="button" class="sy-endpick${p.local ? "" : " empty"}" data-act="pick-local" data-tip="${esc(p.local || "Choose a folder")}">
+      <span class="sy-endico">${icon(p.local ? "folder" : "plus")}</span>
+      <span class="sy-endname"><b>${esc(p.local ? baseName(p.local) : "Choose a folder")}</b><small>${esc(p.local || "on this computer")}</small></span>
+    </button>
+    <span class="sy-endtools">${ib("from-left", "arrowLeft", "Use the folder the left pane shows")}</span>`;
+  const prof = profileOf(p.account);
+  there.innerHTML = `<span class="sy-endlabel">${icon("cloud")}Server</span>
+    <div class="sy-endpick sy-endshow">
+      <span class="sy-endico">${icon(p.prefix ? "folder" : "cloud")}</span>
+      <span class="sy-endname"><b>${esc(p.prefix ? baseName(p.prefix) : prof ? "Top folder" : "No account")}</b><small>${esc(prof ? serverPath(p) : "Add one in Settings → Accounts")}</small></span>
+    </div>
+    <span class="sy-endtools"></span>`;
+}
+
+function setDirection(d: SyncPair["direction"]) {
+  setField("direction", d);
+  document
+    .querySelectorAll<HTMLElement>(".sy-dirbtn")
+    .forEach((b) => b.setAttribute("aria-checked", String(b.dataset.dir === d)));
+  const end = document.getElementById("sy-endsdir");
+  if (end) end.innerHTML = icon(DIRS[d][1]);
+  drawFirst();
+}
+
+/** Choose… (the system folder picker) or the folder the left pane shows. */
+async function pickLocal(a: string) {
+  let dir: string | null = null;
+  if (a === "from-left") dir = local.cwd ?? null;
+  else
+    dir = (await pickDir({
+      directory: true,
+      defaultPath: formPair()?.local || local.cwd || undefined,
+      title: "Folder to sync",
+    })) as string | null;
+  if (!dir) return;
+  setField("local", dir);
+  drawEnds();
+  resetTree();
+}
+
+// ---------- the server folder browser (step 1) ----------
+
+/** Its listing is also the connection test: an error shows here, before anything is compared. */
+const rb = { key: "", rows: [] as Item[], error: "", busy: false, editing: false };
+
+const upOf = (prefix: string) => {
+  const parts = prefix.split("/").filter(Boolean);
+  parts.pop();
+  return parts.length ? `${parts.join("/")}/` : "";
+};
+
+async function loadBrowser(force = false) {
+  const p = formPair();
+  if (!p || !document.getElementById("sy-rb")) return;
+  if (!p.account) return drawBrowser();
   const key = `${p.account}|${p.bucket}|${p.prefix}`;
-  if (key !== rb.key) {
+  if (key !== rb.key || force) {
     rb.key = key;
     rb.busy = true;
     rb.error = "";
@@ -401,7 +634,7 @@ async function loadBrowser() {
     try {
       const rows = await invoke<Item[]>("list", { account: p.account, bucket: p.bucket, prefix: p.prefix });
       if (key !== rb.key) return;
-      rb.rows = rows.filter((e) => e.dir);
+      rb.rows = rows.filter((e) => e.dir && !e.name.startsWith(".")).sort((a, b) => a.name.localeCompare(b.name));
     } catch (e) {
       if (key !== rb.key) return;
       rb.rows = [];
@@ -417,21 +650,26 @@ function drawBrowser() {
   const box = document.getElementById("sy-rb");
   const p = formPair();
   if (!box || !p) return;
+  const prof = profileOf(p.account);
   const parts = p.prefix.split("/").filter(Boolean);
-  const crumbs = [`<button type="button" class="link" data-act="rb-go" data-key="">${icon("home")}Top</button>`]
-    .concat(
-      parts.map(
-        (n, i) =>
-          `<button type="button" class="link" data-act="rb-go" data-key="${esc(`${parts.slice(0, i + 1).join("/")}/`)}">${esc(n)}</button>`,
-      ),
-    )
-    .join(`<span class="sy-rb-sep">/</span>`);
-  const list = rb.busy
-    ? `<div class="sy-t-msg">Connecting…</div>`
+  const chip = (a: string, ic: string, label: string, tip: string) =>
+    `<button type="button" class="sy-chipbtn" data-act="${a}" data-tip="${esc(tip)}">${icon(ic)}<span>${esc(label)}</span>${icon("chevDown")}</button>`;
+  const crumbs = rb.editing
+    ? `<input class="sy-rb-path" id="sy-rb-path" value="${esc(p.prefix)}" placeholder="folder/sub-folder/" spellcheck="false" aria-label="Server folder path" />`
+    : [`<button type="button" class="sy-crumb" data-act="rb-go" data-key="" data-tip="Top">${icon("home")}</button>`]
+        .concat(
+          parts.map(
+            (n, i) =>
+              `<span class="sy-crumbsep">${icon("chevRight")}</span><button type="button" class="sy-crumb" data-act="rb-go" data-key="${esc(`${parts.slice(0, i + 1).join("/")}/`)}">${esc(n)}</button>`,
+          ),
+        )
+        .join("");
+  const rows = rb.busy
+    ? `<div class="sy-rb-msg"><span class="sy-spin">${icon("refresh")}</span>Connecting…</div>`
     : rb.error === "new"
-      ? `<div class="sy-t-msg">${icon("plus")} This folder isn't on the server yet: the first sync makes it.</div>`
+      ? `<div class="sy-rb-msg">${icon("plus")}New folder · made by the first sync</div>`
       : rb.error
-        ? `<div class="sy-t-msg sy-err">${icon("alert")} ${esc(rb.error)}</div>`
+        ? `<div class="sy-rb-msg err">${icon("alert")}<span>${esc(rb.error)}</span>${ib("rb-reload", "refresh", "Try again")}</div>`
         : rb.rows.length
           ? rb.rows
               .map(
@@ -439,44 +677,138 @@ function drawBrowser() {
                   `<button type="button" class="sy-rb-row" data-act="rb-go" data-key="${esc(e.key)}">${icon("folder")}<span>${esc(e.name.replace(/\/$/, ""))}</span>${icon("chevRight")}</button>`,
               )
               .join("")
-          : `<div class="sy-t-msg">${icon("check")} Connected · no folders inside</div>`;
-  box.innerHTML = `<div class="sy-rb-crumbs">${crumbs}</div><div class="sy-rb-list">${list}</div>`;
+          : `<div class="sy-rb-msg ok">${icon("check")}Connected · no folders inside</div>`;
+  box.innerHTML = `<div class="sy-rb-bar">
+      ${prof ? chip("rb-account", "cloud", prof.name, "Account") : `<span class="sy-rb-msg err">${icon("alert")}No account</span>`}
+      ${prof && hasContainers(prof) ? chip("rb-bucket", "bucket", p.bucket || "Choose…", "Bucket") : ""}
+    </div>
+    <div class="sy-rb-nav">
+      ${ib("rb-up", "arrowUp", "Up one folder", parts.length ? "" : "disabled")}
+      <div class="sy-crumbs">${crumbs}</div>
+      ${ib("rb-edit", rb.editing ? "check" : "pencil", rb.editing ? "Go" : "Type a path")}
+    </div>
+    <div class="sy-rb-list">${rows}</div>
+    <div class="sy-rb-here">${icon("check")}<span>Syncs with <b>${esc(p.prefix ? `/${p.prefix}` : "/ (top)")}</b></span></div>`;
+  const path = document.getElementById("sy-rb-path") as HTMLInputElement | null;
+  if (path) {
+    path.focus();
+    path.select();
+    path.onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        editServerPath();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        rb.editing = false;
+        drawBrowser();
+      }
+    };
+  }
 }
 
-/** The server folder browser: open `key` (also sets the pair's server folder). */
+/** Opens `key` in the browser; the open folder is the pair's server folder. */
 function browseTo(key: string) {
-  const f = document.getElementById("sy-form") as HTMLFormElement | null;
-  if (!f) return;
-  (f.elements.namedItem("prefix") as HTMLInputElement).value = key;
+  const k = key.replace(/^\/+/, "");
+  setField("prefix", k && !k.endsWith("/") ? `${k}/` : k);
+  rb.editing = false;
   foldersChanged();
 }
 
-/** Any folder changed: the browser follows, the comparison is out of date. */
+/** The pencil: type a path; again (or Enter) goes there. */
+function editServerPath() {
+  if (rb.editing) {
+    const v = (document.getElementById("sy-rb-path") as HTMLInputElement | null)?.value.trim() ?? "";
+    return browseTo(v);
+  }
+  rb.editing = true;
+  drawBrowser();
+}
+
+async function newServerFolder() {
+  const p = formPair();
+  if (!p?.account) return;
+  const name = (await askText("New folder on the server"))?.trim();
+  if (!name) return;
+  try {
+    await invoke("mkdir", { account: p.account, bucket: p.bucket, prefix: p.prefix, name });
+    browseTo(`${p.prefix}${name.replace(/^\/+|\/+$/g, "")}/`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+function fromRightPane() {
+  const view = remote.profile() ? remote : remotes.find((v) => v.profile());
+  if (!view) return toast("Open a remote folder on the right first", true);
+  setField("account", view.account);
+  setField("prefix", view.cwd);
+  fillBuckets(view.bucket).then(foldersChanged);
+}
+
+function accountMenu(anchor: HTMLElement) {
+  const cur = formPair()?.account;
+  openMenu(
+    anchor,
+    app.settings.profiles.map((x) => ({
+      label: x.name,
+      icon: "cloud",
+      iconClass: "acct-ico",
+      checked: x.id === cur,
+      run: () => {
+        if (x.id === cur) return;
+        setField("account", x.id);
+        setField("bucket", "");
+        setField("prefix", "");
+        fillBuckets("").then(foldersChanged);
+      },
+    })),
+    { search: app.settings.profiles.length > 8 ? "Find an account" : undefined },
+  );
+}
+
+function bucketMenu(anchor: HTMLElement) {
+  const p = formPair();
+  const all = (p && buckets.get(p.account)) ?? [];
+  openMenu(
+    anchor,
+    all.map((b) => ({
+      label: b.name,
+      icon: "bucket",
+      checked: b.name === p?.bucket,
+      run: () => {
+        setField("bucket", b.name);
+        setField("prefix", "");
+        foldersChanged();
+      },
+    })),
+    { search: all.length > 8 ? "Find a bucket" : undefined },
+  );
+}
+
+/** Any folder changed: the cards and the browser follow, the comparison is out of date. */
 function foldersChanged() {
+  drawEnds();
   loadBrowser();
   resetTree();
 }
 
 const buckets = new Map<string, BucketInfo[]>();
 
-/** Buckets of the chosen account; hidden for providers without containers (one root). */
-async function fillBuckets(f: HTMLFormElement, want: string) {
-  const id = (f.elements.namedItem("account") as HTMLSelectElement).value;
-  const sel = f.elements.namedItem("bucket") as HTMLSelectElement;
-  const prof = app.settings.profiles.find((x) => x.id === id);
-  sel.hidden = !hasContainers(prof);
+/** Buckets of the chosen account; one-root providers always use their one root. */
+async function fillBuckets(want: string) {
+  const id = formPair()?.account ?? "";
+  const prof = profileOf(id);
   if (!prof) return;
   try {
     if (!buckets.has(id)) buckets.set(id, await invoke<BucketInfo[]>("list_buckets", { account: id }));
   } catch (e) {
     return fail(e);
   }
-  if ((f.elements.namedItem("account") as HTMLSelectElement).value !== id) return; // changed meanwhile
-  const list = buckets.get(id)!;
+  if (formPair()?.account !== id) return; // changed meanwhile
+  const all = buckets.get(id)!;
   // Without containers the account has one root: always that, never a stale saved bucket name.
-  const pick = hasContainers(prof) ? want || prof.bucket || list[0]?.name || "" : (list[0]?.name ?? "");
-  sel.innerHTML = list.map((b) => opt(b.name, b.name, b.name === pick)).join("");
-  if (pick && !list.some((b) => b.name === pick)) sel.add(new Option(pick, pick, true, true));
+  setField("bucket", hasContainers(prof) ? want || prof.bucket || all[0]?.name || "" : (all[0]?.name ?? ""));
 }
 
 /** The pair as the form shows it now. */
@@ -502,127 +834,6 @@ function readForm(f: HTMLFormElement): SyncPair {
       .map((x) => x.trim())
       .filter(Boolean),
   };
-}
-
-async function refresh() {
-  try {
-    list = await invoke<SyncPairView[]>("sync_pairs");
-  } catch (e) {
-    return fail(e);
-  }
-  const n = pendingCount();
-  const bad = issueCount();
-  const b = $("btn-sync");
-  b.classList.toggle("badge", n + bad > 0);
-  b.title = n
-    ? `Sync folders: ${plural(n, "deletion")} wait for you`
-    : bad
-      ? `Sync folders: ${plural(bad, "file")} couldn't sync`
-      : "Sync folders";
-  if (document.getElementById("sync")?.hasAttribute("open")) render();
-}
-
-async function onClick(ev: Event) {
-  const t = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
-  if (!t) return;
-  const p = list.find((x) => x.id === t.dataset.id);
-  const act = t.dataset.act;
-  try {
-    if (act === "new") return newPair();
-    if (act === "cancel") {
-      editing = null;
-      return render();
-    }
-    if (act === "back") {
-      detail = null;
-      return render();
-    }
-    if (act === "tab" && detail) {
-      detail = { ...detail, tab: t.dataset.tab as Tab, rel: "" };
-      return render();
-    }
-    if (act === "run") {
-      const at = Number(t.dataset.at);
-      if (!openRuns.delete(at)) openRuns.add(at);
-      return render();
-    }
-    if (act === "tree-toggle") return toggleTree(t.dataset.rel ?? "");
-    if (act === "step") return goStep(Number(t.dataset.step));
-    if (act === "next") return goStep(step + 1);
-    if (act === "prev") return goStep(step - 1);
-    if (act === "rescan") return void ensureScan(true);
-    if (act === "rb-go") return browseTo(t.dataset.key ?? "");
-    if (act === "tree-mode") return setTreeMode(t.dataset.rel ?? "", t.dataset.mode as SyncMode);
-    const form = document.getElementById("sy-form") as HTMLFormElement | null;
-    if (form && (act === "pick-local" || act === "from-left" || act === "from-right")) return fillFrom(form, act);
-    if (!p) return;
-    if (act === "toggle")
-      list = await invoke("sync_save", { pair: { ...p, enabled: (t as HTMLInputElement).checked } });
-    else if (act === "now") toast(`“${p.name}”: ${await invoke<string>("sync_now", { id: p.id })}`);
-    else if (act === "show") await Promise.all([local.go(p.local), openRemote(p.account, p.bucket, p.prefix)]);
-    else if (act === "edit") {
-      editing = { ...p, modes: { ...(p.modes ?? {}) } };
-      step = 1;
-      rb.key = "";
-    } else if (act === "details") detail = { id: p.id, tab: "overview", rel: "" };
-    else if (act === "all-versions") detail = { id: p.id, tab: "versions", rel: "" };
-    else if (act === "verify") {
-      const run = invoke<SyncCheck>("sync_verify", { id: p.id });
-      await refresh(); // shows "Checking…"
-      const c = await run;
-      const bad = c.problems.length + c.more;
-      toast(
-        bad
-          ? `“${p.name}”: ${plural(bad, "file")} not in sync (see Problems)`
-          : `“${p.name}”: 100% in sync, ${plural(c.in_sync, "file")} checked`,
-        bad > 0,
-      );
-      if (detail?.id === p.id) detail = { ...detail, tab: bad ? "problems" : "overview" };
-    } else if (act === "repair" || act === "repair-all") {
-      const rels =
-        act === "repair"
-          ? [t.dataset.rel ?? ""]
-          : (status?.check?.problems ?? []).filter((x) => x.kind === "differs").map((x) => x.rel);
-      if (
-        !confirm(
-          `Compare ${rels.length === 1 ? `“${fileOf(rels[0])}”` : plural(rels.length, "file")} again and sync? Identical content stays; otherwise the newer copy wins and the other is kept in Versions.`,
-        )
-      )
-        return;
-      await invoke("sync_repair", { id: p.id, rels });
-      toast("Syncing those files again…");
-    } else if (act === "reveal") {
-      const rel = t.dataset.rel ?? "";
-      const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
-      dlg().close();
-      await local.go(dir ? `${p.local.replace(/[\\/]+$/, "")}/${dir}` : p.local);
-    } else if (act === "restore") {
-      const v = (await invoke<SyncVersion[]>("sync_versions", { id: p.id })).find((x) => x.id === t.dataset.v);
-      if (!v) return;
-      if (
-        !confirm(
-          `Restore “${fileOf(v.rel)}” from ${new Date(v.at).toLocaleString()}? The copy there now is kept in Versions.`,
-        )
-      )
-        return;
-      toast(await invoke<string>("sync_restore", { id: p.id, version: v.id }));
-    } else if (act === "remove") {
-      if (!confirm(`Stop syncing “${p.name}”? No files are deleted; its versions on this computer go to the Trash.`))
-        return;
-      list = await invoke("sync_remove", { id: p.id });
-    } else if (act === "delete" || act === "keep") {
-      const msg =
-        act === "delete"
-          ? `Delete ${plural(p.pending.length, "file")} on the other side too? Their copies are kept in Versions for 30 days.`
-          : `Copy ${plural(p.pending.length, "file")} back to where they were deleted?`;
-      if (!confirm(msg)) return;
-      toast(`“${p.name}”: ${await invoke<string>("sync_resolve", { id: p.id, delete: act === "delete" })}`);
-    }
-  } catch (e) {
-    fail(e);
-  }
-  await refresh();
-  render();
 }
 
 async function onSubmit(ev: SubmitEvent) {
@@ -651,7 +862,7 @@ async function onSubmit(ev: SubmitEvent) {
 }
 
 const defaultName = (p: SyncPair) => {
-  const prof = app.settings.profiles.find((x) => x.id === p.account);
+  const prof = profileOf(p.account);
   return `${baseName(p.local) || "Folder"} ${ARROW[p.direction]} ${prof?.name ?? "server"}${p.prefix ? `/${baseName(p.prefix)}` : ""}`;
 };
 
@@ -659,6 +870,8 @@ const defaultName = (p: SyncPair) => {
 function newPair(draw = true) {
   step = 1;
   rb.key = "";
+  rb.editing = false;
+  detail = null;
   const view = remote.profile() ? remote : remotes.find((v) => v.profile());
   editing = {
     id: "",
@@ -677,28 +890,6 @@ function newPair(draw = true) {
     modes: {},
   };
   if (draw) render();
-}
-
-/** Choose… (system folder picker) or the folder a pane shows. */
-async function fillFrom(f: HTMLFormElement, act: string) {
-  const set = (n: string, v: string) => ((f.elements.namedItem(n) as HTMLInputElement).value = v);
-  if (act === "pick-local") {
-    const cur = (f.elements.namedItem("local") as HTMLInputElement).value;
-    const dir = (await pickDir({
-      directory: true,
-      defaultPath: cur || local.cwd || undefined,
-      title: "Folder to sync",
-    })) as string | null;
-    if (dir) set("local", dir);
-  } else if (act === "from-left") {
-    if (local.cwd) set("local", local.cwd);
-  } else {
-    const view = remote.profile() ? remote : remotes.find((v) => v.profile());
-    if (!view) return toast("Open a remote folder on the right first", true);
-    (f.elements.namedItem("account") as HTMLSelectElement).value = view.account;
-    set("prefix", view.cwd);
-    await fillBuckets(f, view.bucket);
-  }
 }
 
 /** Opens the Sync folders window. */
@@ -798,7 +989,7 @@ export function setupSync() {
             v.load(true);
     }
     const n = pendingCount();
-    if (n > before) toast(`Sync: ${plural(n, "deletion")} wait for your OK (Sync folders)`);
+    if (n > before) toast(`Sync: ${plural(n, "deletion")} to confirm (Sync folders)`);
     before = n;
   });
   show();
@@ -833,20 +1024,12 @@ const KIND: Record<string, [string, string]> = {
   busy: ["Being written", "warn"],
 };
 
-const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
-const dirOf = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
-
-/** One file in a list: icon, name, its folder, a line about it and buttons on the right. */
-function fileRow(
-  rel: string,
-  why: string,
-  o: { ic?: string; tone?: string; actions?: string; whyHtml?: boolean } = {},
-) {
+/** One file in a list: icon, name (its folder in the tooltip), a short line and buttons. */
+function fileRow(rel: string, why: string, o: { ic?: string; tone?: string; actions?: string; tip?: string } = {}) {
   return `<li class="sy-file${o.tone ? ` t-${o.tone}` : ""}">
-    <span class="sy-file-ic">${icon(o.ic ?? "doc")}</span>
-    <span class="sy-file-t" title="${esc(rel)}"><b>${esc(fileOf(rel))}</b>${dirOf(rel) ? `<small>${esc(dirOf(rel))}</small>` : ""}</span>
+    <span class="sy-file-ic"${o.tip ? ` data-tip="${esc(o.tip)}"` : ""}>${icon(o.ic ?? "doc")}</span>
+    <span class="sy-file-t" data-tip="${esc(rel)}"><b>${esc(fileOf(rel))}</b><small>${esc(why)}</small></span>
     ${o.actions ? `<span class="sy-file-act">${o.actions}</span>` : ""}
-    <small class="sy-file-why">${o.whyHtml ? why : esc(why)}</small>
   </li>`;
 }
 
@@ -865,19 +1048,19 @@ async function renderDetail(body: HTMLElement, d: { id: string; tab: Tab; rel: s
   const st = statusOf(p);
   const problems = p.pending.length + status.issues.length + (status.check?.problems.length ?? 0);
   const tab = (t: Tab, ic: string, label: string, n = 0, bad = false) =>
-    `<button type="button" role="tab" class="sy-tab${d.tab === t ? " on" : ""}" aria-selected="${d.tab === t}" data-act="tab" data-tab="${t}" data-id="${p.id}">${icon(ic)}${label}${n ? `<span class="sy-n${bad ? " bad" : ""}">${n.toLocaleString()}</span>` : ""}</button>`;
+    `<button type="button" role="tab" class="sy-tab${d.tab === t ? " on" : ""}" aria-selected="${d.tab === t}" data-act="tab" data-tab="${t}" data-id="${p.id}">${icon(ic)}<span>${label}</span>${n ? `<span class="sy-n${bad ? " bad" : ""}">${n.toLocaleString()}</span>` : ""}</button>`;
   const busy = p.running ? " disabled" : "";
-  body.innerHTML = `<div class="sy-dhead">
-      <button type="button" class="ib" data-act="back" title="All pairs" aria-label="All pairs">${icon("arrowLeft")}</button>
-      <div class="sy-dtitle"><b>${esc(p.name)}</b>${route(p, true)}</div>
-      <button type="button" class="ib" data-act="show" data-id="${p.id}" title="Show both folders" aria-label="Show both folders">${icon("folder")}</button>
-      <button type="button" class="ib" data-act="edit" data-id="${p.id}" title="Edit" aria-label="Edit">${icon("pencil")}</button>
+  body.innerHTML = `<div class="sy-formtop">
+      ${ib("back", "arrowLeft", "All pairs")}
+      <b>${esc(p.name)}</b>
+      <span class="spacer"></span>
+      ${ib("pair-menu", "more", "More", `data-id="${p.id}"`)}
     </div>
-    <div class="sy-hero ${st.kind}">
-      <span class="sy-hero-ic">${icon(STATUS_ICON[st.kind])}</span>
-      <div class="sy-hero-t"><b>${esc(st.title)}</b><small>${esc(st.sub)}</small></div>
-      <div class="sy-btns">
-        <button type="button" data-act="verify" data-id="${p.id}"${busy} title="Compare every file on both sides without changing anything">${icon("shield")}Verify</button>
+    <div class="sy-hero s-${st.kind}">
+      <span class="sy-ring big">${icon(STATUS_ICON[st.kind])}</span>
+      <div class="sy-hero-t"><b>${esc(st.title)}</b><small>${esc(st.sub)}</small>${route(p)}</div>
+      <div class="sy-hero-act">
+        ${ib("verify", "shield", "Verify: compare every file on both sides without changing anything", `data-id="${p.id}"${busy}`)}
         <button type="button" class="primary" data-act="now" data-id="${p.id}"${busy}>${icon("refresh")}Sync now</button>
       </div>
     </div>
@@ -892,105 +1075,147 @@ async function renderDetail(body: HTMLElement, d: { id: string; tab: Tab; rel: s
 
 function overview(p: SyncPairView, s: SyncStatus) {
   const c = s.check;
-  const stat = (ic: string, n: number | string, label: string, cls = "") =>
-    `<div class="sy-stat ${cls}"><span class="sy-stat-ic">${icon(ic)}</span><b>${typeof n === "number" ? n.toLocaleString() : esc(n)}</b><small>${label}</small></div>`;
   const stats = [
-    stat("check", s.files, "in sync", "ok"),
+    stat("check", s.files, "in sync", { cls: "ok" }),
     stat("cloud", p.cloud, "only on the server"),
     stat("laptop", c ? c.only_here : "–", "only on this computer"),
-    stat("alert", s.issues.length, "failed", s.issues.length ? "err" : ""),
-    stat("trash", p.pending.length, "deletions waiting", p.pending.length ? "err" : ""),
+    stat("alert", s.issues.length, "failed", { cls: s.issues.length ? "err" : "" }),
+    stat("trash", p.pending.length, "deletions to confirm", { cls: p.pending.length ? "err" : "" }),
     stat("archive", p.versions, "versions kept"),
   ].join("");
   const bad = c ? c.problems.length + c.more : 0;
   const check = c
-    ? `<section class="sy-card-sec">
-        <h5>${icon("shield")} Last check<small>${esc(when(c.at))} · took ${secs(c.ms)}</small></h5>
-        <div class="sy-bar" title="${c.by_hash} by checksum, ${c.by_stamp} by size and time, ${bad} not in sync">
-          <i class="h" style="flex:${c.by_hash}"></i><i class="t" style="flex:${c.by_stamp}"></i><i class="x" style="flex:${bad}"></i>
+    ? sec(
+        "shield",
+        "Last check",
+        `<div class="sy-bar">
+          <i class="h" style="flex:${c.by_hash}" data-tip="${c.by_hash.toLocaleString()} confirmed by checksum"></i><i class="t" style="flex:${c.by_stamp}" data-tip="${c.by_stamp.toLocaleString()} by size and time"></i><i class="x" style="flex:${bad}" data-tip="${bad.toLocaleString()} not in sync"></i>
         </div>
-        <ul class="sy-legend">
-          <li><i class="h"></i><b>${c.by_hash.toLocaleString()}</b> confirmed by checksum <small>the file here was read and matches the server's hash</small></li>
-          <li><i class="t"></i><b>${c.by_stamp.toLocaleString()}</b> by size and time <small>the server gives no hash for these; size and time match the last transfer</small></li>
-          <li><i class="x"></i><b>${bad.toLocaleString()}</b> not in sync${bad ? ` <button type="button" class="link" data-act="tab" data-tab="problems" data-id="${p.id}">See Problems</button>` : ""}</li>
-        </ul>
-        ${
-          c.only_server || c.only_here || c.one_way
-            ? `<p class="sy-hint">${[
-                c.only_server && `${plural(c.only_server, "file")} kept only on the server`,
-                c.only_here && `${plural(c.only_here, "file")} kept only here`,
-                c.one_way && `${plural(c.one_way, "file")} left alone by the one-way rule`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}</p>`
-            : ""
-        }
-      </section>`
-    : `<section class="sy-card-sec"><h5>${icon("shield")} Not verified yet</h5><p class="sy-hint">Verify compares every file on both sides without changing anything. Where the server gives a checksum, the file here is read and checked against it.</p></section>`;
+        <div class="sy-legend">
+          <span data-tip="The file here was read and matches the server's hash"><i class="h"></i>${icon("shield")}${c.by_hash.toLocaleString()}</span>
+          <span data-tip="The server gives no hash for these; size and time match the last transfer"><i class="t"></i>${icon("clock")}${c.by_stamp.toLocaleString()}</span>
+          <span data-tip="Not in sync"><i class="x"></i>${icon("alert")}${bad.toLocaleString()}</span>
+          ${c.only_server ? `<span data-tip="Kept only on the server">${icon("cloud")}${c.only_server.toLocaleString()}</span>` : ""}
+          ${c.only_here ? `<span data-tip="Kept only on this computer">${icon("laptop")}${c.only_here.toLocaleString()}</span>` : ""}
+          ${c.one_way ? `<span data-tip="Left alone by the one-way rule">${icon("arrowRight")}${c.one_way.toLocaleString()}</span>` : ""}
+        </div>`,
+        {
+          tip: "Verify compares every file on both sides without changing anything. Where the server gives a checksum, the file here is read and checked against it.",
+          tools: `<small class="sy-when">${esc(when(c.at))} · ${secs(c.ms)}</small>`,
+        },
+      )
+    : sec(
+        "shield",
+        "Not verified yet",
+        `<button type="button" data-act="verify" data-id="${p.id}"${p.running ? " disabled" : ""}>${icon("shield")}Verify now</button>`,
+        {
+          tip: "Verify compares every file on both sides without changing anything. Where the server gives a checksum, the file here is read and checked against it.",
+        },
+      );
   const last = s.runs[0];
   return `<div class="sy-stats">${stats}</div>
     ${check}
-    <section class="sy-card-sec">
-      <h5>${icon("history")} Last run${last ? `<small>${esc(when(last.quiet ? last.quiet_at : last.at))}</small>` : ""}</h5>
-      <p class="sy-hint">${last ? `${esc(last.text)} · ${last.full ? "whole folder compared" : "changes here only"}` : "Never run"}</p>
-      <div class="sy-chips">${triggers(p)}</div>
-    </section>`;
+    ${sec(
+      "history",
+      "Last run",
+      `<div class="sy-lastrun"><span class="${last && !last.ok ? "sy-err" : ""}">${last ? esc(last.text) : "Never run"}</span>${triggers(p)}</div>`,
+      {
+        tools: last
+          ? `<small class="sy-when" data-tip="${last.full ? "Whole folder compared" : "Only changes here"}">${esc(when(last.quiet ? last.quiet_at : last.at))}</small>`
+          : "",
+      },
+    )}`;
 }
 
 function problemsTab(p: SyncPairView, s: SyncStatus) {
   const busy = p.running ? " disabled" : "";
   const parts: string[] = [];
-  if (p.pending.length) parts.push(pendBlock(p));
+  if (p.pending.length)
+    parts.push(
+      sec(
+        "trash",
+        `${plural(p.pending.length, "deletion")} to confirm`,
+        `<ul class="sy-files">${p.pending
+          .slice(0, 50)
+          .map((x) =>
+            fileRow(x.rel, `${x.side === "remote" ? "Deleted here" : "Deleted on the server"} · ${fmtSize(x.size)}`, {
+              ic: x.side === "remote" ? "laptop" : "cloud",
+              tone: "err",
+              tip: x.side === "remote" ? "Deleted here, still on the server" : "Deleted on the server, still here",
+            }),
+          )
+          .join("")}${p.pending.length > 50 ? `<li class="sy-more">+ ${p.pending.length - 50} more</li>` : ""}</ul>
+        <div class="sy-btns">
+          <button type="button" class="danger" data-act="delete" data-id="${p.id}">${icon("trash")}Delete on the other side</button>
+          <button type="button" data-act="keep" data-id="${p.id}">${icon("history")}Copy them back</button>
+        </div>`,
+        {
+          cls: "err",
+          tip: "This many deleted at once usually means a disk or folder went missing, so they wait for you. Deleted copies are kept in Versions for 30 days.",
+        },
+      ),
+    );
   if (s.issues.length)
-    parts.push(`<section class="sy-card-sec err">
-      <h5>${icon("alert")} ${plural(s.issues.length, "file")} couldn't sync<small>retried after 1, 4 and 16 minutes, and by every run</small></h5>
-      <ul class="sy-files">${s.issues
-        .map((i) =>
-          fileRow(
-            i.rel,
-            `Couldn't ${i.what}: ${i.error} · ${i.tries > 1 ? `${i.tries} tries since ${when(i.since)}` : `failed ${when(i.at)}`}`,
-            {
+    parts.push(
+      sec(
+        "alert",
+        `${plural(s.issues.length, "file")} failed`,
+        `<ul class="sy-files">${s.issues
+          .map((i) =>
+            fileRow(i.rel, `${i.error} · ${i.tries > 1 ? `${i.tries} tries since ${when(i.since)}` : when(i.at)}`, {
               ic: "alert",
               tone: "err",
-              actions: `<button type="button" class="ib" data-act="reveal" data-id="${p.id}" data-rel="${esc(i.rel)}" title="Show in its folder" aria-label="Show in its folder">${icon("folder")}</button>`,
-            },
-          ),
-        )
-        .join("")}</ul>
-      <div class="sy-btns"><button type="button" class="primary" data-act="now" data-id="${p.id}"${busy}>${icon("refresh")}Try again now</button></div>
-    </section>`);
+              tip: `Couldn't ${i.what}`,
+              actions: ib("reveal", "folder", "Show in its folder", `data-id="${p.id}" data-rel="${esc(i.rel)}"`),
+            }),
+          )
+          .join("")}</ul>`,
+        {
+          cls: "err",
+          tip: "Failed files are tried again after 1, 4 and 16 minutes, and by every run.",
+          tools: ib("now", "refresh", "Try again now", `data-id="${p.id}"${busy}`),
+        },
+      ),
+    );
   const c = s.check;
   if (c?.problems.length) {
     const differs = c.problems.filter((x) => x.kind === "differs").length;
     const stale = (p.changed ?? 0) > c.at;
-    parts.push(`<section class="sy-card-sec warn">
-      <h5>${icon("shield")} Found by the check<small>${esc(when(c.at))}</small></h5>
-      ${stale ? `<p class="sy-hint sy-stale">${icon("info")}Files were synced since this check, so some of these may be done already. <button type="button" class="link" data-act="verify" data-id="${p.id}"${busy}>Check again</button></p>` : ""}
-      <ul class="sy-files">${c.problems
-        .map((x) => {
-          const [label, tone] = KIND[x.kind] ?? [x.kind, ""];
-          return fileRow(x.rel, `<b>${esc(label)}</b> · ${esc(x.detail)}`, {
-            ic: tone === "err" ? "alert" : "clock",
-            tone,
-            whyHtml: true,
-            actions:
-              x.kind === "differs"
-                ? `<button type="button" class="sy-sm" data-act="repair" data-id="${p.id}" data-rel="${esc(x.rel)}">Fix</button>`
-                : "",
-          });
-        })
-        .join("")}${c.more ? `<li class="sy-more">… and ${c.more} more</li>` : ""}</ul>
-      <div class="sy-btns">
-        ${differs > 1 ? `<button type="button" class="primary" data-act="repair-all" data-id="${p.id}">${icon("check")}Fix all ${differs}</button>` : ""}
-        <button type="button" data-act="now" data-id="${p.id}"${busy}>${icon("refresh")}Sync now</button>
-        <button type="button" data-act="verify" data-id="${p.id}"${busy}>${icon("shield")}Check again</button>
-      </div>
-      <p class="sy-hint">“Not synced yet” goes with the next run. “Content differs” means a copy changed without its size or time changing (a disk or server problem): Fix compares the two again and keeps the newer, the other goes into Versions.</p>
-    </section>`);
+    parts.push(
+      sec(
+        "shield",
+        "Found by the check",
+        `${stale ? `<div class="sy-stale">${icon("info")}<span>Synced since this check</span>${ib("verify", "refresh", "Check again", `data-id="${p.id}"${busy}`)}</div>` : ""}
+        <ul class="sy-files">${c.problems
+          .map((x) => {
+            const [label, tone] = KIND[x.kind] ?? [x.kind, ""];
+            return fileRow(x.rel, `${label} · ${x.detail}`, {
+              ic: tone === "err" ? "alert" : "clock",
+              tone,
+              actions:
+                x.kind === "differs"
+                  ? ib(
+                      "repair",
+                      "check",
+                      "Fix: compare again and keep the newer copy",
+                      `data-id="${p.id}" data-rel="${esc(x.rel)}"`,
+                    )
+                  : "",
+            });
+          })
+          .join("")}${c.more ? `<li class="sy-more">+ ${c.more} more</li>` : ""}</ul>
+        ${differs > 1 ? `<div class="sy-btns"><button type="button" class="primary" data-act="repair-all" data-id="${p.id}">${icon("check")}Fix all ${differs}</button></div>` : ""}`,
+        {
+          cls: "warn",
+          tip: "“Not synced yet” goes with the next run. “Content differs” means a copy changed without its size or time changing (a disk or server problem): Fix compares the two again and keeps the newer; the other goes into Versions.",
+          tools: `<small class="sy-when">${esc(when(c.at))}</small>${ib("verify", "shield", "Check again", `data-id="${p.id}"${busy}`)}`,
+        },
+      ),
+    );
   }
   return parts.length
     ? parts.join("")
-    : `<div class="sy-allgood"><span>${icon("check")}</span><b>Nothing needs your attention</b><small>${s.check ? "Every file the last check saw is in sync." : "Verify checks every file."}</small></div>`;
+    : `<div class="sy-allgood"><span>${icon("check")}</span><b>Nothing needs you</b>${help(s.check ? "Every file the last check saw is in sync." : "Verify checks every file.")}</div>`;
 }
 
 function activity(p: SyncPairView, runs: SyncRun[]) {
@@ -1005,15 +1230,16 @@ function activity(p: SyncPairView, runs: SyncRun[]) {
             .map((i) => {
               const [ic, label, tone] = ITEM[i.what] ?? ["doc", i.what, ""];
               const detail = i.what === "moved" ? `from ${i.detail}` : (i.detail ?? "");
-              return fileRow(i.rel, `${label}${detail ? `: ${detail}` : ""}`, { ic, tone });
+              return fileRow(i.rel, `${label}${detail ? `: ${detail}` : ""}`, { ic, tone, tip: label });
             })
-            .join("")}${r.more ? `<li class="sy-more">… and ${r.more} more</li>` : ""}</ul>`
+            .join("")}${r.more ? `<li class="sy-more">+ ${r.more} more</li>` : ""}</ul>`
         : "";
+      const info = `${new Date(r.at).toLocaleString()} · ${r.full ? "whole folder" : "changes here"} · ${secs(r.ms)}${r.quiet ? ` · then ${plural(r.quiet, "check")} with nothing to do, last ${when(r.quiet_at)}` : ""}`;
       return `<li class="sy-run ${r.ok ? (moved ? "moved" : "quiet") : "bad"}">
         <span class="sy-run-dot">${icon(r.ok ? (moved ? "refresh" : "check") : "alert")}</span>
         <div class="sy-run-body">
           <button type="button" class="sy-runhead" data-act="run" data-at="${r.at}" data-id="${p.id}"${n ? ` aria-expanded="${open}"` : " disabled"}>
-            <span class="sy-runtext"><b>${esc(r.text)}</b><small>${esc(new Date(r.at).toLocaleString())} · ${r.full ? "whole folder" : "changes here"} · ${secs(r.ms)}${r.quiet ? ` · then ${plural(r.quiet, "more check")} with nothing to do, last ${esc(when(r.quiet_at))}` : ""}</small></span>
+            <span class="sy-runtext"><b>${esc(r.text)}</b><small data-tip="${esc(info)}">${esc(when(r.at))}${r.quiet ? ` · +${r.quiet}` : ""}</small></span>
             ${n ? `<span class="sy-n">${n.toLocaleString()}</span>${icon(open ? "chevDown" : "chevRight")}` : ""}
           </button>${items}
         </div>
@@ -1024,18 +1250,20 @@ function activity(p: SyncPairView, runs: SyncRun[]) {
 
 // ---------- Versions ----------
 
-const fileOf = (rel: string) => rel.split("/").pop() || rel;
 const WHY: Record<SyncVersion["why"], string> = {
-  replaced: "Replaced by a newer copy",
+  replaced: "Replaced",
   deleted: "Deleted",
-  conflict: "Edited on both sides; the other edit won",
-  "only here": "Server copy of something kept only here",
+  conflict: "Edited on both sides",
+  "only here": "Server copy (kept only here)",
 };
 
 async function renderVersions(el: HTMLElement, v: { id: string; rel: string }) {
-  el.innerHTML = `${v.rel ? `<div class="sy-filter">${icon("filter")}Only <code>${esc(v.rel)}</code> <button type="button" class="link" data-act="all-versions" data-id="${esc(v.id)}">Show all</button></div>` : ""}
-    <ul class="sy-files sy-vlist" id="sy-vlist"><li class="sy-more">Loading…</li></ul>
-    <p class="sy-note">${icon("info")}<span>Versions are kept for 30 days. On this computer they are compressed (at most 2 GB per pair); on the server they are moved into the pair's hidden <code>.noexplorer-versions</code> folder.</span></p>`;
+  el.innerHTML = `<div class="sy-vhead">${
+    v.rel
+      ? `<span class="sy-filter">${icon("filter")}<code>${esc(v.rel)}</code>${ib("all-versions", "x", "Show all", `data-id="${esc(v.id)}"`)}</span>`
+      : ""
+  }<span class="spacer"></span>${help("Versions are kept for 30 days. On this computer they are compressed (at most 2 GB per pair); on the server they are moved into the pair's hidden .noexplorer-versions folder.")}</div>
+    <ul class="sy-files sy-vlist" id="sy-vlist"><li class="sy-more">Loading…</li></ul>`;
   let all: SyncVersion[] = [];
   try {
     all = await invoke<SyncVersion[]>("sync_versions", { id: v.id });
@@ -1048,17 +1276,14 @@ async function renderVersions(el: HTMLElement, v: { id: string; rel: string }) {
   ul.innerHTML = mine.length
     ? mine
         .map((x) =>
-          fileRow(
-            x.rel,
-            `${WHY[x.why] ?? x.why} · ${new Date(x.at).toLocaleString()} · ${fmtSize(x.size)} · ${x.place === "here" ? "on this computer" : "on the server"}`,
-            {
-              ic: x.place === "here" ? "laptop" : "cloud",
-              actions: `<button type="button" class="sy-sm" data-act="restore" data-id="${esc(v.id)}" data-v="${esc(x.id)}">${icon("history")}Restore</button>`,
-            },
-          ),
+          fileRow(x.rel, `${WHY[x.why] ?? x.why} · ${when(x.at)} · ${fmtSize(x.size)}`, {
+            ic: x.place === "here" ? "laptop" : "cloud",
+            tip: x.place === "here" ? "Kept on this computer" : "Kept on the server",
+            actions: ib("restore", "history", "Restore", `data-id="${esc(v.id)}" data-v="${esc(x.id)}"`),
+          }),
         )
         .join("")
-    : `<li class="sy-more">No versions${v.rel ? " of this" : ""} yet. When a sync replaces or deletes something, the old copy shows up here.</li>`;
+    : `<li class="sy-allgood idle"><span>${icon("archive")}</span><b>No versions${v.rel ? " of this" : ""} yet</b>${help("When a sync replaces or deletes something, the old copy shows up here.")}</li>`;
 }
 
 /** Opens the Versions list of a pair (or of one file or folder in it). */
@@ -1109,15 +1334,15 @@ const tree = {
   key: "",
   onlyDiff: false,
 };
-const MODES: [SyncMode, string, string, string][] = [
-  ["sync", "Sync", "syncFolder", "Here and on the server"],
-  ["server", "Only on the server", "cloud", "Not kept on this computer (☁ in the left pane)"],
-  ["local", "Only on this computer", "laptop", "Never uploaded"],
+const MODES: [SyncMode, string, string][] = [
+  ["sync", "Sync", "syncFolder"],
+  ["server", "Only on the server", "cloud"],
+  ["local", "Only on this computer", "laptop"],
 ];
 
 /** The pair as the form shows it (folders may have changed since it opened). */
 function formPair(): SyncPair | null {
-  const f = document.getElementById("sy-form") as HTMLFormElement | null;
+  const f = formEl();
   return f && editing ? readForm(f) : editing;
 }
 
@@ -1161,29 +1386,38 @@ function drawScan() {
   const box = document.getElementById("sy-scan");
   if (!box) return;
   const d = scan.diff;
+  const tip =
+    "Both folders are listed and compared; nothing is copied until you save. “Different” means both sides have the file with other content; the newer edit wins unless the direction says otherwise.";
   if (scan.busy) {
-    box.innerHTML = `<section class="sy-card-sec"><h5>${icon("compare")} Comparing the two folders…<small>Listing this computer and the server</small></h5><div class="loadbar sy-loadbar"></div></section>`;
+    box.innerHTML = sec("compare", "Comparing…", `<div class="sy-loadbar"></div>`, { tip });
     return;
   }
   if (scan.error) {
-    box.innerHTML = `<section class="sy-card-sec err"><h5>${icon("alert")} Couldn't compare<small>${esc(scan.error)}</small></h5>
-      <div class="sy-btns"><button type="button" data-act="step" data-step="1">${icon("arrowLeft")}Check the folders</button><button type="button" data-act="rescan">${icon("refresh")}Try again</button></div></section>`;
+    box.innerHTML = sec(
+      "alert",
+      "Couldn't compare",
+      `<p class="sy-errline">${esc(scan.error)}</p>
+      <div class="sy-btns"><button type="button" data-act="step" data-step="1">${icon("arrowLeft")}Folders</button><button type="button" data-act="rescan">${icon("refresh")}Try again</button></div>`,
+      { cls: "err" },
+    );
     return;
   }
   if (!d) return void (box.innerHTML = "");
-  const stat = (ic: string, n: number, label: string, sub: string, cls = "") =>
-    `<div class="sy-stat ${cls}" title="${esc(sub)}"><span class="sy-stat-ic">${icon(ic)}</span><b>${n.toLocaleString()}</b><small>${label}${sub ? `<br>${esc(sub)}` : ""}</small></div>`;
   const total = d.here + d.server + d.differ + d.same;
-  box.innerHTML = `<section class="sy-card-sec">
-    <h5>${icon("compare")} How the two folders compare<small>${plural(total, "file")} in all</small>
-      <span class="spacer"></span><button type="button" class="link sy-rescan" data-act="rescan">${icon("refresh")}Compare again</button></h5>
-    <div class="sy-stats sy-stats4">
-      ${stat("check", d.same, "the same", "", "ok")}
-      ${stat("laptop", d.here, "only on this computer", fmtSize(d.here_bytes))}
-      ${stat("cloud", d.server, "only on the server", fmtSize(d.server_bytes))}
-      ${stat("compare", d.differ, "different", d.differ ? `${d.here_newer} newer here · ${d.differ - d.here_newer} newer on the server` : "", d.differ ? "warn" : "")}
-    </div>
-  </section>`;
+  box.innerHTML = sec(
+    "compare",
+    "Compare",
+    `<div class="sy-stats sy-stats4">
+      ${stat("check", d.same, "the same", { cls: "ok" })}
+      ${stat("laptop", d.here, "only on this computer", { cls: "here", sub: fmtSize(d.here_bytes), short: `here · ${fmtSize(d.here_bytes)}` })}
+      ${stat("cloud", d.server, "only on the server", { cls: "server", sub: fmtSize(d.server_bytes), short: `server · ${fmtSize(d.server_bytes)}` })}
+      ${stat("compare", d.differ, "different", { cls: d.differ ? "warn" : "", sub: d.differ ? `${d.here_newer} newer here, ${d.differ - d.here_newer} newer on the server` : "" })}
+    </div>`,
+    {
+      tip,
+      tools: `<small class="sy-when">${plural(total, "file")}</small>${ib("rescan", "refresh", "Compare again")}`,
+    },
+  );
 }
 
 /** Step 3: what the first sync will do with the differences, by direction. */
@@ -1191,29 +1425,44 @@ function drawFirst() {
   const box = document.getElementById("sy-first");
   const p = formPair();
   if (!box || !p) return;
-  const end = document.querySelector(".sy-endsdir");
-  if (end) end.innerHTML = icon(DIRS[p.direction][1]);
   const d = scan.key === scanKey(p) ? scan.diff : null;
   if (!d) return void (box.innerHTML = "");
   const up = p.direction !== "down";
   const down = p.direction !== "up";
+  const line = (ic: string, text: string, tip: string) =>
+    `<span class="sy-firstline" data-tip="${esc(tip)}">${icon(ic)}${text}</span>`;
   const lines = [
     d.here &&
       (up
-        ? `${icon("arrowRight")}<b>${plural(d.here, "file")}</b> (${fmtSize(d.here_bytes)}) uploaded`
-        : `${icon("laptop")}<b>${plural(d.here, "file")}</b> only here, left alone`),
+        ? line(
+            "arrowRight",
+            `<b>${d.here.toLocaleString()}</b> ${fmtSize(d.here_bytes)}`,
+            `${plural(d.here, "file")} uploaded`,
+          )
+        : line("laptop", `<b>${d.here.toLocaleString()}</b>`, `${plural(d.here, "file")} only here, left alone`)),
     d.server &&
       (down
-        ? `${icon("arrowLeft")}<b>${plural(d.server, "file")}</b> (${fmtSize(d.server_bytes)}) downloaded`
-        : `${icon("cloud")}<b>${plural(d.server, "file")}</b> only on the server, left alone`),
+        ? line(
+            "arrowLeft",
+            `<b>${d.server.toLocaleString()}</b> ${fmtSize(d.server_bytes)}`,
+            `${plural(d.server, "file")} downloaded`,
+          )
+        : line(
+            "cloud",
+            `<b>${d.server.toLocaleString()}</b>`,
+            `${plural(d.server, "file")} only on the server, left alone`,
+          )),
     d.differ &&
-      (p.direction === "both"
-        ? `${icon("compare")}<b>${plural(d.differ, "different file")}</b>: the newer copy wins (${d.here_newer} from here, ${d.differ - d.here_newer} from the server), the other goes to Versions`
-        : `${icon("compare")}<b>${plural(d.differ, "different file")}</b>: ${up ? "this computer's" : "the server's"} copy wins, the other goes to Versions`),
-    d.same && `${icon("check")}<b>${plural(d.same, "file")}</b> already the same`,
+      line(
+        "compare",
+        `<b>${d.differ.toLocaleString()}</b>`,
+        p.direction === "both"
+          ? `${plural(d.differ, "different file")}: the newer copy wins (${d.here_newer} from here, ${d.differ - d.here_newer} from the server); the other goes to Versions`
+          : `${plural(d.differ, "different file")}: ${up ? "this computer's" : "the server's"} copy wins; the other goes to Versions`,
+      ),
+    d.same && line("check", `<b>${d.same.toLocaleString()}</b>`, `${plural(d.same, "file")} already the same`),
   ].filter(Boolean);
-  const modes = Object.keys(p.modes ?? {}).length;
-  box.innerHTML = `<div class="sy-first"><b>The first sync</b>${lines.map((l) => `<div>${l}</div>`).join("") || "<div>Nothing to do: both folders are empty</div>"}${modes ? `<small>Plus what you chose in Compare for ${modes} ${modes === 1 ? "folder or file" : "folders or files"}.</small>` : ""}</div>`;
+  box.innerHTML = `<div class="sy-first"><span class="sy-firstlabel" data-tip="What the first sync does">${icon("play")}</span>${lines.join("") || "<small>Nothing to do</small>"}</div>`;
 }
 
 /** The comparison is out of date (a folder changed): compare again on step 2. */
@@ -1255,26 +1504,24 @@ function toggleTree(rel: string) {
   drawTree();
 }
 
-/** A row's differences as small chips (a folder: everything inside it). */
+/** A row's differences as small icon chips (a folder: everything inside it). */
 function diffChips(r: SyncTreeRow) {
   const d = r.diff;
-  if (!r.dir) {
-    const [cls, t] = d.here
-      ? ["here", "only here"]
+  const chip = (n: number, cls: string, ic: string, tip: string) =>
+    `<small class="sy-d ${cls}" data-tip="${esc(tip)}">${icon(ic)}${r.dir ? n.toLocaleString() : ""}</small>`;
+  if (!r.dir)
+    return d.here
+      ? chip(1, "here", "laptop", "Only on this computer")
       : d.server
-        ? ["server", "only on the server"]
+        ? chip(1, "server", "cloud", "Only on the server")
         : d.differ
-          ? ["differ", d.here_newer ? "different · newer here" : "different · newer on the server"]
-          : ["same", ""];
-    return t ? `<small class="sy-d ${cls}">${t}</small>` : "";
-  }
-  const chip = (n: number, cls: string, ic: string, title: string) =>
-    n ? `<small class="sy-d ${cls}" title="${title}">${icon(ic)}${n.toLocaleString()}</small>` : "";
+          ? chip(1, "differ", "compare", d.here_newer ? "Different · newer here" : "Different · newer on the server")
+          : "";
   return (
-    chip(d.here, "here", "laptop", "only on this computer") +
-    chip(d.server, "server", "cloud", "only on the server") +
-    chip(d.differ, "differ", "compare", "different") +
-    (d.here + d.server + d.differ ? "" : `<small class="sy-d same">${icon("check")}same</small>`)
+    (d.here ? chip(d.here, "here", "laptop", `${plural(d.here, "file")} only on this computer`) : "") +
+    (d.server ? chip(d.server, "server", "cloud", `${plural(d.server, "file")} only on the server`) : "") +
+    (d.differ ? chip(d.differ, "differ", "compare", `${plural(d.differ, "file")} different`) : "") +
+    (d.here + d.server + d.differ ? "" : `<small class="sy-d same" data-tip="All the same">${icon("check")}</small>`)
   );
 }
 
@@ -1283,11 +1530,11 @@ function drawTree() {
   if (!box || !editing) return;
   const p = formPair();
   if (!p?.local || !p.account) {
-    box.innerHTML = `<p class="sy-t-msg">Choose both folders first.</p>`;
+    box.innerHTML = `<p class="sy-t-msg">Choose both folders first</p>`;
     return;
   }
   if (!scan.diff) {
-    box.innerHTML = `<p class="sy-t-msg">${scan.busy ? "Comparing…" : "Compare the folders first."}</p>`;
+    box.innerHTML = `<p class="sy-t-msg">${scan.busy ? "Comparing…" : "—"}</p>`;
     return;
   }
   const rowsOf = (rel: string, depth: number): string => {
@@ -1305,12 +1552,12 @@ function drawTree() {
         const name = esc(r.name);
         const seg = MODES.map(
           ([m, l, ic]) =>
-            `<button type="button" class="${m === mode ? "on" : ""}" data-act="tree-mode" data-rel="${esc(r.rel)}" data-mode="${m}" title="${by ? `Follows “${esc(by)}”` : l}" aria-label="${l}: ${name}" aria-pressed="${m === mode}"${by ? " disabled" : ""}>${icon(ic)}</button>`,
+            `<button type="button" class="${m === mode ? "on" : ""}" data-act="tree-mode" data-rel="${esc(r.rel)}" data-mode="${m}" data-tip="${by ? `Follows “${esc(by)}”` : l}" aria-label="${l}: ${name}" aria-pressed="${m === mode}"${by ? " disabled" : ""}>${icon(ic)}</button>`,
         ).join("");
         return `<div class="sy-t-row${set ? " set" : ""}${by ? " locked" : ""} m-${mode}" style="--d:${depth}">
           ${r.dir ? `<button type="button" class="sy-t-caret" data-act="tree-toggle" data-rel="${esc(r.rel)}" aria-label="${open ? "Close" : "Open"} ${name}">${icon(open ? "chevDown" : "chevRight")}</button>` : `<span class="sy-t-caret"></span>`}
-          <span class="sy-t-name">${icon(r.dir ? "folder" : "doc")}<span>${name}</span>${diffChips(r)}${by ? `<small class="sy-t-lock" title="“${esc(by)}” decides for everything inside it">${icon("lock")}</small>` : ""}</span>
-          <span class="sy-seg sy-t-seg" role="group" aria-label="Where ${name} lives">${seg}</span>
+          <span class="sy-t-name">${icon(r.dir ? "folder" : "doc")}<span data-tip="${esc(r.rel)}">${name}</span>${diffChips(r)}${by ? `<small class="sy-t-lock" data-tip="“${esc(by)}” decides for everything inside it">${icon("lock")}</small>` : ""}</span>
+          <span class="sy-seg" role="group" aria-label="Where ${name} lives">${seg}</span>
         </div>${open ? rowsOf(r.rel, depth + 1) : ""}`;
       })
       .join("");
@@ -1389,7 +1636,6 @@ async function newPairFrom(pane: Pane, item: Item | null) {
     editing.local = item?.key ?? pane.cwd ?? "";
   }
   if (editing.local && editing.account) step = 2;
-  detail = null;
   render();
   if (!dlg().open) dlg().showModal();
 }
