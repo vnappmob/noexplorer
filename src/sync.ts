@@ -498,7 +498,8 @@ function renderForm(body: HTMLElement, p: SyncPair) {
               `<button type="button" role="radio" class="sy-dirbtn" data-act="dir" data-dir="${d}" aria-checked="${p.direction === d}" data-tip="${DIRS[d][2]}">${icon(DIRS[d][1])}<small>${DIRS[d][0]}</small></button>`,
           )
           .join("")}</div>
-        <div id="sy-first"></div>`,
+        <div id="sy-first"></div>
+        <div id="sy-keep"${p.direction === "up" ? "" : " hidden"}>${row("archive", "Keep on the server", "Files deleted or renamed here stay on the server, like a backup. Off: the server follows this computer, and what it deletes is kept in Versions for 30 days", sw("keep_on_server", p.keep_on_server))}</div>`,
         { tip: "Replaced or deleted files go to Versions for 30 days, on both sides." },
       )}
       ${sec(
@@ -592,6 +593,8 @@ function setDirection(d: SyncPair["direction"]) {
     .forEach((b) => b.setAttribute("aria-checked", String(b.dataset.dir === d)));
   const end = document.getElementById("sy-endsdir");
   if (end) end.innerHTML = icon(DIRS[d][1]);
+  const keep = document.getElementById("sy-keep");
+  if (keep) keep.hidden = d !== "up";
   drawFirst();
 }
 
@@ -830,6 +833,7 @@ function readForm(f: HTMLFormElement): SyncPair {
       .split(/[,\s]+/)
       .filter(Boolean),
     direction: val("direction") as SyncPair["direction"],
+    keep_on_server: (f.elements.namedItem("keep_on_server") as HTMLInputElement).checked,
     skip: val("skip")
       .split(",")
       .map((x) => x.trim())
@@ -887,6 +891,7 @@ function newPair(draw = true) {
     every_min: 15,
     at: [],
     direction: "both",
+    keep_on_server: false,
     skip: [],
     modes: {},
   };
@@ -934,8 +939,8 @@ function quickMenu(): PopItem[] {
 
 /** The topbar button (only while the experiment is on) and the backend's "sync" events. */
 /** Backup pairs (an experiment until 0.4.50) were one-way sync pairs run by hand: each one still in
- *  this device's storage becomes a pair that sends this computer → server, with no automatic runs
- *  (Sync now runs it). Sync folders is switched on when at least one moves, so they stay in reach.
+ *  this device's storage becomes a pair that sends this computer → server and keeps what's deleted
+ *  here on the server, with no automatic runs (Sync now runs it). Sync folders is switched on when at least one moves, so they stay in reach.
  *  Ones that can't move yet (folder or account gone) stay stored and are tried at the next start. */
 async function adoptBackupPairs() {
   const KEY = "backup-pairs";
@@ -962,6 +967,7 @@ async function adoptBackupPairs() {
       every_min: 0,
       at: [],
       direction: "up",
+      keep_on_server: true,
       skip: [],
       modes: {},
     };

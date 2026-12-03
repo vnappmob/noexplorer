@@ -202,6 +202,8 @@ export type SyncPair = {
   at: string[];
   /** Which way files go: both, this computer → server only, server → this computer only. */
   direction: "both" | "up" | "down";
+  /** This computer → server only: files deleted or renamed here stay on the server (a backup). */
+  keep_on_server: boolean;
   /** Names or `*`/`?` patterns never synced; with `/` they match the path from the top. */
   skip: string[];
   /** Choose what syncs: path inside the pair → where it lives (unlisted = "sync"). */

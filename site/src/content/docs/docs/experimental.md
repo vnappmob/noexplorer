@@ -27,7 +27,7 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 
 **Rules.**
 
-- **Direction**: both ways; only upload (the server copy follows this computer, which is never changed); or only download (the other way round).
+- **Direction**: both ways; only upload (the server copy follows this computer, which is never changed; turn on **Keep on the server** and files deleted or renamed here stay on the server, like a backup); or only download (the other way round).
 - **Skip**: names or patterns, comma-separated: `*.tmp, node_modules, .git`. A pattern with `/` counts from the pair's top: `build/*`.
 
 **How it decides.** You can work on files here or on the server, however you like; the folder always holds one copy of each file:

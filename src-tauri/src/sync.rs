@@ -97,6 +97,9 @@ pub struct Pair {
     pub at: Vec<String>,
     /// Which way files go (rules).
     pub direction: Direction,
+    /// This computer → server only: files deleted or renamed here stay on the server (a backup).
+    /// Ignored for the other directions.
+    pub keep_on_server: bool,
     /// Names (or `*`/`?` patterns) never synced, files or folders, case-insensitive; a pattern
     /// with `/` matches the path from the pair's top ("build/*").
     pub skip: Vec<String>,
@@ -432,12 +435,15 @@ pub fn plan(local: &Seen, remote: &Seen, base: &BTreeMap<String, Base>) -> Vec<(
 }
 
 /// A one-way pair never changes its source side: what would change it is ignored, and the source
-/// wins where both changed or the copy lost a file.
-pub fn one_way(acts: Vec<(String, Act)>, d: Direction) -> Vec<(String, Act)> {
+/// wins where both changed or the copy lost a file. With `keep_on_server` an up pair never deletes
+/// on the server either: a file gone here stays there (a rename then uploads the new name, since
+/// there is no deletion left to pair it with).
+pub fn one_way(acts: Vec<(String, Act)>, d: Direction, keep_on_server: bool) -> Vec<(String, Act)> {
     acts.into_iter()
         .map(|(rel, a)| {
             let a = match (d, a) {
                 (Direction::Both, a) => a,
+                (Direction::Up, Act::DeleteRemote) if keep_on_server => Act::Ignore,
                 (Direction::Up, Act::Download) | (Direction::Down, Act::Upload) => Act::Ignore,
                 (Direction::Up, Act::Conflict { .. } | Act::DeleteLocal) => Act::Upload,
                 (Direction::Down, Act::Conflict { .. } | Act::DeleteRemote) => Act::Download,
@@ -1638,7 +1644,8 @@ async fn verify(remote: &Remote, p: &Pair, job: &Job) -> Result<Check, String> {
     let (none, no_tags) = (Seen::new(), Tags::new());
     let (local, listed) = futures::join!(walking, list_remote(remote, p, (&none, &no_tags)));
     let (local, (listed, _)) = (local.map_err(|e| e.to_string())??, listed?);
-    let (mut acts, _) = settle(one_way(plan(&local, &listed, &st.base), p.direction), p, &root, &local, &listed);
+    let (mut acts, _) =
+        settle(one_way(plan(&local, &listed, &st.base), p.direction, p.keep_on_server), p, &root, &local, &listed);
     let moves = find_moves(&mut acts, &local, &listed, &st.base);
 
     let mut c = Check::default();
@@ -1756,7 +1763,8 @@ async fn execute(
         Some(s) => st.base.iter().filter(|(k, _)| s.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect(),
         None => st.base.clone(),
     };
-    let (mut acts, held) = settle(one_way(plan(&local, &listed, &base), p.direction), p, &root, &local, &listed);
+    let (mut acts, held) =
+        settle(one_way(plan(&local, &listed, &base), p.direction, p.keep_on_server), p, &root, &local, &listed);
     HELD.lock().unwrap().get_or_insert_default().insert(p.id.clone(), held);
     let moves = find_moves(&mut acts, &local, &listed, &base);
 

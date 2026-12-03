@@ -1533,8 +1533,10 @@ pane starts a pair from the right-click menu with the other pane's folder.
 then upload what's missing or changed, by hand) were a one-way sync pair without a base. The
 maintainer asked to keep one feature. At the first start after the change, each backup pair still
 in the device's storage becomes a sync pair with direction **up** and no automatic runs (Sync now
-runs it), and Sync folders is switched on if it was off. One difference, accepted: a backup pair
-never deleted on the server, while an up pair mirrors local deletions, each kept in the pair's
-Versions for 30 days (mass deletions wait for an answer). Pairs whose folder or account is gone stay
+runs it), and Sync folders is switched on if it was off. A backup pair never deleted on the server,
+while an up pair mirrors local deletions (kept in Versions for 30 days), so up pairs got **Keep on
+the server** (`keep_on_server`, off by default, on for migrated backup pairs): a deletion here
+becomes nothing, and a rename uploads the new name and leaves the old one, since `one_way` drops
+the deletion before `settle` could pair it into a server move. Pairs whose folder or account is gone stay
 stored and are retried at the next start. The `backup_pairs` setting is gone; old config files
 still load (unknown fields are ignored).

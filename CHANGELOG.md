@@ -7,9 +7,14 @@ versions: [SemVer](https://semver.org/).
 
 ### Changed
 - **Backup pairs are now part of Sync folders.** The experimental Backups button is gone; each
-  saved backup pair becomes a sync pair that sends this computer → server, with no automatic runs
-  (**Sync now** runs it, as before), and Sync folders is switched on for it. Unlike a backup pair,
-  files deleted here are deleted on the server too, kept in the pair's Versions for 30 days.
+  saved backup pair becomes a sync pair that sends this computer → server and keeps on the server
+  what's deleted here, with no automatic runs (**Sync now** runs it, as before), and Sync folders is
+  switched on for it.
+
+### Added
+- **Keep on the server** for sync pairs that only upload (off by default): files deleted or renamed
+  on this computer stay on the server, like a backup. Off, the server follows this computer and
+  what it deletes is kept in Versions for 30 days.
 
 ## [0.4.49] - 2026-12-03
 

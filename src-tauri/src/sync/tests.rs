@@ -14,7 +14,7 @@ fn seen(items: &[(&str, (Stamp, i64))]) -> Seen {
 
 #[test]
 fn one_way_never_changes_the_source() {
-    let acts = |d| {
+    let acts = |d, keep| {
         one_way(
             vec![
                 ("d".into(), Act::Download),
@@ -24,15 +24,20 @@ fn one_way_never_changes_the_source() {
                 ("dr".into(), Act::DeleteRemote),
             ],
             d,
+            keep,
         )
         .into_iter()
         .map(|(_, a)| a)
         .collect::<Vec<_>>()
     };
     use Act::*;
-    assert_eq!(acts(Direction::Up), vec![Ignore, Upload, Upload, Upload, DeleteRemote]);
-    assert_eq!(acts(Direction::Down), vec![Download, Ignore, Download, DeleteLocal, Download]);
-    assert_eq!(acts(Direction::Both)[2], Conflict { local_newer: false });
+    assert_eq!(acts(Direction::Up, false), vec![Ignore, Upload, Upload, Upload, DeleteRemote]);
+    assert_eq!(acts(Direction::Down, false), vec![Download, Ignore, Download, DeleteLocal, Download]);
+    assert_eq!(acts(Direction::Both, false)[2], Conflict { local_newer: false });
+    // Keep on the server: an up pair never deletes there; other directions ignore the setting.
+    assert_eq!(acts(Direction::Up, true), vec![Ignore, Upload, Upload, Upload, Ignore]);
+    assert_eq!(acts(Direction::Down, true)[4], Download);
+    assert_eq!(acts(Direction::Both, true)[4], DeleteRemote);
 }
 
 #[test]
