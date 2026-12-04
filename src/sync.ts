@@ -13,11 +13,11 @@ import { listen } from "@tauri-apps/api/event";
 import { open as pickDir } from "@tauri-apps/plugin-dialog";
 import { icon } from "./icons";
 import { openMenu, type MenuItem as PopItem } from "./popover";
-import { local, remote, remotes } from "./panes";
+import { local, paneOf, remote, remotes } from "./panes";
 import { hasContainers } from "./providers";
 import { openRemote } from "./settings";
 import { app, exp } from "./state";
-import type { Pane } from "./pane";
+import { paneHooks, type Pane } from "./pane";
 import type {
   BucketInfo,
   Item,
@@ -229,6 +229,7 @@ function dlg() {
 }
 
 function render(): void | Promise<void> {
+  paintPanes(); // a save or a switch may have changed a pair the panes show
   tipOff();
   const body = $("sy-body");
   if (editing) return renderForm(body, editing);
@@ -304,6 +305,7 @@ async function refresh() {
   } catch (e) {
     return fail(e);
   }
+  paintPanes();
   const n = pendingCount();
   const bad = issueCount();
   const b = $("btn-sync");
@@ -1212,6 +1214,12 @@ async function adoptBackupPairs() {
 
 export function setupSync() {
   dlg();
+  paneHooks.syncBadge = badge;
+  // Every render (a new folder, a new view): the chip follows the pane.
+  document.addEventListener("panechange", (ev) => {
+    const v = paneOf(ev.target as Element);
+    if (v) drawChip(v);
+  });
   const show = () => {
     $("btn-sync").hidden = !exp("sync");
     // The left pane may have listed before settings (or the switch) arrived: add or drop ☁ rows.
@@ -1849,6 +1857,103 @@ function setTreeMode(rel: string, mode: SyncMode) {
   editing.modes ??= {};
   setModeIn(editing, rel, mode);
   drawTree();
+}
+
+// ---------- in the panes: badges on the pairs' folders, the path bar chip ----------
+
+const remoteKey = (k: string) => norm(k).replace(/^\/+/, "");
+
+/** The pair whose top folder this is: a path on the left, account + bucket + key in a remote view. */
+function rootPair(pane: Pane, key: string) {
+  if (!exp("sync")) return null;
+  return (
+    list.find((p) =>
+      pane.isRemote
+        ? p.account === pane.account && p.bucket === pane.bucket && remoteKey(p.prefix) === remoteKey(key)
+        : norm(p.local) === norm(key),
+    ) ?? null
+  );
+}
+
+/** The pair the pane's folder is in (or is the top of). */
+function pairHere(pane: Pane) {
+  if (!exp("sync") || pane.search) return null;
+  const inside = (top: string, at: string) => !top || at === top || at.startsWith(`${top}/`);
+  return (
+    list.find((p) =>
+      pane.isRemote
+        ? p.account === pane.account &&
+          p.bucket === pane.bucket &&
+          !!pane.bucket &&
+          inside(remoteKey(p.prefix), remoteKey(pane.cwd))
+        : !!p.local && inside(norm(p.local), norm(pane.cwd)),
+    ) ?? null
+  );
+}
+
+/** State, words and icon for the panes (paused pairs are off, whatever their last run said). */
+function paneState(p: SyncPairView) {
+  if (!p.enabled) return { kind: "off", title: "Paused", sub: "", ic: "pause" };
+  const s = statusOf(p);
+  return { ...s, ic: STATUS_ICON[s.kind] };
+}
+
+const DIR_WORDS = { both: "⇄", up: "→ server", down: "← server" };
+
+function badge(pane: Pane, e: Item) {
+  const p = rootPair(pane, e.key);
+  if (!p) return "";
+  const s = paneState(p);
+  const other = pane.isRemote ? `this computer (${p.local})` : "the server";
+  const tip = `Sync pair “${p.name}” with ${other} · ${s.title}${s.sub ? ` · ${s.sub}` : ""}`;
+  return `<i class="ico-sync k-${s.kind}" title="${esc(tip)}">${icon(s.ic)}</i>`;
+}
+
+/** The path bar chip while a pane is inside a pair: its name and state; a click opens its details. */
+function drawChip(pane: Pane) {
+  const p = pairHere(pane);
+  let chip = pane.el.querySelector<HTMLButtonElement>(".sync-here");
+  if (!p) {
+    if (chip) chip.hidden = true;
+    return;
+  }
+  if (!chip) {
+    chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "sync-here";
+    chip.onclick = () => void openPair(chip!.dataset.id!);
+    pane.q(".fav-btn").before(chip);
+  }
+  const s = paneState(p);
+  chip.hidden = false;
+  chip.dataset.id = p.id;
+  chip.className = `sync-here k-${s.kind}`;
+  chip.innerHTML = `${icon(s.kind === "busy" ? "refresh" : "syncFolder")}<span>${esc(p.name)}</span>`;
+  chip.title = `Synced by “${p.name}” (${DIR_WORDS[p.direction]}): ${s.title}${s.sub ? ` · ${s.sub}` : ""}. Click for details.`;
+  chip.setAttribute("aria-label", `Sync pair ${p.name}: ${s.title}`);
+}
+
+let painted = "";
+/** Badges and chips follow the pairs' state: after every refresh or save, only when it changed. */
+function paintPanes() {
+  const sig = exp("sync")
+    ? JSON.stringify(list.map((p) => [p.id, p.name, p.local, p.account, p.bucket, p.prefix, p.direction, paneState(p)]))
+    : "";
+  if (sig === painted) return;
+  painted = sig;
+  for (const v of [local, ...remotes]) {
+    v.repaintRows();
+    drawChip(v);
+  }
+}
+
+/** The Sync folders window on one pair's details. */
+async function openPair(id: string) {
+  editing = null;
+  detail = { id, tab: "overview", rel: "" };
+  await refresh();
+  render();
+  if (!dlg().open) dlg().showModal();
 }
 
 // ---------- the left pane: right-click items and ☁ rows ----------

@@ -776,6 +776,105 @@ body.resizing * {
   height: 10px;
   stroke-width: 2.6;
 }
+/* A sync pair's top folder (sync.ts): its state on a small filled circle, like the tray menu.
+   Green in sync, blue syncing, amber differences, red failed or waiting for you, gray paused. */
+.ico.synced {
+  position: relative;
+}
+.ico-sync {
+  --k: var(--ok);
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--k);
+  color: #fff;
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.row .ico .ico-sync .i {
+  width: 8px;
+  height: 8px;
+  stroke-width: 3;
+}
+.ico-sync.k-busy {
+  --k: var(--accent);
+}
+.ico-sync.k-busy .i {
+  animation: spin 1.4s linear infinite;
+}
+.ico-sync.k-warn {
+  --k: #e8a200;
+}
+.ico-sync.k-err {
+  --k: var(--danger);
+}
+.ico-sync.k-idle,
+.ico-sync.k-off {
+  --k: var(--muted);
+}
+/* Grid: the badge grows with the icon. */
+.cell .tile .ico .ico-sync {
+  right: 2px;
+  bottom: 4px;
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 0 2.5px var(--bg);
+}
+.cell .tile .ico .ico-sync .i {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.6;
+}
+/* The path bar while inside a pair: its name and state; click for its details. */
+.sync-here {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  max-width: 160px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 0;
+  background: color-mix(in srgb, var(--k, var(--ok)) 14%, transparent);
+  color: var(--k, var(--ok));
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sync-here span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-here .i {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.sync-here:hover {
+  background: color-mix(in srgb, var(--k, var(--ok)) 24%, transparent);
+}
+.sync-here.k-busy {
+  --k: var(--accent);
+}
+.sync-here.k-busy .i {
+  animation: spin 1.4s linear infinite;
+}
+.sync-here.k-warn {
+  --k: #c98a00;
+}
+.sync-here.k-err {
+  --k: var(--danger);
+}
+.sync-here.k-idle,
+.sync-here.k-off {
+  --k: var(--muted);
+}
 /* Cloud-synced folder (cloud.rs): named, not counted. */
 .row .cloud-tag {
   margin-left: 8px;

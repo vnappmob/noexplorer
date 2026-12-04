@@ -46,6 +46,8 @@ export const paneHooks = {
   goingUp: (_p: Pane, _parent: string): void => {},
   /** Grid view: tiles were (re)drawn; fill their thumbnails (thumbs.ts). */
   drawn: (_p: Pane): void => {},
+  /** A folder row's sync badge: the top folder of a sync pair, with its state (sync.ts). */
+  syncBadge: (_p: Pane, _e: Item): string => "",
 };
 
 /** A search running or shown in a pane (search.ts / search.rs). */
@@ -483,12 +485,14 @@ export class Pane {
   /** A row's icon. Cloud mount points (OneDrive, Google Drive, iCloud Drive…) get a cloud; online-only
    * files and folders keep their own icon with a small cloud: they aren't on this disk yet. */
   private iconHtml(e: Item, name: string) {
+    // A sync pair's top folder, here or on the server, wears its pair's state (sync.ts).
+    const sync = e.dir && !e.ghost ? paneHooks.syncBadge(this, e) : "";
     if (e.cloud && e.dir)
-      return `<span class="ico dir cloud" title="${esc(`${e.cloud}: online-only cloud folder`)}">${icon("cloud")}</span>`;
-    const badge = e.online
-      ? `<i class="ico-online" title="Online only: downloads when you open it">${icon("cloud")}</i>`
-      : "";
-    return `<span class="ico${e.dir ? " dir" : ""}${e.online ? " online" : ""}">${icon(name)}${badge}</span>`;
+      return `<span class="ico dir cloud${sync ? " synced" : ""}" title="${esc(`${e.cloud}: online-only cloud folder`)}">${icon("cloud")}${sync}</span>`;
+    const badge =
+      sync ||
+      (e.online ? `<i class="ico-online" title="Online only: downloads when you open it">${icon("cloud")}</i>` : "");
+    return `<span class="ico${e.dir ? " dir" : ""}${e.online ? " online" : ""}${sync ? " synced" : ""}">${icon(name)}${badge}</span>`;
   }
 
   private rowHtml(i: number) {

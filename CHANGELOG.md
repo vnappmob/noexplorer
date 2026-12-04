@@ -29,6 +29,9 @@ versions: [SemVer](https://semver.org/).
   The pair's name moved to the top of the form, where it can be edited at any step.
 
 ### Added
+- **Sync folders show in the panes**: a pair's folder has a state badge on its icon, on this
+  computer and on the server (in sync, syncing, differences, failed, paused), and inside a pair
+  the path bar shows its name in that color; click it for the pair's details.
 - **More windows** (Settings → Experimental): ⌘N, the tray's New Window, or right-click a folder →
   **Open in new window**. Each window has its own folders and remote views; drag files from one
   window to another to copy them (between two local folders: move). Windows open when you quit
