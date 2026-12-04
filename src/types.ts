@@ -32,6 +32,8 @@ export type General = {
   run_in_background: boolean;
   check_updates: boolean;
   auto_sizes: boolean;
+  /** Count remote folders in the background (S3/Azure, capped); off by default (request costs). */
+  remote_sizes: boolean;
   experimental: Experimental;
   /** Transfer speed limit in KB/s, 0 = no limit. */
   speed_limit_kbps: number;
@@ -42,6 +44,7 @@ export type Experimental = {
   bucket_policy: boolean;
   iphone: boolean;
   sync: boolean;
+  windows: boolean;
 };
 
 /** `config::Settings` — everything in config.json. */

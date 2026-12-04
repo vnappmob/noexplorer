@@ -34,7 +34,7 @@ import type {
   SyncVersion,
   Settings,
 } from "./types";
-import { $, askText, esc, fail, fmtSize, plural, toast } from "./util";
+import { $, askText, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
 import { placeOf } from "./files";
 import { favoritesMenuItems } from "./favorites";
 
@@ -1229,7 +1229,7 @@ export function setupSync() {
     openMenu($("btn-sync"), quickMenu(), { width: 300 });
   });
   // Tray menu → Open Sync Folders… (or a pair whose deletions wait for an answer).
-  listen("tray-open-sync", () => openSync());
+  listenHere("tray-open-sync", () => openSync());
   // Settings → Experimental → Sync folders → Open… (a button inside the row's label).
   document.addEventListener("click", (ev) => {
     if (!(ev.target as HTMLElement).closest("[data-open-sync]")) return;

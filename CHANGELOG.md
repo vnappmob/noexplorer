@@ -7,9 +7,10 @@ versions: [SemVer](https://semver.org/).
 
 ### Changed
 - **Zip and unzip, the speed test and remote folder sizes are standard features**, no longer in
-  Settings → Experimental. Remote folders on S3 and Azure are now counted in the background by
-  default (up to 200,000 files each); **Show folder sizes automatically** in Settings → General
-  turns that off together with the local sizes.
+  Settings → Experimental. Counting remote folders in the background has its own switch,
+  **Count remote folder sizes automatically** in Settings → General, off by default: on AWS,
+  Azure, Google Cloud, Oracle, R2 and B2 every listing is a billed request, and while it's on the
+  setting names which of your accounts that applies to.
 - **Backup pairs are now part of Sync folders.** The experimental Backups button is gone; each
   saved backup pair becomes a sync pair that sends this computer → server and keeps on the server
   what's deleted here, with no automatic runs (**Sync now** runs it, as before), and Sync folders is
@@ -28,6 +29,10 @@ versions: [SemVer](https://semver.org/).
   The pair's name moved to the top of the form, where it can be edited at any step.
 
 ### Added
+- **More windows** (Settings → Experimental): ⌘N, the tray's New Window, or right-click a folder →
+  **Open in new window**. Each window has its own folders and remote views; drag files from one
+  window to another to copy them (between two local folders: move). Windows open when you quit
+  come back at the next start, and the tray lists them.
 - **Select with a box**: drag from empty space in a pane (beside a name, over the size and date
   columns, below the files, around a grid tile) to draw a box that selects every file it touches,
   as in Finder and Explorer. The list scrolls when you drag past its edge; ⌘/Ctrl toggles what the

@@ -999,7 +999,7 @@ localStorage (3,000 folders), and fills listings from it, dimmed with the age. T
 and say so. A capped folder shows a lower bound. The folder total is the sum of its folders and
 files once every folder is known, so it needs no extra request.
 
-**Update 2026-12-04:** graduated to a standard feature (automatic remote sizes follow `general.auto_sizes`, on by default); the `Experimental` flag is gone.
+**Update 2026-12-04:** graduated to a standard feature (automatic remote sizes have their own switch, `general.remote_sizes`, off by default: listings are billed requests on AWS, Azure, GCS, Oracle, R2 and B2, and Settings names the accounts that applies to); the `Experimental` flag is gone.
 
 ## ADR-049: Cloud-synced folders are recognized and left out of size scans
 
@@ -1546,3 +1546,46 @@ becomes nothing, and a rename uploads the new name and leaves the old one, since
 the deletion before `settle` could pair it into a server move. Pairs whose folder or account is gone stay
 stored and are retried at the next start. The `backup_pairs` setting is gone; old config files
 still load (unknown fields are ignored).
+
+## ADR-060: More windows, each with its own folders (experimental)
+Accepted · 2026-12-04
+
+**Context.** The maintainer asked for separate windows on different remotes or different local
+folders, with drag and drop between them. Until now the app had exactly one window (`main`), and
+several things assumed it: the tray shows and hides `main`, the UI's layout lives under single
+localStorage keys, every event went to every page, and drags are mouse events inside one webview
+(ADR-003).
+**Decision.**
+- Every extra window (`w2`, `w3`…) is the whole UI, built by `windows.rs` like `main` (same size
+  limits, macOS overlay title bar, cascaded from the window it came from). One backend serves all
+  of them: one `Remote` per account, one job list, one size index.
+- **Per-window state**: `localPath`, `views` and `split` are stored under `<label>:<key>` for the
+  extra windows (`wkey`); `main` keeps the plain keys, so nothing changes for one window. A new
+  window gets its starting folders through `window.__NX_INIT`, an initialization script holding
+  JSON re-serialized by the backend (never script text from the UI), applied once per page.
+- **Closing**: an extra window closes for real; only `main` hides to the tray. Closing `main` while
+  others are open only hides it. With background running off, closing the last window quits.
+  `windows.json` lists the extra windows; a close by the user removes one, quitting doesn't, and the
+  main window reopens the rest at the next start (`restore_windows`), after it's first shown.
+- **Events**: app-wide ones (`job`, `sync`, `settings`, devices) still go to every window; the
+  tray's (`tray-*`) go to `main` only and `"window-visibility"` to each window with its own state.
+  The UI listens to those with `listenHere` (the window's own target): the plain `listen` hears
+  events sent to any window. Settings saved in one window reach the others as `"settings"`.
+- **Sleep (ADR-057)** is now "no window shown": `tray::visible()` is true while any window is
+  visible; macOS hides the Dock icon only then.
+- **Drags between windows**: the source window keeps receiving mouse moves while the button is
+  down, also outside its frame. Past its edge it asks `window_at` (screen point → the NoExplorer
+  window there, in that window's page coordinates) and relays `over` / `leave` / `drop` through
+  `xdrag` to that window, which highlights its target, draws its own ghost and, on drop, runs the
+  same `transfer()` a pane drop does (local → local moves). Over no window, the drag goes out to
+  other apps as before (ADR-053), a little later than without the experiment (once outside rather
+  than 8 px before the edge), and remote files are no longer downloaded ahead near the edge.
+- Folder sizes keep one focus folder (`sizes.rs`): the window that asked last. A window asks again
+  when it's focused (its local pane re-lists then), so the one in front is the one kept live.
+- The tray lists the windows by title (`set_title`: "folder ⇄ account · bucket") when there's more
+  than one, plus New Window. Updates and the resume banner stay in `main`.
+**Consequences.** Each window is another webview (~60–100 MB). Search, Compare and the speed test
+already carry ids, so their app-wide events reach only the window that asked. Not yet run in the
+real app with several windows; the drag relay relies on WebKit and WebView2 sending moves outside
+the window while the button is down.
+

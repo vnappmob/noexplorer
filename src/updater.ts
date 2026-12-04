@@ -3,7 +3,6 @@
 // Flow: check at startup (+ every 6 h) when enabled → banner → "Install & restart".
 // Manual checks come from Settings (General/About) and the tray menu ("tray-check-updates").
 
-import { listen } from "@tauri-apps/api/event";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
@@ -11,7 +10,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { activeJobCount } from "./jobs";
 import { app } from "./state";
-import { $, fail, fmtSize, plural, toast } from "./util";
+import { $, fail, fmtSize, listenHere, plural, toast } from "./util";
 
 const EVERY = 6 * 60 * 60 * 1000;
 let pending: Update | null = null;
@@ -82,7 +81,7 @@ export async function setupUpdater() {
   $("upd-later").onclick = () => ($("update-bar").hidden = true);
   $("upd-notes").onclick = () =>
     pending && openUrl(`https://github.com/vnappmob/noexplorer/releases/tag/v${pending.version}`).catch(fail);
-  await listen("tray-check-updates", () => checkForUpdates(true));
+  await listenHere("tray-check-updates", () => checkForUpdates(true));
   const auto = () => app.settings.general.check_updates && checkForUpdates(false);
   setTimeout(auto, 4000); // let the UI settle first
   setInterval(auto, EVERY);

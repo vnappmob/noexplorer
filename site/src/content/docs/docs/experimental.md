@@ -7,6 +7,14 @@ sidebar:
 
 New features arrive in **Settings → Experimental** first. They're off until you turn them on, and may still change.
 
+## More windows
+
+Open another window with <kbd>⌘ N</kbd> (<kbd>Ctrl N</kbd> on Windows and Linux), <kbd>⌘ K</kbd> → **New window**, the tray / menu-bar menu → **New Window**, or right-click a folder → **Open in new window** (that folder fills the new window's pane; right-click empty space to open the folder you're in). A new window starts on the same folders as the one it came from, and from then on keeps its own: this computer's folder, the remote views and the split.
+
+**Drag between windows** as between panes: drop on a remote view to upload or copy there, on the left pane to download; between two folders on this computer the files move. The window under the pointer shows where they'll land. Dragging past every NoExplorer window still drops into other apps (Finder, a browser…); the hand-over starts once the pointer is outside the window.
+
+**Closing.** Other windows close for real; the first window hides to the menu bar / tray as before, also while other windows are open. Windows still open when you quit come back at the next start. With more than one, the tray menu lists them by what they show: pick one to bring it to the front.
+
 ## Sync folders
 
 Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**; or right-click a folder in either pane (or a pane's empty space) → **New sync pair with this folder…**: that folder and the one the other pane shows start the pair. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.

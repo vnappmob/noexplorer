@@ -7,7 +7,9 @@ import { openSettings, splitView } from "./settings";
 import { editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
 import { back } from "./history";
+import { exp } from "./state";
 import { $ } from "./util";
+import { newWindow } from "./windows";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
 
@@ -31,6 +33,7 @@ function onKey(ev: KeyboardEvent) {
   if (mod && ev.key === ",") return (ev.preventDefault(), openSettings());
   if (mod && ev.key === "r") return (ev.preventDefault(), active.load(true));
   if (mod && ev.key === "k") return (ev.preventDefault(), openPalette());
+  if (mod && ev.key.toLowerCase() === "n" && !ev.shiftKey && exp("windows")) return (ev.preventDefault(), newWindow());
   if (mod && ev.key === "l") return (ev.preventDefault(), editPath(active));
   if (mod && ev.key === "f") return (ev.preventDefault(), active.toggleFilter(true));
   // File ops: F2 renames, ⌘Z undoes the last rename / move / duplicate.

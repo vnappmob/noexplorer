@@ -45,6 +45,8 @@ const WANT = {
   "sync-new": ["clock", GRAY],
   "sync-open": ["syncFolder", GRAY],
   show: ["laptop", GRAY],
+  window: ["window", GRAY],
+  "window-new": ['<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><path d="M12 12v5M9.5 14.5h5"/>', GRAY],
   updates: ["update", GRAY],
   quit: ['<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>', GRAY],
 };

@@ -1,8 +1,8 @@
 // Remote folder sizes. Counting a remote folder means listing every object under it, so it's never
 // done behind your back by default: Σ counts, and what it counted is remembered (per device, in
 // localStorage) and shown dimmed, with its age, the next time the folder is listed.
-// With "Show folder sizes automatically" (Settings → General, on by default) it also counts the
-// folders of each listing in the background (S3 and Azure, whose flat listings make it one request per 1000 objects), at most
+// With "Count remote folder sizes automatically" (Settings → General, off by default: listings are
+// billed requests on AWS, Azure, GCS…) it also counts the folders of each listing in the background (S3 and Azure, whose flat listings make it one request per 1000 objects), at most
 // CAP objects per folder, so one huge folder can't keep the app busy for minutes.
 
 import { invoke } from "@tauri-apps/api/core";
@@ -46,7 +46,7 @@ function save() {
 }
 
 const id = (p: Pane, key: string) => `${p.account}\n${p.bucket}\n${key}`;
-const autoOn = (p: Pane) => app.settings.general.auto_sizes && ["s3", "azure", undefined].includes(p.profile()?.kind);
+const autoOn = (p: Pane) => app.settings.general.remote_sizes && ["s3", "azure", undefined].includes(p.profile()?.kind);
 
 /** Σ or an automatic count finished: remember it. */
 export function rememberRemote(p: Pane, key: string, s: SizeInfo) {

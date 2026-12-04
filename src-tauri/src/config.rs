@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::provider::Remote;
 use crate::secrets::{OsStore, SecretStore};
@@ -98,6 +98,9 @@ pub struct General {
     pub check_updates: bool,
     /// Compute folder sizes in the local pane automatically (sizes.rs).
     pub auto_sizes: bool,
+    /// Count the folders of each remote listing in the background (S3/Azure, capped). Off by
+    /// default: every 1,000 objects is a billed LIST request on AWS, Azure, GCS…
+    pub remote_sizes: bool,
     /// Settings → Experimental: features that ship off until the user turns them on.
     pub experimental: Experimental,
     /// Transfer speed cap in KB/s (0 = no limit). Applies to every transfer.
@@ -110,6 +113,7 @@ impl Default for General {
             run_in_background: true,
             check_updates: true,
             auto_sizes: true,
+            remote_sizes: false,
             experimental: Experimental::default(),
             speed_limit_kbps: 0,
         }
@@ -129,6 +133,8 @@ pub struct Experimental {
     pub iphone: bool,
     /// Two-way sync pairs with triggers: folder changes, every N minutes, daily times (sync.rs).
     pub sync: bool,
+    /// More windows, each with its own folders; drag between them (windows.rs).
+    pub windows: bool,
 }
 
 /// Everything in `config.json`. Mirrors `Settings` in `src/types.ts`.
@@ -365,6 +371,9 @@ fn commit(app: &AppHandle, state: &AppState, mut s: Settings) -> Result<Settings
     state.set_settings(s.clone());
     crate::tray::set_accounts(app, &s);
     crate::devices::settings_changed();
+    // Every window keeps a copy of the settings (windows.rs): they all hear about the change.
+    let _ = app.emit("settings", redacted(&s));
+    crate::tray::rebuild(app); // New Window comes and goes with the experiment
     Ok(redacted(&s))
 }
 

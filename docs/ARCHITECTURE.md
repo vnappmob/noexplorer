@@ -60,6 +60,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023) |
 | `autostart.rs` | Launch at login | `launcher()` via `auto-launch` (bundle id on macOS, AppImage path on Linux), `refresh()` rewrites an enabled entry at startup (ADR-018) |
+| `windows.rs` | More windows (experimental, ADR-060) | `open_window` / `restore_windows` (`windows.json`), `set_title`, `window_at` + `xdrag` for drags between windows, the tray's window list |
 | `tray.rs` | Tray / menu-bar icon | Menu (status line, up to 5 transfer rows, the S3 accounts (✓ = active) or "Add S3 Account…", Check for Updates / Quit), macOS % title, `show_main`/`hide_main` (Dock icon toggles via activation policy), `on_job` fed by `jobs.rs`, `set_accounts` fed by `config.rs` |
 | `util.rs` | Pure helpers | `err`/`humanize` (S3 code + message + hint for common mistakes), `safe_rel` (traversal guard), `unique_path`, `job_label`, `file_name`, `is_text_like` |
 
@@ -155,7 +156,12 @@ means the active account (ADR-025).
 | `reveal` | `path` | – | local | Shows the item in Finder, Explorer or the Linux file manager |
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
-| `window_visible` | – | `boolean` | tray | Whether the window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
+| `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
+| `open_window` | `label?, init?` | `string` | windows | Opens another window (experimental `windows`, ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT` |
+| `restore_windows` | – | `string[]` | windows | The extra windows open at the last quit (`windows.json`), reopened |
+| `set_title` | `title` | – | windows | The calling window's title; the tray lists windows by it |
+| `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows) |
+| `xdrag` | `to, ev {phase, x, y, payload}` | – | windows | Relays a drag to window `to` as an `"xdrag"` event (`over` / `leave` / `drop`) |
 
 ## Events
 
@@ -202,8 +208,15 @@ pane to that account (or opens the account form) and focuses it. **`"tray-open-s
 folders window. A tray pair item itself runs that pair in the backend (`sync::run_from_tray`); the
 items are fed by `sync.rs` (`tray::set_syncs`) whenever a pair starts or ends a run.
 
+**`"settings"`** (payload: the redacted `Settings`) is emitted whenever settings are saved, so
+every window (ADR-060) keeps the same accounts and experiments. **`"tray-new-window"`** comes
+from the tray's New Window. The `tray-*` events go to the main window only, and the UI listens to
+them with `listenHere` (its own window's target). **`"xdrag"`** (`{phase, x, y, payload}`) is a
+drag from another window, relayed by `xdrag`; `dnd.ts` highlights, ghosts and drops.
+
 **`"window-visibility"`** (payload: `true` shown / `false` hidden to the tray) is emitted by
-`tray.rs` from `show_main` / `hide_main`. `main.ts` sets `data-asleep` on `<html>` while hidden,
+`tray.rs` to each window with its own state, from `show_main` / `hide_main` and when windows
+open or close. `main.ts` sets `data-asleep` on `<html>` while hidden,
 which stops every CSS animation; `window_visible` gives the state at startup (ADR-057). While
 hidden, `sizes.rs` sends no `"dir-sizes"` and only notes changes; it catches up on show.
 
@@ -320,7 +333,8 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | `panes.ts` | `local`, the remote views `remotes[]` (cloned from `#remote-tpl`), `remote` (live binding to the last-focused view), `active`, `addView/closeView`, the `.hsplit` handles, saved layout (`"views"` in localStorage), `setActive`, `switchTo`, `cyclePane` |
 | `actions.ts` | `transfer`, `openItem`, `copyLink`, `deleteRemote`, `trashLocal`, `mkdir`, `calcSize`, `paneAction(pane, name)` |
 | `sizes.ts` | Local folder sizes: `requestSizes`, `stopSizes`, the `"dir-sizes"` listener (rows, path-bar total, live re-list), and the storage bar (`drawDisk`) |
-| `dnd.ts` | Mouse-event drag between panes (`armDrag` on mousedown, threshold 5 px, ghost label, drop-target highlight) and OS drops |
+| `dnd.ts` | Mouse-event drag between panes (`armDrag` on mousedown, threshold 5 px, ghost label, drop-target highlight), OS drops, drag-out, and drags between windows (`window_at` + `xdrag`) |
+| `windows.ts` | More windows (experimental): `applyInit` (a new window's folders), `newWindow`, window titles, `restoreWindows` |
 | `preview.ts` | Modal state `pv`, `openPreview`, `previewStep`, `closePreview` |
 | `jobs.ts` | `"job"` listener, speed smoothing, the activity card (#activity) with the expandable transfer list, the transfer beam (#beam, only between panes that show the job's folders, gliding ends) and the transfer lanes (#lanes, one per running job whose folders the panes have left) |
 | `settings.ts` | Settings dialog (Accounts / General / Appearance / About tabs), account picker and bucket picker, `applySettings()`, autostart toggle |
@@ -343,7 +357,8 @@ Imports go one way to avoid cycles: `main → (actions, dnd, keyboard, menu, set
 | Accounts + General (`Settings`, JSON, mode 0600; secret keys only when no OS store is available) | `<app config dir>/config.json`: macOS `~/Library/Application Support/com.vnappmob.noexplorer/`, Windows `%APPDATA%\com.vnappmob.noexplorer\`, Linux `~/.config/com.vnappmob.noexplorer/` |
 | OneDrive refresh tokens | OS credential store, `account = onedrive-refresh:<profile id>` (saved again whenever Microsoft sends a new one) |
 | Secret keys | OS credential store: Keychain / Credential Manager / Secret Service, `service = <app identifier>`, `account = <profile id>` |
-| UI preferences (`localStorage`) | `bucket@<profileId>`, `prefix@<profileId>`, `localPath`, `hidden`, `local.sortBy`, `local.sortDir`, `remote.sortBy`, `remote.sortDir`, `theme`, `textSize`, `split` |
+| Open extra windows (ADR-060) | `<app config dir>/windows.json`: labels reopened at the next start |
+| UI preferences (`localStorage`) | Per window (`<label>:` prefix for `w2`, `w3`…): `localPath`, `views`, `split`. Shared: `bucket@<profileId>`, `prefix@<profileId>`, `hidden`, `local.sortBy`, `local.sortDir`, `remote.sortBy`, `remote.sortDir`, `theme`, `textSize`, `split` |
 | "Open" temp files | `$TMP/noexplorer/` (wiped at startup) |
 | Private folders opened in the app (macOS) | `<app config dir>/granted.json`: lets automatic size scans enter them (ADR-022) |
 | Folder-size index | Memory only (rebuilt on demand, kept fresh by watchers) |

@@ -57,6 +57,7 @@ mod trash;
 mod tray;
 mod util;
 mod webdav;
+mod windows;
 
 use tauri::{Manager, WindowEvent};
 
@@ -133,18 +134,41 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Close button → hide to the tray (transfers keep running), unless disabled in Settings.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle();
-                if app.state::<state::AppState>().settings().general.run_in_background {
-                    api.prevent_close();
-                    tray::hide_main(app);
+            let app = window.app_handle();
+            match event {
+                // The main window's close button → hide to the tray (transfers keep running), unless
+                // disabled in Settings. With other windows open it only hides too: they still need
+                // the app. Other windows close for real (windows.rs).
+                WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+                    let others = app.webview_windows().keys().any(|l| windows::is_extra(l));
+                    if others || app.state::<state::AppState>().settings().general.run_in_background {
+                        api.prevent_close();
+                        tray::hide_main(app);
+                    }
                 }
+                // Only a close by the user: quitting the app doesn't ask, so those windows come back.
+                WindowEvent::CloseRequested { .. } if windows::is_extra(window.label()) => {
+                    windows::closed(app, window.label());
+                }
+                WindowEvent::Destroyed if windows::is_extra(window.label()) => {
+                    tray::windows_changed(app);
+                    // The last window closed while the main one was hidden and background running is off.
+                    let shown = app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false));
+                    if !shown && !app.state::<state::AppState>().settings().general.run_in_background {
+                        app.exit(0);
+                    }
+                }
+                _ => {}
             }
         })
         // Keep this list in sync with the command table in docs/ARCHITECTURE.md.
         .invoke_handler(tauri::generate_handler![
             config::get_settings,
+            windows::open_window,
+            windows::restore_windows,
+            windows::set_title,
+            windows::window_at,
+            windows::xdrag,
             config::test_profile,
             config::save_profile,
             config::delete_profile,

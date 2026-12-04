@@ -2,6 +2,25 @@
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+
+/** This window's label: "main", or "w2", "w3"… for the extra windows (windows.ts). */
+export const WIN: string = (() => {
+  try {
+    return getCurrentWebviewWindow().label;
+  } catch {
+    return "main";
+  }
+})();
+
+/** A localStorage key kept per window (folders, views, split): the main window keeps the plain key. */
+export const wkey = (k: string) => (WIN === "main" ? k : `${WIN}:${k}`);
+
+/** Listens to events for this window only (the tray's and drags between windows); app-wide events
+ * reach it too. The plain `listen` hears events sent to any window. */
+export const listenHere = <T>(event: string, f: (e: { payload: T }) => void) =>
+  getCurrentWebviewWindow().listen<T>(event, f);
+
 /** localStorage wrapper that never throws (private windows, blocked storage). */
 export const store = {
   get: (k: string) => {

@@ -9,6 +9,12 @@
 //    window with the button down, dragout.rs takes over with a native drag session (macOS only so
 //    far, ADR-053). Remote files are downloaded to a temp folder first.
 //
+// 4. Drags to another NoExplorer window (experimental "windows", windows.rs): the source window
+//    keeps the mouse while the button is down. Past its edge it asks the backend which window is
+//    under the pointer and relays "over" / "leave" / "drop" to it as "xdrag" events; that window
+//    highlights its drop target and, on drop, copies (or, local to local, moves) like a drop
+//    between panes. Over no window, the drag goes out to other apps as in 3.
+//
 // Drop targets: a folder row, a breadcrumb, or anywhere else in the pane (= its current folder).
 
 import { invoke } from "@tauri-apps/api/core";
@@ -17,9 +23,9 @@ import { transfer } from "./actions";
 import { moveItems } from "./fileops";
 import type { Pane } from "./pane";
 import { local, paneOf } from "./panes";
-import { activeProfile } from "./state";
+import { activeProfile, exp, profileOf } from "./state";
 import type { Item } from "./types";
-import { $, fail, fmtSize, plural, toast } from "./util";
+import { $, fail, fmtSize, listenHere, plural, toast } from "./util";
 
 type DropTarget = { pane: Pane; dir: string; el: Element | null };
 
@@ -65,6 +71,8 @@ let drag: {
   out: boolean;
   /** Remote items being downloaded for a drag-out, started near the window edge. */
   prep?: Promise<string[]>;
+  /** Label of the other NoExplorer window under the pointer (4). */
+  over?: string;
 } | null = null;
 
 const DRAG_THRESHOLD = 5;
@@ -151,7 +159,13 @@ function endDrag() {
 function setupInternalDrag() {
   document.addEventListener("mousemove", (ev) => {
     if (!drag || drag.out) return;
-    if (drag.active && CAN_DRAG_OUT) {
+    if (drag.active && exp("windows")) {
+      // Other windows first: past the edge, ask which window is there (4); none → drag-out (3).
+      const edge = edgeDistance(ev);
+      if (edge < 0) return crossMove(ev);
+      // Remote files aren't downloaded ahead here: the drag may well end in another window.
+      if (drag.over) crossLeave(drag);
+    } else if (drag.active && CAN_DRAG_OUT) {
       const edge = edgeDistance(ev);
       if (edge < OUT_EDGE) return void dragOut();
       if (edge < PREP_EDGE) prepare(drag);
@@ -182,14 +196,147 @@ function setupInternalDrag() {
     if (!drag) return;
     const d = drag;
     endDrag();
+    if (d.active && d.over) return crossDrop(d);
     if (d.active && d.target && d.target.pane === d.from) moveItems(d.from, d.items, d.target.dir);
     else if (d.active && d.target) transfer(d.from, d.items, d.target.dir, d.target.pane);
     else if (!d.active && d.collapseTo >= 0) d.from.selectIndex(d.collapseTo);
   });
   // WebKit keeps sending moves past the window edge while the button is down; this covers it if not.
-  document.addEventListener("mouseleave", () => void dragOut());
+  // With more windows, the moves decide (another window, or out to other apps).
+  document.addEventListener("mouseleave", () => void (exp("windows") || dragOut()));
   window.addEventListener("blur", () => {
+    if (drag?.over) crossLeave(drag);
     if (!drag?.out) endDrag();
+  });
+}
+
+// ---------- 4. drags between NoExplorer windows ----------
+
+type Hit = { label: string; x: number; y: number };
+/** Where the dragged items come from, as the other window needs it (a Pane can't cross windows). */
+type Source = { remote: boolean; account: string; bucket: string; cwd: string };
+type XDrag = {
+  phase: "over" | "leave" | "drop";
+  x: number;
+  y: number;
+  payload: { src: Source; items: Item[]; label: string };
+};
+
+let asking = false;
+let pending: MouseEvent | null = null;
+
+const sourceOf = (p: Pane): Source => ({ remote: p.isRemote, account: p.account, bucket: p.bucket, cwd: p.cwd });
+const labelOf = (items: Item[]) =>
+  items.length === 1 ? `${items[0].dir ? "📁" : "📄"} ${items[0].name}` : plural(items.length, "item");
+
+function relay(to: string, phase: XDrag["phase"], d: NonNullable<typeof drag>, x = 0, y = 0) {
+  const items = phase === "drop" ? d.items.filter((e) => !e.ghost) : [];
+  const ev: XDrag = { phase, x, y, payload: { src: sourceOf(d.from), items, label: labelOf(d.items) } };
+  invoke("xdrag", { to, ev }).catch(() => {});
+}
+
+function crossLeave(d: NonNullable<typeof drag>) {
+  if (d.over) relay(d.over, "leave", d);
+  d.over = undefined;
+  $("ghost").hidden = false;
+}
+
+/** Outside this window with the button down: which window is under the pointer? One question at a
+ * time; the latest move is asked next. */
+function crossMove(ev: MouseEvent) {
+  pending = ev;
+  if (asking) return;
+  const d = drag!;
+  const e = ev;
+  pending = null;
+  asking = true;
+  d.target = null;
+  highlight(null);
+  invoke<Hit | null>("window_at", { x: e.screenX, y: e.screenY })
+    .then((hit) => {
+      if (drag !== d || d.out) return;
+      if (hit) {
+        if (d.over && d.over !== hit.label) relay(d.over, "leave", d);
+        d.over = hit.label;
+        $("ghost").hidden = true; // the other window draws its own
+        relay(hit.label, "over", d, hit.x, hit.y);
+      } else {
+        if (d.over) crossLeave(d);
+        if (CAN_DRAG_OUT) void dragOut();
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      asking = false;
+      if (pending && drag === d && !d.out) crossMove(pending);
+    });
+}
+
+function crossDrop(d: NonNullable<typeof drag>) {
+  // The last position the other window heard is where it drops.
+  invoke("xdrag", {
+    to: d.over,
+    ev: {
+      phase: "drop",
+      x: -1,
+      y: -1,
+      payload: { src: sourceOf(d.from), items: d.items.filter((e) => !e.ghost), label: "" },
+    },
+  }).catch(fail);
+  // A move between two local panes empties this folder: show it once the other window is done.
+  if (!d.from.isRemote) setTimeout(() => d.from.load(true), 1200);
+}
+
+/** The window under a drag from another window: highlight, ghost, and the drop itself. */
+function setupCrossDrop() {
+  let at: { x: number; y: number } | null = null;
+  let t: DropTarget | null = null;
+  const clear = () => {
+    at = null;
+    t = null;
+    highlight(null);
+    $("ghost").hidden = true;
+  };
+  listenHere<XDrag>("xdrag", ({ payload: ev }) => {
+    if (ev.phase === "leave") return clear();
+    if (ev.phase === "over") {
+      at = { x: ev.x, y: ev.y };
+      const hit = dropTargetAt(ev.x, ev.y);
+      const src = ev.payload.src;
+      // Local → local moves; anything involving a remote needs a remote view with a bucket.
+      t = hit && (!hit.pane.isRemote || (!!hit.pane.profile() && !!hit.pane.bucket)) ? hit : null;
+      if (t && !src.remote && !t.pane.isRemote && trim(t.dir) === trim(src.cwd)) t = null;
+      highlight(t);
+      const g = $("ghost");
+      g.textContent = ev.payload.label;
+      g.style.left = `${ev.x + 14}px`;
+      g.style.top = `${ev.y + 10}px`;
+      g.hidden = false;
+      return;
+    }
+    // drop
+    const target = t;
+    clear();
+    const { src, items } = ev.payload;
+    if (!target || !items.length) return void (at && toast("Drop on a folder or a pane to copy there"));
+    if (!src.remote && !target.pane.isRemote) {
+      const list = movable(
+        items.map((e) => e.key),
+        target.dir,
+      );
+      if (!list.length) return toast("Already in this folder");
+      return void moveDropped(list, target.dir);
+    }
+    // The source pane lives in the other window: transfer() needs only these fields of it.
+    const from = {
+      isRemote: src.remote,
+      account: src.account,
+      bucket: src.bucket,
+      cwd: src.cwd,
+      profile: () => profileOf(src.account),
+      where: () => ({ account: src.account || null, bucket: src.bucket }),
+    } as unknown as Pane;
+    transfer(from, items, target.dir, target.pane);
   });
 }
 
@@ -303,5 +450,6 @@ async function setupOsDrop() {
 
 export async function setupDnd() {
   setupInternalDrag();
+  setupCrossDrop();
   await setupOsDrop();
 }

@@ -13,6 +13,7 @@ export const app = {
       run_in_background: true,
       check_updates: true,
       auto_sizes: true,
+      remote_sizes: false,
       experimental: {} as Experimental,
       speed_limit_kbps: 0,
     },

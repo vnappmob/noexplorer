@@ -7,7 +7,7 @@
 
 import { hydrateIcons } from "./icons";
 import { Pane, paneHooks } from "./pane";
-import { $, store } from "./util";
+import { $, store, wkey } from "./util";
 
 export const MAX_VIEWS = 3;
 
@@ -92,19 +92,22 @@ function applyLayout() {
   local.other = remote;
 }
 
-export function saveViews() {
-  const views: ViewState[] = remotes.map((v) => ({
+/** The remote views as they are now: what's saved, and what a new window starts with. */
+export const viewStates = (): ViewState[] =>
+  remotes.map((v) => ({
     account: v.account,
     bucket: v.bucket,
     prefix: v.cwd,
     grow: Math.round((grow.get(v) ?? 1) * 1000) / 1000,
   }));
-  store.set("views", JSON.stringify(views));
+
+export function saveViews() {
+  store.set(wkey("views"), JSON.stringify(viewStates()));
 }
 
 export function savedViews(): ViewState[] {
   try {
-    const v = JSON.parse(store.get("views") ?? "[]");
+    const v = JSON.parse(store.get(wkey("views")) ?? "[]");
     return Array.isArray(v) ? v.slice(0, MAX_VIEWS) : [];
   } catch {
     return [];

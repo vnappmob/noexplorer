@@ -2,7 +2,7 @@
 // Theme/size are applied as `data-theme` and `--fs` on <html>; styles.css does the rest.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { $, setSizeUnits, store, type SizeUnits } from "./util";
+import { $, setSizeUnits, store, wkey, type SizeUnits } from "./util";
 
 export type Theme = "system" | "light" | "dark";
 const SIZES = ["13", "14", "16", "18"];
@@ -65,7 +65,7 @@ function setSplit(pct: number) {
 export function setupSplitter() {
   const panes = $<HTMLElement>("panes");
   const splitter = panes.querySelector<HTMLElement>(".splitter")!;
-  const saved = Number(store.get("split"));
+  const saved = Number(store.get(wkey("split")));
   if (saved) setSplit(saved);
 
   splitter.addEventListener("mousedown", (ev) => {
@@ -78,10 +78,10 @@ export function setupSplitter() {
       document.body.classList.remove("resizing");
       document.removeEventListener("mousemove", move);
       document.removeEventListener("mouseup", up);
-      store.set("split", pct.toFixed(1));
+      store.set(wkey("split"), pct.toFixed(1));
     };
     document.addEventListener("mousemove", move);
     document.addEventListener("mouseup", up);
   });
-  splitter.addEventListener("dblclick", () => store.set("split", String(setSplit(50))));
+  splitter.addEventListener("dblclick", () => store.set(wkey("split"), String(setSplit(50))));
 }

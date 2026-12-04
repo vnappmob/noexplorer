@@ -7,7 +7,7 @@ import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
 import { app, exp, profileOf } from "./state";
 import type { BucketInfo, Crumb, Item, LocalListing, Profile, SortBy, SyncCloudRow } from "./types";
-import { $, esc, fail, fmtDate, fmtSize, plural, store } from "./util";
+import { $, esc, fail, fmtDate, fmtSize, plural, store, wkey } from "./util";
 
 /** Row icon per file kind (files.ts `kindOf`). */
 const FILE_ICON: Record<string, string> = {
@@ -323,7 +323,7 @@ export class Pane {
           ghost: g,
         });
     }
-    store.set("localPath", this.cwd);
+    store.set(wkey("localPath"), this.cwd);
     this.roots = l.roots;
     // Chip subtitle: the place we're in (longest matching root), e.g. "Home", "Downloads", "T7 Shield".
     const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");

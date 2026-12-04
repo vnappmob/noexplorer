@@ -1,6 +1,7 @@
 // User actions that talk to the backend: transfer, open, link, delete, mkdir.
 // `paneAction` maps the context-menu / palette action names to these.
 
+import { newWindow } from "./windows";
 import { compress, extract } from "./archives";
 import { syncAction } from "./sync";
 import { backUp, deleteBackup } from "./iphonebackup";
@@ -222,6 +223,7 @@ export function paneAction(p: Pane, act: string) {
     preview: () => one && !one.dir && openPreview(p, one),
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),
+    "new-window": () => newWindow({ pane: p, dir: one?.dir ? one.key : p.cwd }),
     "show-in-folder": () => one && showInFolder(p, one),
     "end-search": () => p.load(),
     link: () => one && copyLink(p, one),

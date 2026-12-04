@@ -33,7 +33,9 @@ import type { BucketInfo, Experimental, General, IPhoneDevice, Profile, Settings
 import { renderExperimental } from "./experimental";
 import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
-import { $, askText, esc, fail, plural, toast } from "./util";
+import { remoteListed } from "./remotesizes";
+import { $, askText, esc, fail, listenHere, plural, toast } from "./util";
+import { isMain } from "./windows";
 
 const dialog = () => $<HTMLDialogElement>("settings");
 const form = () => $<HTMLFormElement>("acct-form");
@@ -623,6 +625,8 @@ async function syncGeneralControls() {
   box("run_in_background").checked = g.run_in_background;
   box("check_updates").checked = g.check_updates;
   box("auto_sizes").checked = g.auto_sizes;
+  box("remote_sizes").checked = g.remote_sizes;
+  drawRemoteSizesCost();
   box("speed_limit").value = g.speed_limit_kbps ? String(g.speed_limit_kbps) : "";
   box("launch_at_login").checked = await invoke<boolean>("autostart_enabled").catch(() => false);
 }
@@ -639,14 +643,39 @@ async function onGeneralChange(ev: Event) {
       run_in_background: box("run_in_background").checked,
       check_updates: box("check_updates").checked,
       auto_sizes: box("auto_sizes").checked,
+      remote_sizes: box("remote_sizes").checked,
       speed_limit_kbps: Math.max(0, Math.floor(Number(box("speed_limit").value) || 0)),
     };
     app.settings = await invoke<Settings>("save_general", { general });
     if (name === "auto_sizes") general.auto_sizes ? requestSizes() : stopSizes();
+    if (name === "remote_sizes") {
+      drawRemoteSizesCost();
+      if (general.remote_sizes) remotes.forEach((v) => v.bucket && remoteListed(v));
+    }
   } catch (e) {
     fail(e);
     syncGeneralControls();
   }
+}
+
+/** Providers that bill listing requests (free tiers aside): the warning shown while remote sizes are on. */
+const BILLED: Partial<Record<ProviderId, string>> = {
+  aws: "AWS S3",
+  azure: "Azure",
+  gcs: "Google Cloud",
+  r2: "Cloudflare R2 (after its free requests)",
+  b2: "Backblaze B2 (after its free requests)",
+  oci: "Oracle Cloud",
+};
+
+/** While "Count remote folder sizes automatically" is on: which of your accounts may be charged for it. */
+function drawRemoteSizesCost() {
+  const out = $("remote-sizes-cost");
+  const billed = app.settings.profiles.filter((p) => BILLED[guessProvider(p)]);
+  out.hidden = !app.settings.general.remote_sizes;
+  out.innerHTML = billed.length
+    ? `${icon("alert")}<span>May add request charges on ${billed.map((p) => `<b>${esc(p.name)}</b> (${esc(BILLED[guessProvider(p)]!)})`).join(", ")}: each folder counted is at least one listing request, a big one many. Self-hosted servers, Wasabi and DigitalOcean don't charge per request.</span>`
+    : `${icon("alert")}<span>On AWS S3, Azure, Google Cloud, Oracle, and R2 or B2 past their free requests, each folder counted is at least one billed listing request. None of your accounts is on these now.</span>`;
 }
 
 // ---------- appearance tab ----------
@@ -917,7 +946,7 @@ export async function initSettings() {
   if (app.settings.profiles.length) await Promise.all(remotes.map((v) => loadBuckets(v)));
   else {
     remotes.forEach((v) => (renderPickers(v), v.render()));
-    openSettings(); // first run
+    if (isMain) openSettings(); // first run
   }
 }
 
@@ -937,12 +966,22 @@ export function setupSettings() {
     loadBuckets(v);
   };
   // Tray menu → open the window on that account (tray.rs).
-  listen<string>("tray-open-account", async (ev) => {
+  listenHere<string>("tray-open-account", async (ev) => {
     if (dialog().open) dialog().close();
     if (remote.account !== ev.payload) await switchProfile(ev.payload);
     switchTo(remote);
   });
-  listen("tray-add-account", addAccount);
+  listenHere("tray-add-account", addAccount);
+  // Another window (windows.ts) changed the settings: accounts, experiments… follow here too.
+  listen<Settings>("settings", (ev) => {
+    const was = JSON.stringify(app.settings.general.experimental);
+    app.settings = ev.payload;
+    remotes.forEach((v) => renderPickers(v));
+    if (JSON.stringify(ev.payload.general.experimental) !== was) {
+      if (dialog().open) renderExperimental();
+      window.dispatchEvent(new Event("experimental"));
+    }
+  });
   // An iPhone backup finished or was deleted: its "Backup · …" containers changed, and the device
   // may have joined or left the Devices group.
   window.addEventListener("iphone-backup", (ev) => {

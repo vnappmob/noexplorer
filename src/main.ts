@@ -29,10 +29,10 @@ import { closeView, local, setActive } from "./panes";
 import { closePreview, openPreview, pv, pvItem } from "./preview";
 import { bindPickers, initSettings, setupSettings, splitView } from "./settings";
 import { setupUpdater } from "./updater";
+import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
-import { $, fail, store } from "./util";
+import { $, fail, listenHere, store, wkey } from "./util";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
 // Hidden to the tray (or the page otherwise not visible): `data-asleep` stops every CSS animation
 // so WebKit's display link stops too (ADR-057). The backend holds size events meanwhile.
@@ -49,7 +49,8 @@ async function setupSleep() {
   document.addEventListener("visibilitychange", apply);
   window.addEventListener("focus", apply);
   window.addEventListener("blur", apply);
-  await listen<boolean>("window-visibility", (e) => {
+  // Sent to each window with its own state (tray.rs): the main one may hide while others stay.
+  await listenHere<boolean>("window-visibility", (e) => {
     shown = e.payload;
     apply();
   });
@@ -204,6 +205,7 @@ function bindPreview() {
 }
 
 async function main() {
+  applyInit(); // a new window's folders, before anything reads the saved layout
   applyAppearance();
   setupSplitter();
   if (/Mac/.test(navigator.userAgent)) document.body.classList.add("mac"); // room for the traffic lights
@@ -223,6 +225,7 @@ async function main() {
   setupFileOps();
   setupSync();
   setupKeyboard();
+  setupWindows();
   window.addEventListener("focus", () => local.load(true)); // pick up changes made outside the app
   setActive(local);
 
@@ -231,13 +234,17 @@ async function main() {
   setupMarquee();
   await setupDnd();
 
-  local.cwd = store.get("localPath") ?? "";
+  local.cwd = store.get(wkey("localPath")) ?? "";
   const localLoad = local.load();
   await initSettings();
   await localLoad;
-  setupUpdater();
-  checkInterrupted();
+  // One window looks for updates and offers to resume; the others just browse.
+  if (isMain) {
+    setupUpdater();
+    checkInterrupted();
+  }
   local.list.focus();
+  await restoreWindows();
 }
 
 main().catch(fail);

@@ -12,8 +12,10 @@
 //!   appears next to the icon.
 //! - Closing the window hides it (when `general.run_in_background` is on, see `lib.rs`);
 //!   jobs keep running. On macOS the Dock icon is hidden while the window is hidden.
-//! - [`visible`] says whether the window is shown; hiding/showing emits `"window-visibility"` and
-//!   lets `sizes.rs` / `devices.rs` park and resume their work (ADR-057).
+//! - [`visible`] says whether any window is shown; hiding/showing emits `"window-visibility"` (to
+//!   each window, its own state) and lets `sizes.rs` / `devices.rs` park and resume their work
+//!   (ADR-057). With more windows (experimental, windows.rs) the menu lists them after Open
+//!   NoExplorer, plus New Window; only the main window hides to the tray, the others close.
 //! - "Check for Updates…" emits `"tray-check-updates"`; the UI (`updater.ts`) does the check.
 
 use std::collections::HashMap;
@@ -115,6 +117,8 @@ fn icon(name: &str) -> Option<Image<'static>> {
                 "sync-new",
                 "sync-open",
                 "show",
+                "window",
+                "window-new",
                 "updates",
                 "quit",
             ]
@@ -136,6 +140,8 @@ pub struct TrayState {
     lines: Mutex<Vec<Line>>,
     accounts: Mutex<Vec<Account>>,
     syncs: Mutex<Vec<SyncLine>>,
+    /// Open windows (label, title), listed when there's more than one (windows.rs).
+    windows: Mutex<Vec<(String, String)>>,
     sync_items: Mutex<Vec<IconMenuItem<Wry>>>,
     /// Ids currently in the menu; the menu is rebuilt only when this set changes.
     shown: Mutex<Vec<String>>,
@@ -147,22 +153,36 @@ fn tray(app: &AppHandle) -> Option<TrayIcon> {
     app.tray_by_id("main")
 }
 
-/// The main window is shown (not hidden to the tray). Background work that only feeds the UI
-/// (folder-size updates, device re-checks) parks while it's false (ADR-057).
+/// Some window is shown (the main one not hidden to the tray, or another window open). Background
+/// work that only feeds the UI (folder-size updates, device re-checks) parks while it's false
+/// (ADR-057).
 static VISIBLE: AtomicBool = AtomicBool::new(true);
 
 pub fn visible() -> bool {
     VISIBLE.load(Relaxed)
 }
 
-/// Records the window state and tells the UI (`"window-visibility"`: it pauses animations) and
-/// the modules that parked work while hidden.
-fn set_visible(app: &AppHandle, on: bool) {
-    if VISIBLE.swap(on, Relaxed) == on {
+/// Records the window state and tells each page whether its own window is shown
+/// (`"window-visibility"`: a hidden page pauses its animations) and the modules that parked work
+/// while everything was hidden.
+fn set_visible(app: &AppHandle) {
+    let mut any = false;
+    for w in app.webview_windows().values() {
+        let on = w.is_visible().unwrap_or(true);
+        any |= on;
+        let _ = w.emit_to(tauri::EventTarget::webview_window(w.label()), "window-visibility", on);
+    }
+    // The main window is hidden by the time its last other window closes: nothing left on screen.
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(if any {
+        tauri::ActivationPolicy::Regular
+    } else {
+        tauri::ActivationPolicy::Accessory
+    });
+    if VISIBLE.swap(any, Relaxed) == any {
         return;
     }
-    let _ = app.emit("window-visibility", on);
-    if on {
+    if any {
         crate::sizes::resume(app);
     }
     crate::devices::visibility_changed();
@@ -183,17 +203,28 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
-    set_visible(app, true);
+    set_visible(app);
 }
 
+/// Hides the main window to the tray. With no other window open, the app becomes menu-bar-only
+/// (no Dock icon, no app switcher entry) in `set_visible`.
 pub fn hide_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
     }
-    // Menu-bar-only while hidden: no Dock icon, no app switcher entry.
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-    set_visible(app, false);
+    set_visible(app);
+}
+
+/// A window opened, closed or changed its title: the tray's window list and the visibility follow.
+pub fn windows_changed(app: &AppHandle) {
+    set_visible(app);
+    let Some(st) = app.try_state::<TrayState>() else { return };
+    let list = crate::windows::list(app);
+    if *st.windows.lock().unwrap() == list {
+        return;
+    }
+    *st.windows.lock().unwrap() = list;
+    rebuild(app);
 }
 
 pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
@@ -214,21 +245,26 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             id if id.starts_with("acct:") => {
                 show_main(app);
-                let _ = app.emit("tray-open-account", &id[5..]);
+                let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-open-account", &id[5..]);
             }
             id if id.starts_with("sync:") => crate::sync::run_from_tray(app, &id[5..]),
+            id if id.starts_with("win:") => crate::windows::focus(app, &id[4..]),
+            "new-window" => {
+                show_main(app);
+                let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-new-window", ());
+            }
             "show" => show_main(app),
             "open-sync" => {
                 show_main(app);
-                let _ = app.emit("tray-open-sync", ());
+                let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-open-sync", ());
             }
             "add-account" => {
                 show_main(app);
-                let _ = app.emit("tray-add-account", ());
+                let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-add-account", ());
             }
             "updates" => {
                 show_main(app);
-                let _ = app.emit("tray-check-updates", ());
+                let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-check-updates", ());
             }
             "quit" => app.exit(0),
             _ => {}
@@ -266,6 +302,17 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
         .iter()
         .map(|(id, ic, text)| row(app, format!("sync:{id}"), text, true, ic))
         .collect::<tauri::Result<_>>()?;
+    let windows = st.windows.lock().unwrap().clone();
+    let window_items: Vec<IconMenuItem<Wry>> = if windows.len() > 1 {
+        windows
+            .iter()
+            .map(|(l, t)| row(app, format!("win:{l}"), if t.is_empty() { "NoExplorer" } else { t }, true, "window"))
+            .collect::<tauri::Result<_>>()?
+    } else {
+        vec![]
+    };
+    let new_window = row(app, "new-window", "New Window", true, "window-new")?;
+    let multi = app.state::<crate::state::AppState>().settings().general.experimental.windows;
     let open_sync = row(app, "open-sync", "Open Sync Folders…", true, "sync-open")?;
     let sep_sync = PredefinedMenuItem::separator(app)?;
     let add = row(app, "add-account", "Add Account…", true, "add")?;
@@ -277,7 +324,13 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
 
     // Open first; transfers only while there are some (running or just finished); then accounts,
     // sync pairs, and the app's own items last, each group between separators.
-    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show, &sep1];
+    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show];
+    // More windows (experimental): each one by its title, then New Window.
+    items.extend(window_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
+    if multi {
+        items.push(&new_window);
+    }
+    items.push(&sep1);
     if !lines.is_empty() {
         items.push(&status);
         items.extend(line_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
@@ -421,7 +474,7 @@ pub fn set_syncs(app: &AppHandle, syncs: Vec<SyncLine>) {
     }
 }
 
-fn rebuild(app: &AppHandle) {
+pub fn rebuild(app: &AppHandle) {
     let Some(st) = app.try_state::<TrayState>() else { return };
     let lines = st.lines.lock().unwrap().clone();
     if let (Some(tray), Ok(menu)) = (tray(app), build_menu(app, &lines)) {

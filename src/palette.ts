@@ -2,6 +2,7 @@
 // both panes' current folders. Entries are built fresh each time it opens, so they always reflect
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
+import { newWindow } from "./windows";
 import { canSpeedTest, openSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
 import { openSync, syncNow, syncPairs } from "./sync";
@@ -72,6 +73,7 @@ function build(): Entry[] {
     cmd("Sync folders…", "refresh", openSync);
     for (const p of syncPairs()) cmd(`Sync now: ${p.name}`, "refresh", () => syncNow(p.id));
   }
+  if (exp("windows")) cmd("New window", "window", () => newWindow(), "⌘N");
   cmd("Refresh", "refresh", () => active.load(true), "⌘R");
   cmd("Folder size (Σ)", "sigma", () => calcSize(active));
   if (remote.bucket) cmd("Compare this computer ⇄ remote (find differences, checksums)", "compare", openCompare);

@@ -9,7 +9,7 @@ import { syncMenu } from "./sync";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { local, MAX_VIEWS, remote, remotes } from "./panes";
-import { app } from "./state";
+import { app, exp } from "./state";
 import { $, esc } from "./util";
 
 type Item = [action: string, label: string, iconName: string];
@@ -35,6 +35,8 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
       p.isRemote ? "arrowLeft" : "arrowRight",
     ]);
   if (one?.dir) items.push(["open-dir", "Open folder", "folder"]);
+  if (exp("windows") && !p.search && (one?.dir || !sel.length) && (!p.isRemote || p.bucket))
+    items.push(["new-window", one ? "Open in new window" : "Open this folder in a new window", "window"]);
   if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
   if (one && !one.dir) items.push(["preview", "Quick look", "eye"], ["open", "Open with default app", "external"]);
   if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);

@@ -2586,6 +2586,21 @@ dialog::backdrop {
   font-size: var(--fs-xs);
   line-height: 1.4;
 }
+.set-row small.set-warn {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: var(--bucket-ink);
+  margin-top: 4px;
+}
+.set-row small.set-warn[hidden] {
+  display: none;
+}
+.set-warn .i {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
 .set-row.plain {
   padding: 8px 0 0;
 }
