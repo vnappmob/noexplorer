@@ -133,8 +133,9 @@ fn open(
 
 /// The page sets its window's title from what it shows ("Photos — MinIO home"); the tray lists
 /// windows by it.
+/// Async: off the main thread, like everything that ends up rebuilding the tray menu.
 #[tauri::command]
-pub fn set_title(app: AppHandle, window: WebviewWindow, title: String) {
+pub async fn set_title(app: AppHandle, window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
     crate::tray::windows_changed(&app);
 }

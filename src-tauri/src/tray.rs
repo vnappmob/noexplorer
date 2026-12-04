@@ -414,12 +414,16 @@ fn refresh(app: &AppHandle, st: &TrayState, lines: &[Line]) {
             let _ = tray.set_menu(Some(menu));
         }
     } else {
-        // Same rows: update texts in place (doesn't close an open menu).
-        if let Some(s) = st.status_item.lock().unwrap().as_ref() {
+        // Same rows: update texts in place (doesn't close an open menu). The items are cloned out
+        // first: `set_text` waits for the main thread, which may be in `build_menu` waiting for
+        // these very locks (a deadlock that froze the app once windows.rs rebuilt the menu there).
+        let status = st.status_item.lock().unwrap().clone();
+        if let Some(s) = status {
             let _ = s.set_text(summary(lines));
             let _ = s.set_icon(icon(summary_icon(lines)));
         }
-        for (item, line) in st.line_items.lock().unwrap().iter().zip(lines) {
+        let items = st.line_items.lock().unwrap().clone();
+        for (item, line) in items.iter().zip(lines) {
             let _ = item.set_text(line.text());
             let _ = item.set_icon(icon(line.icon()));
         }
@@ -465,7 +469,9 @@ pub fn set_syncs(app: &AppHandle, syncs: Vec<SyncLine>) {
         same
     };
     if same_ids {
-        for (item, (_, ic, text)) in st.sync_items.lock().unwrap().iter().zip(&syncs) {
+        // Cloned out of the lock: `set_text` waits for the main thread (see `refresh`).
+        let items = st.sync_items.lock().unwrap().clone();
+        for (item, (_, ic, text)) in items.iter().zip(&syncs) {
             let _ = item.set_text(text);
             let _ = item.set_icon(icon(ic));
         }
