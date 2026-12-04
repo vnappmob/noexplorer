@@ -302,8 +302,11 @@ then `downloadAndInstall()` + `relaunch()` (`updater.ts`). Drafts are invisible 
 On macOS the title bar is an overlay (`titleBarStyle: Overlay`): the traffic lights sit in
 `#topbar`'s `.tl-space`, and `data-tauri-drag-region` makes the bar draggable. Each pane has two
 header rows. Row 1 (`.src`) is the source: the "This computer" chip and Places menu, or the
-account chip › bucket chip. Row 2 (`.pathbar`) is the path: up, clickable crumbs (empty space
-or ⌘L switches to typing a path), copy, Σ. The column header shows the item count, or the selection count and size.
+account chip › bucket chip. Row 2 (`.pathbar`) is navigation only (DESIGN.md §4): Back, the folder tree, clickable crumbs (empty
+space or ⌘L switches to typing a path) and ★. Long paths fold into "…" (`Pane.fitCrumbs`, on a
+ResizeObserver); a sync pair's folder is a tinted crumb (`paneHooks.crumbs` → `sync.ts markCrumbs`).
+The column header's `.count` button shows the item count and the folder's total (`Pane.setTotal`,
+fed by sizes.ts, remotesizes.ts and Σ), or the selection's; a click is Σ. Copy path: ⌥⌘C, right-click, ⌘K.
 Transfers show in the activity card, plus the beam: an SVG arc over `#panes`, computed from the
 real element rects on every job tick and resize. Lists are virtualized (ADR-021): `.list > .rows`
 is as tall as all rows, and `Pane.drawRows` keeps only the rows near the viewport in the DOM. The watermark (`.mark`) is added once by the `Pane` constructor

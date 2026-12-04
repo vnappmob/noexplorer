@@ -19,6 +19,7 @@ import type { Pane } from "./pane";
 import { closeView, local, remote } from "./panes";
 import { splitView } from "./settings";
 import { openPreview } from "./preview";
+import { copyPath } from "./palette";
 import { app } from "./state";
 import type { Item, SizeInfo } from "./types";
 import { askText, fail, fmtSize, plural, store, toast } from "./util";
@@ -167,14 +168,15 @@ async function sizeOf(p: Pane, key: string) {
 
 /**
  * "Σ Size": selected folders get their recursive size in the Size column; with no folder
- * selected, the current folder's total goes into the path bar.
+ * selected, the current folder's total goes into the column header (P4).
  */
 export async function calcSize(p: Pane) {
   // Local: one full scan of the folder fills every subfolder's size and the total (sizes.ts).
   if (!p.isRemote) return requestSizes(true);
   const dirs = p.selectedItems().filter((e) => e.dir);
   if (!dirs.length) return calcCurrentDir(p);
-  p.q(".dirsize").textContent = `Calculating ${plural(dirs.length, "folder")}…`;
+  p.countingSel = true;
+  p.updateStatus();
   try {
     await Promise.all(
       dirs.map(async (d) => {
@@ -186,26 +188,27 @@ export async function calcSize(p: Pane) {
         d.stale = false;
       }),
     );
-    p.render();
   } catch (e) {
     fail(e);
   }
-  p.q(".dirsize").textContent = "";
+  p.countingSel = false;
+  p.render();
 }
 
 async function calcCurrentDir(p: Pane) {
   const where = p.cwd;
-  const out = p.q(".dirsize");
-  out.textContent = "Calculating…";
+  p.setTotal({ busy: true });
   try {
     const s = await sizeOf(p, where);
     if (p.isRemote) rememberRemote(p, where, s);
-    if (p.cwd === where) {
-      out.textContent = `${fmtSize(s.bytes)} · ${plural(s.files, "file")}`;
-      out.title = "";
-    }
+    if (p.cwd === where)
+      p.setTotal({
+        bytes: s.bytes,
+        files: s.files,
+        title: `${fmtSize(s.bytes)} in ${plural(s.files, "file")}, this folder and all subfolders`,
+      });
   } catch (e) {
-    out.textContent = "";
+    if (p.cwd === where) p.setTotal(null);
     fail(e);
   }
 }
@@ -234,7 +237,9 @@ export function paneAction(p: Pane, act: string) {
     policy: () => openPolicy(p, one?.dir ? one.key : p.cwd),
     "speed-test": () => openSpeedTest({ account: p.account, bucket: p.bucket, cwd: p.cwd }),
     "copy-path": () =>
-      one && navigator.clipboard.writeText(p.isRemote ? `${p.bucket}/${one.key}` : one.key).then(() => toast("Copied")),
+      one
+        ? navigator.clipboard.writeText(p.isRemote ? `${p.bucket}/${one.key}` : one.key).then(() => toast("Copied"))
+        : copyPath(p),
     reveal: () => invoke("reveal", { path: one ? one.key : p.cwd }).catch(fail),
     delete: () => (p.isRemote ? deleteRemote(p, sel) : trashLocal(sel)),
     size: () => calcSize(p),

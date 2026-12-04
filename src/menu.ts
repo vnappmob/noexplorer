@@ -43,6 +43,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
   if (one && p.isRemote && !one.dir) items.push(["link", "Copy 7-day link", "link"]);
   if (one && !one.dir && canManagePolicy(p)) items.push(["public-link", "Copy public link", "link"]);
   if (one) items.push(["copy-path", "Copy path", "copy"]);
+  else if (!sel.length && !p.search) items.push(["copy-path", "Copy folder path", "copy"]);
   // Search results come from many folders: folder-level actions belong to a folder view.
   if (sel.length && !p.search) {
     items.push("-");

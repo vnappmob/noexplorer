@@ -16,12 +16,13 @@
 //    between panes. Over no window, the drag goes out to other apps as in 3.
 //
 // Drop targets: a folder row, a breadcrumb, or anywhere else in the pane (= its current folder).
+// "…" in the path bar opens its list of folded levels after 600 ms; its rows are drop targets too.
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { transfer } from "./actions";
 import { moveItems } from "./fileops";
-import type { Pane } from "./pane";
+import { closeFolded, folded, foldedOpen, openFolded, type Pane } from "./pane";
 import { local, paneOf } from "./panes";
 import { activeProfile, exp, profileOf } from "./state";
 import type { Item } from "./types";
@@ -31,6 +32,12 @@ type DropTarget = { pane: Pane; dir: string; el: Element | null };
 
 function dropTargetAt(x: number, y: number): DropTarget | null {
   const el = document.elementFromPoint(x, y);
+  // A row of the "…" menu (it lives outside the pane, in #popover).
+  const mi = el?.closest<HTMLElement>("#popover .mi[data-i]");
+  if (mi && folded.pane && foldedOpen()) {
+    const dir = folded.paths[+mi.dataset.i!];
+    return dir === undefined ? null : { pane: folded.pane, dir, el: mi };
+  }
   const paneEl = el?.closest<HTMLElement>(".pane");
   if (!paneEl) return null;
   const pane = paneOf(paneEl);
@@ -39,13 +46,30 @@ function dropTargetAt(x: number, y: number): DropTarget | null {
   if (row) return { pane, dir: row.dataset.dir!, el: row };
   const crumb = el!.closest<HTMLElement>(".crumb[data-p]");
   if (crumb) return { pane, dir: crumb.dataset.p!, el: crumb };
+  // "…": the deepest folded level (hovering opens the list, see highlight).
+  const ell = el!.closest<HTMLElement>(".crumb.ell");
+  if (ell) {
+    const deepest = (JSON.parse(ell.dataset.levels || "[]") as [string, string][])[0];
+    if (deepest) return { pane, dir: deepest[1], el: ell };
+  }
   return { pane, dir: pane.cwd, el: null };
 }
 
 let highlighted: Element[] = [];
+let ellTimer = 0;
+let ellAt: Element | null = null;
 function highlight(t: DropTarget | null) {
   highlighted.forEach((e) => e.classList.remove("drop-target", "drop-pane"));
   highlighted = [];
+  // Holding over "…" for 600 ms opens its list; leaving both closes it (unless it was clicked open).
+  const onEll = t?.el?.classList.contains("ell") ? t.el : null;
+  const inMenu = !!t?.el?.closest("#popover");
+  if (onEll !== ellAt) {
+    clearTimeout(ellTimer);
+    ellAt = onEll;
+    if (onEll) ellTimer = window.setTimeout(() => openFolded(t!.pane, onEll as HTMLElement, true), 600);
+  }
+  if (!onEll && !inMenu && folded.byDrag) closeFolded();
   if (!t) return;
   t.pane.el.classList.add("drop-pane");
   highlighted.push(t.pane.el);

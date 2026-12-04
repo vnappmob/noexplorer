@@ -76,7 +76,7 @@ and you're done.
 - **New buckets** (and Azure containers) from the bucket menu, when your key is allowed to.
 - **Search** every folder below the current one (↵ in the filter box): results stream in, words,
   `*`/`?` wildcards and `ext:pdf`, on this computer (parallel, ~5× faster than `find`) or a remote.
-- **Σ Size** for any folder, local or remote. A path bar always shows where you are.
+- **Σ Size** for any folder, local or remote, beside the item count in the column header. A path bar always shows where you are; long paths fold into **…**.
 - Copy a 7-day share link, create folders, delete remote files (in the background, with
   progress), follow and cancel every transfer. Theme and text size settings, resizable panes.
   About a 15 MB download on macOS.
@@ -159,6 +159,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |
 | `⌘K` | Command palette: commands, accounts, buckets, places, files |
 | `⌘L` | Type a path |
+| `⌥⌘C` | Copy the current folder's path |
 | `⌘\` · `⌘W` | Split the remote side (another account below) · close the focused remote view |
 | `⌘[` | Up a level, back to the folder as you left it |
 | `⌘N` | New window (experimental: Settings → Experimental → More windows) |

@@ -21,7 +21,15 @@
   --bucket-soft: #fff4de;
   --bucket-ink: #a15c00;
   --danger: #d92d20;
+  /* Status set (DESIGN.md §2.2): ok · busy · warn · err · off. Components read one local --k,
+     set from their k-<state> class; glyphs on a filled badge use --on-fill. */
+  --warn: #b26b00;
   --ok: #1f9d55;
+  --busy: var(--accent);
+  --err: var(--danger);
+  --off: var(--muted);
+  --on-fill: #fff;
+  --star: #f5b301;
   --dock: #16181d; /* floating selection bar */
   --dock-fg: #e9ecf3;
   --shadow: 0 1px 2px rgba(22, 24, 29, 0.04), 0 8px 24px rgba(22, 24, 29, 0.05);
@@ -61,7 +69,10 @@
     --bucket-soft: #3a2a12;
     --bucket-ink: #ffb547;
     --danger: #ff6b5e;
+    --warn: #ffb547;
     --ok: #4ade80;
+    --on-fill: #0d0f14;
+    --star: #ffc83d;
     --dock: #262b36;
     --dock-fg: #f1f3f7;
     --shadow: none;
@@ -92,7 +103,10 @@
   --bucket-soft: #3a2a12;
   --bucket-ink: #ffb547;
   --danger: #ff6b5e;
+  --warn: #ffb547;
   --ok: #4ade80;
+  --on-fill: #0d0f14;
+  --star: #ffc83d;
   --dock: #262b36;
   --dock-fg: #f1f3f7;
   --shadow: none;
@@ -148,15 +162,7 @@ button.icon {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
-}
-:root[data-theme="dark"] button.primary {
-  color: #0d0f14;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) button.primary {
-    color: #0d0f14;
-  }
+  color: var(--on-fill);
 }
 button.danger:not(:disabled):hover {
   color: var(--danger);
@@ -522,11 +528,6 @@ body.resizing * {
   width: calc(var(--fs) * 2);
   height: calc(var(--fs) * 2);
 }
-.scheme {
-  font: var(--fs-sm) / 1 var(--mono);
-  color: var(--muted);
-  padding: 0 2px 0 4px;
-}
 .crumbs {
   flex: 1;
   align-self: stretch;
@@ -553,10 +554,22 @@ body.resizing * {
   color: var(--fg2);
   font-weight: 500;
   flex: none;
-  max-width: 220px;
+  max-width: 200px;
+  min-width: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+/* The name in its own span: ellipsis doesn't apply to a flex item's bare text. */
+.crumb .ct {
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
+  white-space: nowrap;
+  min-width: 0;
+}
+@container (max-width: 560px) {
+  .crumb {
+    max-width: 120px;
+  }
 }
 .crumb:hover {
   background: var(--hover);
@@ -565,6 +578,76 @@ body.resizing * {
 .crumb.last {
   color: var(--fg);
   font-weight: 600;
+  /* The current folder shrinks last (its name cut with …), never below 6ch (P2). */
+  flex: 0 1 auto;
+  min-width: 6ch;
+  max-width: none;
+}
+.crumbs.fitting .crumb.last {
+  flex: none;
+}
+/* An online-only cloud folder: a cloud before its name (not a state, so no tint). */
+.crumb .cl {
+  display: inline-flex;
+  flex: none;
+  margin-right: 4px;
+  color: var(--fg2);
+}
+.crumb .cl .i {
+  width: 1em;
+  height: 1em;
+}
+/* While dragging: a row of the "…" menu under the pointer takes the drop. */
+#popover .mi.drop-target {
+  background: var(--accent);
+  color: #fff;
+}
+#popover .mi.drop-target .mi-sub {
+  color: inherit;
+  opacity: 0.8;
+}
+/* "…": the folded levels (click for the list). */
+.crumb.ell {
+  padding: 0 7px;
+  letter-spacing: 0.06em;
+}
+/* A level that is a sync pair's folder, tinted with the pair's state (P3, P6); a 6px dot so it
+   doesn't rely on color alone. */
+.crumb.synced {
+  --k: var(--ok);
+  gap: 5px;
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+  color: var(--k);
+  font-weight: 600;
+}
+.crumb.synced::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--k);
+}
+.crumb.synced:hover {
+  background: color-mix(in srgb, var(--k) 24%, transparent);
+  color: var(--k);
+}
+.crumb.synced.k-busy {
+  --k: var(--busy);
+}
+.crumb.synced.k-warn {
+  --k: var(--warn);
+}
+.crumb.synced.k-err {
+  --k: var(--err);
+}
+.crumb.synced.k-off {
+  --k: var(--off);
+}
+/* Long paths: ★ (unless on) and the tree button make room last (P2). */
+.pathbar.no-star .fav-btn:not(.on),
+.pathbar.no-tree .up {
+  display: none;
 }
 .crumb.drop-target {
   background: var(--accent);
@@ -598,29 +681,6 @@ body.resizing * {
   height: calc(var(--fs) * 2.1);
   font: var(--fs-sm) / 1 var(--mono);
 }
-.sum {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: calc(var(--fs) * 2);
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px dashed var(--line2);
-  background: transparent;
-  color: var(--fg2);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  flex: none;
-}
-.sum .i {
-  width: 0.95em;
-  height: 0.95em;
-}
-.sum.has {
-  border-style: solid;
-  background: var(--bg);
-}
-
 /* list */
 .cols,
 .row {
@@ -644,13 +704,68 @@ body.resizing * {
 .cols span {
   cursor: pointer;
 }
+/* "Name" and, beside it, the folder's count and size as one text button (P4): a click is Σ. */
+.cols .name-h {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.cols .name-h > span {
+  flex: none;
+}
 .cols .count {
-  font-style: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--faint);
-  margin-left: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cols .count:hover {
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+}
+.cols .count i,
+.cols .count b {
+  font-style: normal;
+  font-weight: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cols .count .u {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cols .count .tot {
+  color: var(--accent);
+}
+.cols .count .tot.stale {
+  opacity: 0.55;
+}
+.cols .count .sig {
+  flex: none;
+  color: var(--fg2);
+}
+.cols .count .i {
+  width: 1em;
+  height: 1em;
+}
+.cols .count .spin .i {
+  animation: spin 1.2s linear infinite;
 }
 .cols span.asc::after {
   content: " ▲";
@@ -721,6 +836,7 @@ body.resizing * {
   align-items: center;
   gap: 10px;
   overflow: hidden;
+  padding-block: 4px; /* room for the sync badge, which hangs 4px below the icon (F22) */
   font-weight: 500;
 }
 .row .name > span:not(.ico) {
@@ -792,7 +908,7 @@ body.resizing * {
   height: 12px;
   border-radius: 50%;
   background: var(--k);
-  color: #fff;
+  color: var(--on-fill);
   box-shadow: 0 0 0 1.5px var(--bg);
 }
 .row .ico .ico-sync .i {
@@ -801,20 +917,19 @@ body.resizing * {
   stroke-width: 3;
 }
 .ico-sync.k-busy {
-  --k: var(--accent);
+  --k: var(--busy);
 }
 .ico-sync.k-busy .i {
   animation: spin 1.4s linear infinite;
 }
 .ico-sync.k-warn {
-  --k: #e8a200;
+  --k: var(--warn);
 }
 .ico-sync.k-err {
-  --k: var(--danger);
+  --k: var(--err);
 }
-.ico-sync.k-idle,
 .ico-sync.k-off {
-  --k: var(--muted);
+  --k: var(--off);
 }
 /* Grid: the badge grows with the icon. */
 .cell .tile .ico .ico-sync {
@@ -828,52 +943,6 @@ body.resizing * {
   width: 13px;
   height: 13px;
   stroke-width: 2.6;
-}
-/* The path bar while inside a pair: its name and state; click for its details. */
-.sync-here {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  max-width: 160px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 7px;
-  border: 0;
-  background: color-mix(in srgb, var(--k, var(--ok)) 14%, transparent);
-  color: var(--k, var(--ok));
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-.sync-here span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sync-here .i {
-  flex: none;
-  width: 13px;
-  height: 13px;
-}
-.sync-here:hover {
-  background: color-mix(in srgb, var(--k, var(--ok)) 24%, transparent);
-}
-.sync-here.k-busy {
-  --k: var(--accent);
-}
-.sync-here.k-busy .i {
-  animation: spin 1.4s linear infinite;
-}
-.sync-here.k-warn {
-  --k: #c98a00;
-}
-.sync-here.k-err {
-  --k: var(--danger);
-}
-.sync-here.k-idle,
-.sync-here.k-off {
-  --k: var(--muted);
 }
 /* Cloud-synced folder (cloud.rs): named, not counted. */
 .row .cloud-tag {
@@ -982,9 +1051,6 @@ body.resizing * {
 .pane.has-disk .mark {
   bottom: calc(28px + 4.6em + 22px);
 }
-.pane.scanning .calc-size .i {
-  animation: spin 1.2s linear infinite;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -1042,7 +1108,7 @@ body.resizing * {
   animation: spin 0.8s linear infinite;
 }
 .empty.notice.err b {
-  color: var(--danger, #d64545);
+  color: var(--danger);
 }
 .empty.notice .msg {
   max-width: 42ch;
@@ -1153,8 +1219,8 @@ button:focus-visible,
 }
 
 .fav-btn.on svg {
-  fill: #f5b301;
-  stroke: #f5b301;
+  fill: var(--star);
+  stroke: var(--star);
 }
 
 /* Grid view (experimental): tiles are `.row.cell`, laid out by `.rows` (pane.ts drawGrid). */
@@ -1172,7 +1238,7 @@ button:focus-visible,
   display: flex;
   gap: 16px;
 }
-.pane.grid-mode .cols span:first-child {
+.pane.grid-mode .cols .name-h {
   flex: 1;
 }
 .pane.grid-mode .cols span:not(:first-child) {
@@ -1829,7 +1895,7 @@ button.lane-box:hover,
   .crumb.target,
   .lane-flow .dash,
   .seg.here.pending,
-  .pane.scanning .calc-size .i {
+  .cols .count .spin .i {
     animation: none !important;
   }
 }
@@ -3616,9 +3682,9 @@ button.danger.subtle:hover:not(:disabled) {
 }
 .sy {
   --sy-ok: var(--ok);
-  --sy-warn: var(--bucket-ink);
-  --sy-err: var(--danger);
-  --sy-acc: var(--accent);
+  --sy-warn: var(--warn);
+  --sy-err: var(--err);
+  --sy-acc: var(--busy);
   --sy-r: 12px;
   display: flex;
   flex-direction: column;
@@ -3659,8 +3725,8 @@ button.danger.subtle:hover:not(:disabled) {
 .sy .s-busy {
   --tone: var(--sy-acc);
 }
-.sy .s-idle {
-  --tone: var(--muted);
+.sy .s-off {
+  --tone: var(--off);
 }
 
 /* Header */

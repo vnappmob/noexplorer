@@ -19,6 +19,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
 | <kbd>delete</kbd> or <kbd>⌘ ⌫</kbd> (macOS) · <kbd>Delete</kbd> (Windows, Linux) | Remote: delete (asks first). This computer: Move to Trash |
 | <kbd>⌘ K</kbd> | Command palette: commands, accounts, buckets, places, files |
 | <kbd>⌘ L</kbd> | Type a path |
+| <kbd>⌥ ⌘ C</kbd> | Copy the current folder's path (also: right-click empty space → **Copy folder path**, or <kbd>⌘ K</kbd>) |
 | <kbd>⌘ \\</kbd> | Split the remote side (another account below) |
 | <kbd>⌘ [</kbd> | Up a level, back to the folder as you left it |
 | <kbd>⌘ W</kbd> | Close the remote view you're in |

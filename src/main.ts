@@ -18,13 +18,13 @@ import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
 import { setupKeyboard } from "./keyboard";
 import { setupMenu, showMenu } from "./menu";
-import { copyPath, editPath, setupPalette } from "./palette";
+import { editPath, setupPalette } from "./palette";
 import { openMenu, setupPopover, type MenuItem } from "./popover";
 import { requestSizes, setupSizes } from "./sizes";
 import { remoteListed } from "./remotesizes";
 import { setupSpeedTest } from "./speedtest";
 import { setupCompare } from "./compare";
-import { paneHooks, type Pane } from "./pane";
+import { openFolded, paneHooks, type Pane } from "./pane";
 import { closeView, local, setActive } from "./panes";
 import { closePreview, openPreview, pv, pvItem } from "./preview";
 import { bindPickers, initSettings, setupSettings, splitView } from "./settings";
@@ -133,7 +133,8 @@ function bindPane(p: Pane) {
   // Path bar: a crumb goes there; empty space switches to typing a path.
   p.q(".crumbs").addEventListener("click", (ev) => {
     const c = (ev.target as HTMLElement).closest<HTMLElement>(".crumb");
-    if (c) p.go(c.dataset.p!);
+    if (c?.classList.contains("ell")) openFolded(p, c);
+    else if (c) p.go(c.dataset.p!);
     else editPath(p);
   });
   bindTree(p); // ↑: the folder tree; ← goes up
@@ -147,7 +148,6 @@ function bindPane(p: Pane) {
   // Grid view: the header button flips list ⇄ grid.
   p.q(".view-btn").onclick = () => p.setMode(p.isGrid ? "list" : "grid");
   p.applyMode();
-  p.q(".copy-path").onclick = () => copyPath(p);
   const filter = p.q<HTMLInputElement>(".filter");
   filter.addEventListener("input", () => {
     p.selected.clear();
@@ -168,7 +168,7 @@ function bindPane(p: Pane) {
     setActive(p);
     showMenu(p, r.left, r.bottom + 6);
   };
-  p.el.querySelectorAll<HTMLElement>(".cols span").forEach((s) =>
+  p.el.querySelectorAll<HTMLElement>(".cols [data-sort]").forEach((s) =>
     s.addEventListener("click", () => {
       const by = s.dataset.sort as SortBy;
       p.sortDir = by === p.sortBy ? -p.sortDir : 1;
@@ -178,7 +178,7 @@ function bindPane(p: Pane) {
       p.render();
     }),
   );
-  p.q(".calc-size").onclick = () => calcSize(p);
+  p.q(".count").onclick = () => calcSize(p);
 }
 
 /** "This computer ▾": Home, common folders, disks and volumes, then the Cloud group (cloud.rs). */

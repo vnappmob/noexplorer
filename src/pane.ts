@@ -2,7 +2,8 @@
 // A Pane knows nothing about transfers/preview; it calls `paneHooks` for those (wired in main.ts).
 
 import { invoke } from "@tauri-apps/api/core";
-import { kindOf } from "./files";
+import { kindOf, placeOf } from "./files";
+import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
 import { app, exp, profileOf } from "./state";
@@ -48,7 +49,54 @@ export const paneHooks = {
   drawn: (_p: Pane): void => {},
   /** A folder row's sync badge: the top folder of a sync pair, with its state (sync.ts). */
   syncBadge: (_p: Pane, _e: Item): string => "",
+  /** The crumbs were drawn: mark the levels that are sync pairs' folders (sync.ts). */
+  crumbs: (_p: Pane): void => {},
 };
+
+/** The folder's total in the column header (P4, DESIGN.md §4.5): counted, counting, or a cloud folder. */
+export type FolderTotal =
+  | { bytes: number; files: number; approx?: boolean; title?: string }
+  | { busy: true }
+  | { cloud: string; title: string };
+
+/** Online-only cloud folders' mount points seen in local listings: path → service ("OneDrive"). */
+const cloudMounts = new Map<string, string>();
+const normPath = (x: string) => x.replace(/\\/g, "/").replace(/\/+$/, "");
+
+/** The "…" menu open now (P2): its pane and the levels' paths, so a drag can drop on its rows (dnd.ts). */
+export const folded: { pane: Pane | null; ell: HTMLElement | null; paths: string[]; byDrag: boolean } = {
+  pane: null,
+  ell: null,
+  paths: [],
+  byDrag: false,
+};
+/** The "…" menu is the one open now (not another popover). */
+export const foldedOpen = () => !!folded.ell && isMenuOpenFor(folded.ell);
+
+/** "…" in the path bar: the folded levels, deepest first; choosing one goes there. */
+export function openFolded(p: Pane, ell: HTMLElement, byDrag = false) {
+  if (byDrag && isMenuOpenFor(ell)) return;
+  const levels: [string, string][] = JSON.parse(ell.dataset.levels || "[]");
+  openMenu(
+    ell,
+    levels.map(([name, path]) => ({
+      label: name,
+      sub: p.isRemote ? `${p.bucket}/${path}` : path,
+      icon: "folder",
+      run: () => p.go(path),
+    })),
+  );
+  Object.assign(folded, { pane: p, ell, paths: levels.map((l) => l[1]), byDrag });
+}
+
+/** Closes the "…" menu a drag opened (the drag ended or moved away). */
+export function closeFolded() {
+  if (folded.byDrag && foldedOpen()) closeMenu();
+  Object.assign(folded, { pane: null, ell: null, paths: [], byDrag: false });
+}
+
+/** Worst first: what "…" shows when several hidden levels are synced. */
+const SYNC_RANK = ["k-err", "k-warn", "k-busy", "k-off", "k-ok"];
 
 /** A search running or shown in a pane (search.ts / search.rs). */
 export type Search = {
@@ -103,6 +151,10 @@ export class Pane {
   /** Local: the automatic size scan of this folder finished; folders still without a size were
    * skipped (other disk, private folder not opened yet) and show "—". Set by sizes.ts. */
   sizesSettled = false;
+  /** The current folder's total for the column header (sizes.ts, remotesizes.ts, actions.ts calcSize). */
+  total: FolderTotal | null = null;
+  /** Σ is counting the selected folders. */
+  countingSel = false;
 
   /** Remote views only: the account (profile id) and container this view shows (ADR-029). */
   account = "";
@@ -145,6 +197,8 @@ export class Pane {
     const redraw = () => this.drawRows();
     this.list.addEventListener("scroll", redraw, { passive: true });
     new ResizeObserver(redraw).observe(this.list);
+    // Long paths fold into "…" to fit (P2): measured again whenever the bar changes width.
+    new ResizeObserver(() => this.fitCrumbs()).observe(this.q(".crumbs"));
     // Text size changes the row height.
     window.addEventListener("textsize", () => ((this.rowH = 0), this.drawRows(true)));
     // KB = 1000 or 1024 bytes changed: redraw sizes (the local pane re-lists for its totals too).
@@ -265,21 +319,6 @@ export class Pane {
 
   private async loadRemote(seq: number) {
     paneHooks.moved(this);
-    const kind = this.profile()?.kind ?? "s3";
-    this.q(".scheme").textContent =
-      kind === "s3"
-        ? "s3://"
-        : kind === "nextcloud"
-          ? "nextcloud://"
-          : kind === "onedrive"
-            ? "onedrive://"
-            : kind === "azure"
-              ? "azure://"
-              : kind === "sftp"
-                ? "sftp://"
-                : kind === "iphone"
-                  ? "iphone://"
-                  : "dav://";
     this.crumbs = [{ name: this.bucket || "—", path: "" }];
     let acc = "";
     for (const p of this.cwd.split("/").filter(Boolean)) {
@@ -306,7 +345,7 @@ export class Pane {
     this.entries = l.entries;
     const online = new Set(l.online);
     for (const e of this.entries) {
-      if (l.cloud[e.key]) e.cloud = l.cloud[e.key];
+      if (l.cloud[e.key]) ((e.cloud = l.cloud[e.key]), cloudMounts.set(normPath(e.key), e.cloud));
       if (online.has(e.key)) e.online = true;
     }
     // Sync pairs: what this folder keeps only on the server shows as ☁ rows (sync.rs `sync_cloud`).
@@ -400,24 +439,91 @@ export class Pane {
     this.go(parent, true, false);
   }
 
-  /** Path bar row: one button per folder level (click = go there, drop target while dragging). */
+  /** Path bar row: one button per folder level (click = go there, drop target while dragging). The bar
+   * holds only navigation (DESIGN.md §4, P1): Back, the tree, the crumbs and ★. */
   renderCrumbs() {
     const el = this.q(".crumbs");
     const sep = `<span class="crumb-sep">${icon("chevRight")}</span>`;
+    // An online-only cloud folder (OneDrive, iCloud Drive…) shows a cloud before its name (P3): not a
+    // state, just where its files live. Known from the Places' Cloud group and from listings.
+    const clouds = new Map(this.roots.filter((r) => placeOf(r).cloud).map((r) => [normPath(r.path), placeOf(r).label]));
+    const cloud = (path: string) =>
+      this.isRemote ? "" : (clouds.get(normPath(path)) ?? cloudMounts.get(normPath(path)) ?? "");
     el.innerHTML = this.crumbs
       .map((c, i) => {
         const last = i === this.crumbs.length - 1 ? " last" : "";
-        // The filesystem root ("/" or "C:\\") reads better as a disk icon.
+        // The filesystem root ("/", "C:\\", or unnamed) reads better as a disk icon.
         const label =
-          !this.isRemote && i === 0 && /^([/\\]|[A-Za-z]:[\\/]?)$/.test(c.name) ? icon("drive") : esc(c.name);
-        return `${i ? sep : ""}<button class="crumb${last}" data-p="${esc(c.path)}" title="${esc(c.path || c.name)}">${label}</button>`;
+          !this.isRemote && i === 0 && (!c.name.trim() || /^([/\\]|[A-Za-z]:[\\/]?)$/.test(c.name))
+            ? icon("drive")
+            : `${cloud(c.path) ? `<span class="cl">${icon("cloud")}</span>` : ""}<span class="ct">${esc(c.name)}</span>`;
+        const tip = cloud(c.path) ? `${c.path} · ${cloud(c.path)}: online-only cloud folder` : c.path || c.name;
+        return `${i ? sep : ""}<button class="crumb${last}" data-p="${esc(c.path)}" title="${esc(tip)}">${label}</button>`;
       })
       .join("");
-    el.scrollLeft = el.scrollWidth; // keep the deepest folder visible
     // ↑ opens the folder tree (useful at the top too, tree.ts); ← goes up (history.ts).
     this.q<HTMLButtonElement>(".back").disabled = this.isRemote ? !this.cwd : !this.parent;
-    this.q(".dirsize").textContent = "Size"; // folder size resets per folder
-    this.q(".calc-size").classList.remove("has");
+    this.total = null; // a new folder: its total comes from sizes.ts / remotesizes.ts / Σ
+    this.countingSel = false;
+    paneHooks.crumbs(this);
+    this.fitCrumbs();
+  }
+
+  /**
+   * Folds a path that doesn't fit (P2, DESIGN.md §4.3), stopping as soon as it fits:
+   * 1 · middle levels go into "…", nearest the root first; 2 · a remote root becomes its bucket icon;
+   * 3 · the parent goes into "…" too; 4 · ★ hides unless the folder is a favorite; 5 · the tree button
+   * hides. The root, the current folder and Back always stay; the current folder's name is cut last.
+   */
+  fitCrumbs() {
+    const el = this.q(".crumbs");
+    if (el.hidden !== false || !el.isConnected) return;
+    const bar = this.q(".pathbar");
+    el.querySelectorAll(".crumb.ell, .ell-sep").forEach((x) => x.remove());
+    const crumbs = [...el.querySelectorAll<HTMLElement>(".crumb[data-p]")];
+    const seps = [...el.querySelectorAll<HTMLElement>(".crumb-sep")];
+    crumbs.forEach((c) => (c.hidden = false));
+    seps.forEach((x) => (x.hidden = false));
+    bar.classList.remove("no-star", "no-tree");
+    const root = crumbs[0];
+    if (root && this.isRemote && root.dataset.label) ((root.innerHTML = root.dataset.label), delete root.dataset.label);
+    el.classList.add("fitting"); // the current crumb doesn't shrink while measuring
+    const over = () => el.scrollWidth > el.clientWidth + 1;
+    const n = crumbs.length;
+    let hidden = 0; // levels 1..hidden are folded
+    const ell = document.createElement("button");
+    ell.className = "crumb ell";
+    ell.textContent = "…";
+    ell.setAttribute("aria-haspopup", "menu");
+    const fold = (k: number) => {
+      hidden = k;
+      for (let i = 1; i < n - 1; i++) {
+        crumbs[i].hidden = i <= k;
+        seps[i - 1].hidden = i <= k;
+      }
+      if (k && !ell.isConnected) {
+        const sep = seps[0].cloneNode(true) as HTMLElement;
+        sep.classList.add("ell-sep");
+        root.after(sep, ell);
+      }
+    };
+    // Steps 1 and 3: everything between the root and the parent, then the parent too.
+    for (let k = 1; over() && k <= n - 3; k++) fold(k);
+    if (over() && this.isRemote && root && n > 1 && !root.dataset.label) {
+      root.dataset.label = root.innerHTML; // step 2
+      root.innerHTML = icon("bucket");
+    }
+    if (over() && n > 2) fold(n - 2);
+    if (over() && !this.q(".fav-btn").classList.contains("on")) bar.classList.add("no-star");
+    if (over()) bar.classList.add("no-tree");
+    el.classList.remove("fitting");
+    if (!hidden) return;
+    const gone = crumbs.slice(1, hidden + 1);
+    ell.title = gone.map((c) => c.textContent).join(" › ");
+    ell.dataset.levels = JSON.stringify(gone.map((c) => [c.textContent, c.dataset.p]).reverse());
+    // A synced level folded away: "…" carries the worst state among them (P6).
+    const k = SYNC_RANK.find((r) => gone.some((c) => c.classList.contains(r)));
+    if (k) ell.classList.add("synced", k);
   }
 
   render() {
@@ -638,17 +744,67 @@ export class Pane {
     return this.view.filter((e) => this.selected.has(e.key));
   }
 
-  /** Column-header summary: item count and size, or the selection's count and size. */
+  /** Records the folder's total and redraws the column header. */
+  setTotal(t: FolderTotal | null) {
+    this.total = t;
+    this.updateStatus();
+  }
+
+  /**
+   * Column header (P4, DESIGN.md §4.5): one text button beside "Name" with the item count and the
+   * folder's size, or the selection's. A counted total is in the accent color (≈ and faded when it's
+   * remembered or partly counted); with folders not counted yet it shows the files' size and Σ Size.
+   * A click is Σ (actions.ts calcSize).
+   */
   updateStatus() {
+    const btn = this.q<HTMLButtonElement>(".count");
     const sel = this.selectedItems();
     const n = this.view.length;
+    const spin = `<i class="spin">${icon("refresh")}</i><i>Calculating…</i>`;
+    // Σ Size sits outside the text that shrinks, so a narrow pane cuts the words, never Σ.
+    const sigma = `<i class="sig">${icon("sigma")}Size</i>`;
+    let tail = "";
+    let html: string;
+    let title: string;
     if (sel.length) {
       const sz = sel.reduce((s, e) => s + e.size, 0);
-      this.q(".count").textContent = `· ${sel.length} of ${n} selected${sz ? ` · ${fmtSize(sz)}` : ""}`;
+      html = `· ${sel.length.toLocaleString()} of ${n.toLocaleString()} selected${sz ? ` · ${esc(fmtSize(sz))}` : ""}`;
+      if (this.countingSel) html += ` · ${spin}`;
+      title = sel.some((e) => e.dir)
+        ? "Size of the selection. Click to count the selected folders."
+        : "Size of the selection";
     } else {
-      const total = this.view.reduce((s, e) => s + e.size, 0);
-      this.q(".count").textContent = `· ${plural(n, "item")}${total ? ` · ${fmtSize(total)}` : ""}`;
+      html = `· ${esc(plural(n, "item"))}`;
+      const t = this.total;
+      const files = this.view.reduce((s, e) => s + (e.dir ? 0 : e.size), 0);
+      const dirs = this.view.filter((e) => e.dir);
+      const all = dirs.every((e) => e.calc);
+      if (t && "busy" in t) {
+        html += ` · ${spin}`;
+        title = "Counting this folder and all subfolders…";
+      } else if (t && "bytes" in t) {
+        html += ` · <b class="tot${t.approx ? " stale" : ""}">${t.approx ? "≈ " : ""}${esc(fmtSize(t.bytes))}</b>`;
+        title = t.title || `${fmtSize(t.bytes)} in this folder and all subfolders`;
+      } else if (t && "cloud" in t) {
+        html += ` · ☁ ${esc(t.cloud)} ·`;
+        tail = sigma;
+        title = t.title;
+      } else if (n && all && !this.search) {
+        // Nothing left to count: the rows add up to the folder.
+        const bytes = this.view.reduce((s, e) => s + e.size, 0);
+        html += ` · <b class="tot">${esc(fmtSize(bytes))}</b>`;
+        title = `${fmtSize(bytes)} in this folder and all subfolders`;
+      } else if (n && !this.search) {
+        if (files) html += ` · ${esc(fmtSize(files))}`;
+        html += " ·";
+        tail = sigma;
+        title = files
+          ? `${fmtSize(files)} in the files here; subfolders not counted yet. Click Σ Size to count everything.`
+          : "Click Σ Size to count this folder and all subfolders.";
+      } else title = "Items in this folder";
     }
+    btn.innerHTML = `<i class="u">${html}</i>${tail}`;
+    btn.title = title;
   }
 
   /** Repaints selection highlight without re-rendering rows. */

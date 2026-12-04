@@ -49,11 +49,9 @@
           <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
           <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
           <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
-          <button class="ib copy-path" title="Copy path" aria-label="Copy path"><span data-icon="copy"></span></button>
-          <button class="sum calc-size" title="Total size of this folder (or the selected folders)"><span data-icon="sigma"></span><span class="dirsize">Size</span></button>
         </nav>
         <div class="cols">
-          <span data-sort="name">Name <em class="count"></em></span><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
+          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
         </div>
         <div class="list" tabindex="0"></div>
         <footer class="disk" hidden>
@@ -108,14 +106,12 @@
         <nav class="pathbar" aria-label="Path">
           <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
           <button class="ib up" title="Up one folder (⌫)" aria-label="Up one folder"><span data-icon="arrowUp"></span></button>
-          <span class="scheme">s3://</span><div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
+          <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
           <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
           <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
-          <button class="ib copy-path" title="Copy path" aria-label="Copy path"><span data-icon="copy"></span></button>
-          <button class="sum calc-size" title="Total size of this folder (or the selected folders)"><span data-icon="sigma"></span><span class="dirsize">Size</span></button>
         </nav>
         <div class="cols">
-          <span data-sort="name">Name <em class="count"></em></span><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
+          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
         </div>
         <div class="list" tabindex="0"></div>
       </section>

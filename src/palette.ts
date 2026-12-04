@@ -16,6 +16,7 @@ import { backUp, canBackUp, deleteBackup } from "./iphonebackup";
 import { setTextSize, setTheme, appearance } from "./appearance";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
+import { openTree } from "./tree";
 import { active, closeView, local, MAX_VIEWS, remote, remotes, switchTo } from "./panes";
 import {
   addAccount,
@@ -78,7 +79,12 @@ function build(): Entry[] {
   cmd("Folder size (Σ)", "sigma", () => calcSize(active));
   if (remote.bucket) cmd("Compare this computer ⇄ remote (find differences, checksums)", "compare", openCompare);
   cmd("Go to path…", "pencil", () => editPath(active), "⌘L");
-  cmd("Copy current path", "copy", () => copyPath(active));
+  cmd("Copy current path", "copy", () => copyPath(active), "⌥⌘C");
+  // The tree button can be folded away on a narrow pane (P2): then the menu hangs from Back.
+  cmd("Folder tree…", "tree", () => {
+    const up = active.q<HTMLElement>(".up");
+    openTree(active, up.offsetParent ? up : active.q<HTMLElement>(".back"));
+  });
   cmd(app.showHidden ? "Hide hidden files" : "Show hidden files", "eye", () => paneAction(local, "hidden"));
   if (remotes.length < MAX_VIEWS) cmd("Split view: another account below", "split", () => splitView(remote), "⌘\\");
   if (remotes.length > 1) cmd("Close this remote view", "x", () => closeView(remote), "⌘W");

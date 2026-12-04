@@ -66,18 +66,27 @@ function fill(e: Item, s: Known, fresh: boolean) {
 
 /** The folder's total, when every subfolder's size is known: the subfolders plus the files here. */
 function drawTotal(p: Pane) {
-  const out = p.q(".dirsize");
   const here = known.get(id(p, p.cwd));
   const dirs = p.entries.filter((e) => e.dir);
   if (dirs.length && dirs.every((e) => e.calc)) {
     const bytes = p.entries.reduce((n, e) => n + e.size, 0);
     const files = p.entries.reduce((n, e) => n + (e.dir ? (known.get(id(p, e.key))?.files ?? 0) : 1), 0);
     const approx = dirs.some((e) => e.stale || e.partial);
-    out.textContent = `${approx ? "≈ " : ""}${fmtSize(bytes)} · ${plural(files, "file")}`;
-    out.title = approx ? "Some folders are remembered or only partly counted. Σ counts everything again." : "";
+    p.setTotal({
+      bytes,
+      files,
+      approx,
+      title: approx
+        ? "Some folders are remembered or only partly counted. Click to count everything again."
+        : `${fmtSize(bytes)} in ${plural(files, "file")}, this folder and all subfolders`,
+    });
   } else if (here) {
-    out.textContent = `≈ ${fmtSize(here.bytes)} · ${plural(here.files, "file")}`;
-    out.title = `Calculated ${ago(here.at)}. Σ calculates it again.`;
+    p.setTotal({
+      bytes: here.bytes,
+      files: here.files,
+      approx: true,
+      title: `Calculated ${ago(here.at)}. Click to count again.`,
+    });
   }
 }
 

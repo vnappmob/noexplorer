@@ -8,7 +8,7 @@ sidebar:
 ## Upload and download
 
 - Drag from the left pane to the right one to **upload**, and the other way to **download**.
-- Drop on a folder row or a part of the path bar to put the files there. Anywhere else, they go to the folder you're in.
+- Drop on a folder row or a part of the path bar to put the files there. Hold the files over **…** on a long path for a moment and its folders open: drop on one of them. Anywhere else, they go to the folder you're in.
 - Or select files and press <kbd>F5</kbd> (or <kbd>⌘ ↵</kbd>, <kbd>Ctrl ↵</kbd> on Windows and Linux).
 - You can also drop files from Finder or Explorer straight onto the right pane. The left pane opens
   the folder they came from, with them selected, and the upload starts.

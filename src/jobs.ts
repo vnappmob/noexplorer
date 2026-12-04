@@ -257,7 +257,8 @@ function anchorFrom(p: Pane, side: "left" | "right", keys: Set<string> | undefin
  */
 function anchorTo(p: Pane, dir: string): { at: Pt; el: HTMLElement; exact: boolean } {
   const want = trimSlash(dir);
-  const crumbs = [...p.el.querySelectorAll<HTMLElement>(".crumb")];
+  // Folded levels (P2) are hidden: the beam aims at a crumb you can see, else "…".
+  const crumbs = [...p.el.querySelectorAll<HTMLElement>(".crumb[data-p]")].filter((c) => !c.hidden);
   let el = crumbs.find((c) => trimSlash(c.dataset.p ?? "") === want);
   let exact = !!el;
   if (!el) {

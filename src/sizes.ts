@@ -38,23 +38,28 @@ function apply(d: DirSizes) {
     e.partial = s.skipped > 0;
     e.stale = !!s.stale;
   }
-  const out = local.q(".dirsize");
   folderTotal = d.total;
   scanning = d.scanning;
   drawDisk();
   if (d.total) {
     // A remembered total shows at once ("≈") until the scan confirms or corrects it.
-    out.textContent = `${d.total_stale ? "≈ " : ""}${fmtSize(d.total.bytes)} · ${plural(d.total.files, "file")}`;
-    out.title = d.total_stale
-      ? "From the last scan; updating…"
-      : d.total.skipped
-        ? "Some folders were skipped (other disks, private folders you haven't opened yet, or no permission). Click Σ to scan everything."
-        : "";
+    local.setTotal({
+      bytes: d.total.bytes,
+      files: d.total.files,
+      approx: !!d.total_stale,
+      title: d.total_stale
+        ? "From the last scan; updating…"
+        : d.total.skipped
+          ? "Some folders were skipped (other disks, private folders you haven't opened yet, or no permission). Click to scan everything."
+          : `${fmtSize(d.total.bytes)} in ${plural(d.total.files, "file")}, this folder and all subfolders`,
+    });
   } else if (d.cloud) {
-    out.textContent = `☁ ${d.cloud}`;
-    out.title = `This folder is synced by ${d.cloud}: sizes aren't counted automatically here (it can download files or need permission). Σ counts it.`;
+    local.setTotal({
+      cloud: d.cloud,
+      title: `This folder is synced by ${d.cloud}: sizes aren't counted automatically here (it can download files or need permission). Σ Size counts it.`,
+    });
   } else if (d.scanning) {
-    out.textContent = "Scanning…";
+    local.setTotal({ busy: true });
   }
   local.el.classList.toggle("scanning", d.scanning);
   local.sizesSettled = !d.scanning && !!d.total;

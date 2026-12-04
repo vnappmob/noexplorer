@@ -13,7 +13,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as pickDir } from "@tauri-apps/plugin-dialog";
 import { icon } from "./icons";
 import { openMenu, type MenuItem as PopItem } from "./popover";
-import { local, paneOf, remote, remotes } from "./panes";
+import { local, remote, remotes } from "./panes";
 import { hasContainers } from "./providers";
 import { openRemote } from "./settings";
 import { app, exp } from "./state";
@@ -129,7 +129,7 @@ function tipOff() {
 
 // ---------- status ----------
 
-type Kind = "ok" | "warn" | "err" | "busy" | "idle";
+type Kind = "ok" | "warn" | "err" | "busy" | "off";
 /** A pair's state in a few words, for its row and the detail header. */
 function statusOf(p: SyncPairView): { kind: Kind; title: string; sub: string } {
   if (p.running) return { kind: "busy", title: "Syncing…", sub: "" };
@@ -137,7 +137,7 @@ function statusOf(p: SyncPairView): { kind: Kind; title: string; sub: string } {
     return { kind: "err", title: `${plural(p.pending.length, "deletion")} to confirm`, sub: "See Problems" };
   if (p.issues) return { kind: "err", title: `${plural(p.issues, "file")} failed`, sub: "Retried automatically" };
   if (p.last && !p.last.ok) return { kind: "err", title: "Last run failed", sub: p.last.text };
-  if (!p.last) return { kind: "idle", title: "Not synced yet", sub: "" };
+  if (!p.last) return { kind: "off", title: "Not synced yet", sub: "" };
   if (p.checked && p.check_problems)
     return { kind: "warn", title: `${plural(p.check_problems, "difference")} found`, sub: "See Problems" };
   const files = `${plural(p.files, "file")}`;
@@ -149,7 +149,8 @@ function statusOf(p: SyncPairView): { kind: Kind; title: string; sub: string } {
     sub: `${files} · ${p.checked ? `verified ${when(p.checked)}` : "not verified"}`,
   };
 }
-const STATUS_ICON: Record<Kind, string> = { ok: "check", warn: "info", err: "alert", busy: "refresh", idle: "clock" };
+/** One status set everywhere (DESIGN.md §2.2): warn ▲ amber and err ✕ red differ in shape, not only color. */
+const STATUS_ICON: Record<Kind, string> = { ok: "check", warn: "alert", err: "x", busy: "refresh", off: "pause" };
 
 const DIRS = {
   both: ["Both ways", "swap", "Changes go both ways; edited on both sides → the newer edit wins"],
@@ -1215,11 +1216,19 @@ async function adoptBackupPairs() {
 export function setupSync() {
   dlg();
   paneHooks.syncBadge = badge;
-  // Every render (a new folder, a new view): the chip follows the pane.
-  document.addEventListener("panechange", (ev) => {
-    const v = paneOf(ev.target as Element);
-    if (v) drawChip(v);
-  });
+  paneHooks.crumbs = markCrumbs;
+  // Right-click a synced level in the path bar: its pair's details (a click still goes there).
+  document.addEventListener(
+    "contextmenu",
+    (ev) => {
+      const c = (ev.target as Element).closest<HTMLElement>(".crumb.synced[data-pair]");
+      if (!c) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      openMenu(c, [{ label: "Sync details…", icon: "syncFolder", run: () => openPair(c.dataset.pair!) }]);
+    },
+    true,
+  );
   const show = () => {
     $("btn-sync").hidden = !exp("sync");
     // The left pane may have listed before settings (or the switch) arrived: add or drop ☁ rows.
@@ -1875,22 +1884,6 @@ function rootPair(pane: Pane, key: string) {
   );
 }
 
-/** The pair the pane's folder is in (or is the top of). */
-function pairHere(pane: Pane) {
-  if (!exp("sync") || pane.search) return null;
-  const inside = (top: string, at: string) => !top || at === top || at.startsWith(`${top}/`);
-  return (
-    list.find((p) =>
-      pane.isRemote
-        ? p.account === pane.account &&
-          p.bucket === pane.bucket &&
-          !!pane.bucket &&
-          inside(remoteKey(p.prefix), remoteKey(pane.cwd))
-        : !!p.local && inside(norm(p.local), norm(pane.cwd)),
-    ) ?? null
-  );
-}
-
 /** State, words and icon for the panes (paused pairs are off, whatever their last run said). */
 function paneState(p: SyncPairView) {
   if (!p.enabled) return { kind: "off", title: "Paused", sub: "", ic: "pause" };
@@ -1909,28 +1902,25 @@ function badge(pane: Pane, e: Item) {
   return `<i class="ico-sync k-${s.kind}" title="${esc(tip)}">${icon(s.ic)}</i>`;
 }
 
-/** The path bar chip while a pane is inside a pair: its name and state; a click opens its details. */
-function drawChip(pane: Pane) {
-  const p = pairHere(pane);
-  let chip = pane.el.querySelector<HTMLButtonElement>(".sync-here");
-  if (!p) {
-    if (chip) chip.hidden = true;
-    return;
+/** The path bar: each level that is a pair's folder is tinted with the pair's state (P3, P6). */
+function markCrumbs(pane: Pane) {
+  for (const c of pane.el.querySelectorAll<HTMLElement>(".crumb[data-p]")) {
+    c.classList.remove("synced", "k-ok", "k-warn", "k-err", "k-busy", "k-off");
+    c.dataset.path ??= c.title;
+    const p = pane.search ? null : rootPair(pane, c.dataset.p!);
+    if (!p) {
+      delete c.dataset.pair;
+      c.title = c.dataset.path;
+      c.removeAttribute("aria-label");
+      continue;
+    }
+    const s = paneState(p);
+    const other = pane.isRemote ? `this computer (${p.local})` : "the server";
+    c.classList.add("synced", `k-${s.kind}`);
+    c.dataset.pair = p.id;
+    c.title = `Synced by “${p.name}” (${DIR_WORDS[p.direction]}) with ${other}: ${s.title}${s.sub ? ` · ${s.sub}` : ""}. Right-click for sync details.`;
+    c.setAttribute("aria-label", `${c.textContent}, synced: ${s.title}`);
   }
-  if (!chip) {
-    chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "sync-here";
-    chip.onclick = () => void openPair(chip!.dataset.id!);
-    pane.q(".fav-btn").before(chip);
-  }
-  const s = paneState(p);
-  chip.hidden = false;
-  chip.dataset.id = p.id;
-  chip.className = `sync-here k-${s.kind}`;
-  chip.innerHTML = `${icon(s.kind === "busy" ? "refresh" : "syncFolder")}<span>${esc(p.name)}</span>`;
-  chip.title = `Synced by “${p.name}” (${DIR_WORDS[p.direction]}): ${s.title}${s.sub ? ` · ${s.sub}` : ""}. Click for details.`;
-  chip.setAttribute("aria-label", `Sync pair ${p.name}: ${s.title}`);
 }
 
 let painted = "";
@@ -1943,7 +1933,8 @@ function paintPanes() {
   painted = sig;
   for (const v of [local, ...remotes]) {
     v.repaintRows();
-    drawChip(v);
+    markCrumbs(v);
+    v.fitCrumbs();
   }
 }
 

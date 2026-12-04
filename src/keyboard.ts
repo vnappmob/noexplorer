@@ -4,7 +4,7 @@ import { deleteRemote, openItem, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
 import { closePreview, openPreview, previewStep, pv, pvItem } from "./preview";
 import { openSettings, splitView } from "./settings";
-import { editPath, openPalette } from "./palette";
+import { copyPath, editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
 import { back } from "./history";
 import { exp } from "./state";
@@ -35,6 +35,8 @@ function onKey(ev: KeyboardEvent) {
   if (mod && ev.key === "k") return (ev.preventDefault(), openPalette());
   if (mod && ev.key.toLowerCase() === "n" && !ev.shiftKey && exp("windows")) return (ev.preventDefault(), newWindow());
   if (mod && ev.key === "l") return (ev.preventDefault(), editPath(active));
+  // ⌥⌘C copies the folder's path (the path bar has no copy button, DESIGN.md §4.2).
+  if (mod && ev.altKey && ev.code === "KeyC" && !inInput) return (ev.preventDefault(), copyPath(active));
   if (mod && ev.key === "f") return (ev.preventDefault(), active.toggleFilter(true));
   // File ops: F2 renames, ⌘Z undoes the last rename / move / duplicate.
   if (!inInput) {
