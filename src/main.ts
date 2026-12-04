@@ -47,6 +47,12 @@ async function setupSleep() {
     else root.dataset.unfocused = "";
   };
   document.addEventListener("visibilitychange", apply);
+  // WebKit keeps :hover on the row under the pointer when it leaves the window fast or another app
+  // (or window) comes in front: the row stayed gray. Off until the pointer moves here again.
+  const noHover = () => (document.documentElement.dataset.nohover = "");
+  document.documentElement.addEventListener("mouseleave", noHover);
+  window.addEventListener("blur", noHover);
+  document.addEventListener("mousemove", () => delete document.documentElement.dataset.nohover, { passive: true });
   window.addEventListener("focus", apply);
   window.addEventListener("blur", apply);
   // Sent to each window with its own state (tray.rs): the main one may hide while others stay.

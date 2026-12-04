@@ -1572,7 +1572,6 @@ button.lane-box:hover,
   color: var(--danger);
 }
 .menu > div[data-a]:hover,
-.menu .mi:hover,
 .menu .mi.hl {
   background: var(--hover);
 }
@@ -5059,6 +5058,7 @@ button.sy-endpick:hover {
   border-radius: 3px;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-body.banding .row:hover {
+body.banding .row:hover,
+html[data-nohover] .row:hover {
   background: none;
 }

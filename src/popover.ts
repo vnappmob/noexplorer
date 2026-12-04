@@ -83,7 +83,9 @@ function place(anchor: HTMLElement) {
 function render(filter: string) {
   const f = filter.trim().toLowerCase();
   const shown = items.filter((m) => !f || (isRunnable(m) && (m.label + " " + (m.sub ?? "")).toLowerCase().includes(f)));
-  hl = shown.findIndex(isRunnable);
+  // `hl` indexes the item rows (.mi), not `shown` (headers and separators aren't rows). Nothing is
+  // highlighted until the keyboard is used, except a typed filter: Enter picks its first match.
+  hl = f ? 0 : -1;
   $("pop-items").innerHTML =
     shown
       .map((m, i) => {
@@ -103,9 +105,9 @@ function rows() {
   return [...$("pop-items").querySelectorAll<HTMLElement>(".mi")];
 }
 
-function paintHl() {
+function paintHl(scroll = true) {
   rows().forEach((r, i) => r.classList.toggle("hl", i === hl));
-  rows()[hl]?.scrollIntoView({ block: "nearest" });
+  if (scroll) rows()[hl]?.scrollIntoView({ block: "nearest" });
 }
 
 function choose(el: HTMLElement | undefined) {
@@ -116,6 +118,12 @@ function choose(el: HTMLElement | undefined) {
 
 export function setupPopover() {
   pop().addEventListener("click", (ev) => choose((ev.target as HTMLElement).closest<HTMLElement>(".mi") ?? undefined));
+  // The pointer moves the keyboard highlight too: one gray row, never two.
+  pop().addEventListener("mousemove", (ev) => {
+    const i = rows().indexOf((ev.target as HTMLElement).closest<HTMLElement>(".mi")!);
+    if (i !== hl) ((hl = i), paintHl(false));
+  });
+  pop().addEventListener("mouseleave", () => hl >= 0 && ((hl = -1), paintHl(false)));
   document.addEventListener("mousedown", (ev) => {
     const t = ev.target as HTMLElement;
     if (!pop().hidden && !t.closest("#popover") && !(anchorEl && anchorEl.contains(t))) closeMenu();
@@ -128,7 +136,7 @@ export function setupPopover() {
       const n = rows().length;
       if (ev.key === "Escape") closeMenu();
       else if (ev.key === "ArrowDown") hl = n ? (hl + 1) % n : -1;
-      else if (ev.key === "ArrowUp") hl = n ? (hl - 1 + n) % n : -1;
+      else if (ev.key === "ArrowUp") hl = n ? (hl < 0 ? n - 1 : (hl - 1 + n) % n) : -1;
       else if (ev.key === "Enter") return (ev.preventDefault(), ev.stopPropagation(), choose(rows()[hl]));
       else return;
       ev.preventDefault();
