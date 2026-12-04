@@ -107,7 +107,7 @@ means the active account (ADR-025).
 | `presign` | `bucket, key, secs, inline` | URL | remote | `secs` is clamped to 60 s–7 d. `inline` forces Content-Type/Disposition for preview |
 | `media_url` | `bucket, key` | URL | remote | Video/audio preview: the presigned link, or the loopback stream (`stream.rs`) for providers without one |
 | `read_text` | `bucket, key, max` | string | remote | Range GET `0..max`, decoded as lossy UTF-8 |
-| `speed_test` | `id, a, b, plan {bigMb, smallCount, smallKb, both}` | – | speedtest | Starts a speed test between two nodes (`{name, account?, bucket, prefix}`, account null = this computer); `"speedtest"` events carry progress and results; `cancel(id)` stops it (experimental `speed_test`) |
+| `speed_test` | `id, a, b, plan {bigMb, smallCount, smallKb, both}` | – | speedtest | Starts a speed test between two nodes (`{name, account?, bucket, prefix}`, account null = this computer); `"speedtest"` events carry progress and results; `cancel(id)` stops it |
 | `bucket_policy` | `account, bucket` | `string \| null` | remote | The bucket's policy as pretty JSON, null when it has none (experimental `bucket_policy`) |
 | `set_bucket_policy` | `account, bucket, policy?` | – | remote | Saves the policy JSON (checked first) or removes it (null) |
 | `public_url` | `account, bucket, key` | `string` | remote | A file's unsigned address (AWS virtual-hosted, path-style or the endpoint's host style) |

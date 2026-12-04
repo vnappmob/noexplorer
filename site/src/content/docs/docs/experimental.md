@@ -7,10 +7,6 @@ sidebar:
 
 New features arrive in **Settings → Experimental** first. They're off until you turn them on, and may still change.
 
-## Zip and unzip
-
-Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**. Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive. Password-protected archives aren't supported yet.
-
 ## Sync folders
 
 Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**; or right-click a folder in either pane (or a pane's empty space) → **New sync pair with this folder…**: that folder and the one the other pane shows start the pair. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
@@ -53,16 +49,6 @@ Keep a folder on this computer and a folder on a server the same. Open **Sync fo
 - **Only on this computer**: never uploaded; a copy already on the server goes into Versions.
 
 **Fast.** A change here syncs just that file: one check on the server, no full comparison. The full comparison runs on the timer, at the set times, at start and with **Sync now**. Empty folders aren't synced. On Nextcloud, a run where nothing changed asks the server once (folders that didn't change aren't listed again). A file or folder renamed or moved on one side is moved the same way on the other, on the server itself, instead of being uploaded or downloaded again. Small files go up to 12 at a time, the newest first.
-
-## Speed test
-
-Compare how fast your storage services really are, the way NoExplorer moves files. Open it with <kbd>⌘ K</kbd> → **Speed test…** or the right-click menu of a remote view, pick **From** and **To**: this computer or an account, then the bucket and (optionally) the folder to test in. Choose a size and **Run**:
-
-- **One large file** shows throughput (multipart and chunked uploads, as in real transfers).
-- **Many small files** shows the cost of each file (files per second): what a folder of photos or documents feels like.
-- **Response time** is how long one listing takes on each remote.
-
-**Both directions** measures the way back too. Between two remotes the data goes the way a copy between them goes: on the server within one account when the provider can, otherwise through this computer. Test data is random, goes in a temporary `.noexplorer-speedtest-…` folder in the place you picked, and is deleted afterwards (also when you cancel); the deletion is checked, and test folders an interrupted run left behind are removed before the next run there. **History** keeps your runs on this computer: one line each with the speeds, ★ for the fastest so far, and a ✓ or ! for the cleanup. Click one for every number, what was cleaned up, and **Run again**.
 
 ## Bucket access policies
 

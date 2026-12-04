@@ -40,10 +40,7 @@ export type General = {
 export type Experimental = {
   self_signed: boolean;
   bucket_policy: boolean;
-  remote_sizes: boolean;
-  speed_test: boolean;
   iphone: boolean;
-  archives: boolean;
   sync: boolean;
 };
 

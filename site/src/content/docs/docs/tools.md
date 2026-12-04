@@ -1,6 +1,6 @@
 ---
 title: Compare, sizes & more
-description: Search, Compare folders with checksums, folder sizes, grid view, favorites, quick look, share links and the command palette.
+description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, quick look, share links and the command palette.
 sidebar:
   order: 4
 ---
@@ -20,7 +20,21 @@ On your computer, folders show their size as you browse, scanned in the backgrou
 
 Online-only cloud folders (iCloud Drive, OneDrive, Google Drive, Dropbox, Box, and Nextcloud with virtual files) show a **cloud icon** instead of a folder, are listed in their own **Cloud** group in the **This computer** menu, and aren't counted. Inside them, files and folders that are online only (not downloaded yet) keep their icon with a small cloud: opening one downloads it. Such folders aren't counted either: their files are placeholders that download when opened, and scanning can fetch them or ask for permission. Open one and press **Σ** to count it anyway. A sync folder that keeps real copies on your disk (Nextcloud or Synology without virtual files) is an ordinary folder and is counted. If a folder won't open, NoExplorer says why: usually macOS privacy settings (System Settings → Privacy & Security → Files & Folders) or a cloud folder whose access was turned off.
 
-For remote folders, select them and click **Σ Size** (or click it with nothing selected for the current folder). Counting a remote folder lists every file in it, so it only happens when you ask. What you counted is remembered on this computer and shown dimmed next time, with its age when you hover. **Settings → Experimental → Remote folder sizes** counts the folders you open on S3 and Azure in the background, up to 200,000 files each (bigger folders show **≥** and a lower bound).
+For remote folders, select them and click **Σ Size** (or click it with nothing selected for the current folder). Counting a remote folder lists every file in it, so it only happens when you ask. What you counted is remembered on this computer and shown dimmed next time, with its age when you hover. On S3 and Azure, the folders you open are also counted in the background, up to 200,000 files each (bigger folders show **≥** and a lower bound); **Settings → General → Show folder sizes automatically** turns this off together with the local sizes.
+
+## Zip and unzip
+
+Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**. Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive. Password-protected archives aren't supported yet.
+
+## Speed test
+
+Compare how fast your storage services really are, the way NoExplorer moves files. Open it with <kbd>⌘ K</kbd> → **Speed test…** or the right-click menu of a remote view, pick **From** and **To**: this computer or an account, then the bucket and (optionally) the folder to test in. Choose a size and **Run**:
+
+- **One large file** shows throughput (multipart and chunked uploads, as in real transfers).
+- **Many small files** shows the cost of each file (files per second): what a folder of photos or documents feels like.
+- **Response time** is how long one listing takes on each remote.
+
+**Both directions** measures the way back too. Between two remotes the data goes the way a copy between them goes: on the server within one account when the provider can, otherwise through this computer. Test data is random, goes in a temporary `.noexplorer-speedtest-…` folder in the place you picked, and is deleted afterwards (also when you cancel); the deletion is checked, and test folders an interrupted run left behind are removed before the next run there. **History** keeps your runs on this computer: one line each with the speeds, ★ for the fastest so far, and a ✓ or ! for the cleanup. Click one for every number, what was cleaned up, and **Run again**.
 
 ## Grid view
 

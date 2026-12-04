@@ -1,4 +1,4 @@
-// Speed test (experimental, ADR-050): moves test data between this computer and a remote, or two
+// Speed test (ADR-050): moves test data between this computer and a remote, or two
 // remotes, the way NoExplorer transfers files (speedtest.rs). Two tabs: Run (pick each end's
 // account, bucket and folder explicitly, a size, both directions) and History (the runs kept on
 // this device, one line each, expanding to the full numbers and what the cleanup did).
@@ -8,7 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { icon } from "./icons";
 import { remotes } from "./panes";
 import { badge, guessProvider, hasContainers } from "./providers";
-import { app, exp } from "./state";
+import { app } from "./state";
 import type { BucketInfo, Profile } from "./types";
 import { esc, fail, fmtSize, store } from "./util";
 
@@ -430,4 +430,4 @@ export function setupSpeedTest() {
 }
 
 /** For ⌘K and menus: is the experiment on and is there a remote to test? */
-export const canSpeedTest = () => exp("speed_test") && app.settings.profiles.length > 0;
+export const canSpeedTest = () => app.settings.profiles.length > 0;

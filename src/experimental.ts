@@ -19,24 +19,9 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
     desc: "See and change who can read an S3 bucket without a key: private, public read for the whole bucket or some folders, or your own policy JSON. Plus “Copy public link” for files. In the bucket menu, the right-click menu and ⌘K.",
   },
   {
-    key: "remote_sizes",
-    title: "Remote folder sizes",
-    desc: "Count the size of every folder you open on S3 or Azure, in the background (at most 200,000 files per folder; bigger ones show “≥”). Off, sizes come from Σ only, and are remembered either way.",
-  },
-  {
-    key: "speed_test",
-    title: "Speed test",
-    desc: "Measure transfers between this computer and a remote, or two remotes: one large file, many small files, response time. Results are kept on this computer to compare services. In ⌘K and the right-click menu of a remote view.",
-  },
-  {
     key: "iphone",
     title: "iPhone and iPad",
     desc: "An iPhone or iPad connected by cable as an account: its media area (photos and videos in DCIM, Downloads…) and the files of apps that share them. Copy both ways, preview, rename and delete. Plus every app's files, read-only, from a backup NoExplorer makes. The system pairs it: unlock it and tap Trust.",
-  },
-  {
-    key: "archives",
-    title: "Zip and unzip",
-    desc: "Compress files and folders to .zip or .tar.gz, and extract .zip, .tar, .tar.gz and .7z archives, on this computer and on remotes (remote ones go through a temporary folder here). Nothing is overwritten: new names get (1), (2)… In the right-click menu and ⌘K.",
   },
   {
     key: "sync",

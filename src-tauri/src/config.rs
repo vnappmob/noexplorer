@@ -125,14 +125,8 @@ pub struct Experimental {
     pub self_signed: bool,
     /// Bucket access policies: view, set (public-read presets or JSON) and remove; public links.
     pub bucket_policy: bool,
-    /// Remote folder sizes counted in the background on S3/Azure (capped per folder).
-    pub remote_sizes: bool,
-    /// Speed test between this computer and remotes, or two remotes.
-    pub speed_test: bool,
     /// iPhone / iPad accounts: the media area and apps' shared files over a cable (iphone.rs).
     pub iphone: bool,
-    /// Zip / unzip: make .zip / .tar.gz, extract .zip, .tar(.gz) and .7z (archive.rs).
-    pub archives: bool,
     /// Two-way sync pairs with triggers: folder changes, every N minutes, daily times (sync.rs).
     pub sync: bool,
 }

@@ -6,6 +6,10 @@ versions: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Zip and unzip, the speed test and remote folder sizes are standard features**, no longer in
+  Settings → Experimental. Remote folders on S3 and Azure are now counted in the background by
+  default (up to 200,000 files each); **Show folder sizes automatically** in Settings → General
+  turns that off together with the local sizes.
 - **Backup pairs are now part of Sync folders.** The experimental Backups button is gone; each
   saved backup pair becomes a sync pair that sends this computer → server and keeps on the server
   what's deleted here, with no automatic runs (**Sync now** runs it, as before), and Sync folders is

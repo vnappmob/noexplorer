@@ -999,6 +999,8 @@ localStorage (3,000 folders), and fills listings from it, dimmed with the age. T
 and say so. A capped folder shows a lower bound. The folder total is the sum of its folders and
 files once every folder is known, so it needs no extra request.
 
+**Update 2026-12-04:** graduated to a standard feature (automatic remote sizes follow `general.auto_sizes`, on by default); the `Experimental` flag is gone.
+
 ## ADR-049: Cloud-synced folders are recognized and left out of size scans
 
 **Context.** Automatic size scans went into folders kept by cloud sync clients. On macOS most are
@@ -1060,6 +1062,8 @@ removes `.noexplorer-speedtest-*` folders an interrupted run left in the same pl
 was a general bug: S3's one-by-one delete fallback (used on GCS, which has no bulk delete) stopped
 at the folder's missing marker, because GCS answers 404 for a missing object. Results moved to a
 History tab: one line per run, expandable to the numbers, notes and Run again.
+
+**Update 2026-12-04:** graduated to a standard feature; the `Experimental` flag is gone.
 
 ## ADR-051: Sizes in the system's units; online-only items marked in the local list
 
@@ -1340,6 +1344,8 @@ we'd lose progress, cancel and the path guard. Creating `.7z`: rarely asked for,
 decoded in one pass (no random access); fine for "Extract here".
 
 <a id="adr-059"></a>
+
+**Update 2026-12-04:** graduated to a standard feature; the `Experimental` flag is gone.
 
 ## ADR-059: Two-way sync folders (experimental)
 Accepted · 2026-12-02

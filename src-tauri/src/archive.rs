@@ -1,4 +1,4 @@
-//! Zip and unzip (experimental "archives", ADR-058): make a `.zip` or `.tar.gz` from files and
+//! Zip and unzip (ADR-058): make a `.zip` or `.tar.gz` from files and
 //! folders, and extract `.zip`, `.tar`, `.tar.gz`/`.tgz` and `.7z`.
 //!
 //! - Nothing is overwritten (ADR-006): a new archive gets a free name (`Archive (1).zip`), and an
