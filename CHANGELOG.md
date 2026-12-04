@@ -20,6 +20,10 @@ versions: [SemVer](https://semver.org/).
   The pair's name moved to the top of the form, where it can be edited at any step.
 
 ### Added
+- **Select with a box**: drag from empty space in a pane (beside a name, over the size and date
+  columns, below the files, around a grid tile) to draw a box that selects every file it touches,
+  as in Finder and Explorer. The list scrolls when you drag past its edge; ⌘/Ctrl toggles what the
+  box touches, Shift adds it. Dragging a name or icon still moves the files.
 - **Keep on the server** for sync pairs that only upload (off by default): files deleted or renamed
   on this computer stay on the server, like a backup. Off, the server follows this computer and
   what it deletes is kept in Versions for 30 days.

@@ -11,6 +11,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
 | --- | --- |
 | <kbd>Tab</kbd> <kbd>←</kbd> <kbd>→</kbd> | Switch pane (Tab also goes through split remote views) |
 | <kbd>↑</kbd> <kbd>↓</kbd> (+ <kbd>Shift</kbd>) | Move or extend the selection |
+| Drag from empty space (+ <kbd>⌘</kbd> toggles, <kbd>Shift</kbd> adds) | Select the files a box touches; dragging a name or icon moves files instead |
 | <kbd>Enter</kbd> | Open a folder. Remote file: preview. Local file: open in its app |
 | <kbd>Space</kbd> | Quick look |
 | <kbd>F5</kbd> or <kbd>⌘ ↵</kbd> | Copy the selection to the other pane (upload or download) |

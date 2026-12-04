@@ -601,6 +601,35 @@ export class Pane {
     this.drawRows();
   }
 
+  /** Rows (grid: tiles) that a box in the list's scroll coordinates touches, by geometry, so rows
+   * outside the DOM count too (marquee.ts). Returns indices into `view`, in order. */
+  hitBox(x0: number, y0: number, x1: number, y1: number): number[] {
+    const box = this.rowsEl;
+    const n = this.view.length;
+    const h = this.rowH;
+    if (!box || !h || !n) return [];
+    const rows = this.isGrid ? Math.ceil(n / this.cols) : n;
+    const r0 = Math.max(0, Math.floor((y0 - box.offsetTop) / h));
+    const r1 = Math.min(rows - 1, Math.ceil((y1 - box.offsetTop) / h) - 1);
+    if (r1 < r0) return [];
+    const out: number[] = [];
+    if (!this.isGrid) {
+      for (let r = r0; r <= r1; r++) out.push(r);
+      return out;
+    }
+    // Tiles fill `.rows` minus its 8 px inline padding (styles.css `.list.grid .rows`), no gaps.
+    const left = box.offsetLeft + 8;
+    const w = (box.clientWidth - 16) / this.cols;
+    const c0 = Math.max(0, Math.floor((x0 - left) / w));
+    const c1 = Math.min(this.cols - 1, Math.ceil((x1 - left) / w) - 1);
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const i = r * this.cols + c;
+        if (i < n) out.push(i);
+      }
+    return out;
+  }
+
   selectedItems() {
     return this.view.filter((e) => this.selected.has(e.key));
   }

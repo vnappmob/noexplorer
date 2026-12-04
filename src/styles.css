@@ -4989,3 +4989,16 @@ button.sy-endpick:hover {
     display: none;
   }
 }
+
+/* Rubber-band selection box (marquee.ts): inside `.list`, in its scroll coordinates. */
+.list > .band {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+body.banding .row:hover {
+  background: none;
+}

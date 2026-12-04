@@ -12,6 +12,7 @@ import { setupExperimental } from "./experimental";
 import { calcSize, mkdir, openItem, transfer } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
 import { setupDnd, armDrag } from "./dnd";
+import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
 import { setupKeyboard } from "./keyboard";
@@ -76,13 +77,18 @@ function bindPane(p: Pane) {
   p.list.addEventListener("focus", () => setActive(p));
 
   // Selection: click, ⌘/Ctrl-click toggle, Shift-click range. Also arms a drag.
+  // A press on empty space (blank part of a row, below the rows) draws a selection box instead (marquee.ts).
   p.list.addEventListener("mousedown", (ev) => {
-    const row = (ev.target as HTMLElement).closest<HTMLElement>(".row");
+    const t = ev.target as HTMLElement;
+    const row = t.closest<HTMLElement>(".row");
+    const blank = ev.button === 0 && onBlank(p, t);
+    const before = new Set(p.selected);
     if (!row) {
-      if (ev.button === 0) {
+      if (ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) {
         p.selected.clear();
         p.paint();
       }
+      if (blank) armBand(p, ev, before);
       return;
     }
     const i = +row.dataset.i!;
@@ -98,12 +104,13 @@ function bindPane(p: Pane) {
       p.paint();
     } else if (ev.shiftKey) {
       p.selectIndex(i, true);
-    } else if (p.selected.has(key)) {
+    } else if (p.selected.has(key) && !blank) {
       collapseTo = i; // keep the multi-selection so it can be dragged
     } else {
       p.selectIndex(i);
     }
-    armDrag(p, ev.clientX, ev.clientY, collapseTo);
+    if (blank) armBand(p, ev, before);
+    else armDrag(p, ev.clientX, ev.clientY, collapseTo);
   });
   p.list.addEventListener("dblclick", (ev) => {
     const row = (ev.target as HTMLElement).closest<HTMLElement>(".row");
@@ -236,6 +243,7 @@ async function main() {
 
   await setupSleep();
   await setupJobs();
+  setupMarquee();
   await setupDnd();
 
   local.cwd = store.get("localPath") ?? "";

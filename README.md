@@ -151,6 +151,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 |---|---|
 | `Tab` / `←` `→` | Switch pane (Tab also cycles through split remote views) |
 | `↑` `↓` (+`Shift`) | Move or extend the selection |
+| Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
 | `Enter` | Open a folder. Remote file: preview. Local file: open in its default app |
 | `Space` | Quick look (inside it, `←` `→` go to the previous or next file) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
