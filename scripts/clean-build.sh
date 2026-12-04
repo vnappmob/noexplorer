@@ -44,7 +44,7 @@ remove() {
   if [ "$DRY" -eq 1 ]; then
     echo "  $label: would remove $# item(s), $(gb "$kb")"
   else
-    rm -rf -- "$@"
+    printf '%s\0' "$@" | xargs -0 rm -rf --  # in batches: tier 2 can list thousands of files
     echo "  $label: removed $# item(s), $(gb "$kb")"
   fi
 }
