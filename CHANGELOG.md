@@ -5,7 +5,22 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Changed
+- **One set of sync colors and icons** everywhere (rows, path bar, tray, Sync window): green ✓ in
+  sync, blue ↻ syncing, amber ▲ something to look at, red ✕ failed, gray ⏸ paused or not synced
+  yet. Warnings and failures now differ in shape, not only color, and badges read better in dark
+  mode. Sync badges on folder rows are no longer cut off at the bottom.
+- **A cleaner path bar**: just Back, the folder tree, the path and ★. Long paths fold the middle
+  folders into **…** (click it to jump to one, or hold a dragged file on it to pick where it goes)
+  instead of scrolling; on a narrow pane ★ and the tree
+  button step aside last. A sync pair's folder is tinted with the pair's state right on the path
+  (red when files failed, amber with differences…), also when you're deeper inside it; right-click
+  it for the pair's details. Online-only cloud folders show a cloud on the path too, and ⌘K has
+  **Folder tree…**. The folder size moved to the column header beside the item count
+  (blue when fully counted, **Σ Size** to count the rest), and **Copy path** is now
+  <kbd>⌥⌘C</kbd>, right-click empty space → **Copy folder path**, or ⌘K.
 - **Zip and unzip, the speed test and remote folder sizes are standard features**, no longer in
   Settings → Experimental. Counting remote folders in the background has its own switch,
   **Count remote folder sizes automatically** in Settings → General, off by default: on AWS,
@@ -15,7 +30,6 @@ versions: [SemVer](https://semver.org/).
   saved backup pair becomes a sync pair that sends this computer → server and keeps on the server
   what's deleted here, with no automatic runs (**Sync now** runs it, as before), and Sync folders is
   switched on for it.
-
 - **The tray menu has icons**, white on a colored circle like the macOS Battery menu: transfers
   (up, down, delete…), accounts (the one in use in blue), sync pairs colored by state (syncing,
   synced, needs you, failed, paused). **Open NoExplorer** comes first, transfers show only while
