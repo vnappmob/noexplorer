@@ -12,6 +12,7 @@ import { setupExperimental } from "./experimental";
 import { calcSize, mkdir, openItem, transfer } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
 import { setupDnd, armDrag } from "./dnd";
+import { placeOf } from "./files";
 import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
@@ -176,30 +177,14 @@ function bindPane(p: Pane) {
 /** "This computer ▾": Home, common folders, disks and volumes, then the Cloud group (cloud.rs). */
 function openPlacesMenu() {
   // Online-only cloud folders (OneDrive, Google Drive, iCloud Drive…) get a group of their own.
-  const cloud = local.roots
-    .filter((r) => r.name.startsWith("☁"))
-    .map((r) => ({
-      label: r.name.replace(/^☁\s*/u, ""),
-      sub: r.path,
-      icon: "cloud",
-      checked: local.cwd === r.path,
-      run: () => local.go(r.path),
-    }));
-  const items = local.roots
-    .filter((r) => !r.name.startsWith("☁"))
-    .map((r) => {
-      const name = r.name.replace(/^\p{Extended_Pictographic}\s*/u, "");
-      const ic = /Home$/.test(r.name)
-        ? "home"
-        : /Downloads$/.test(r.name)
-          ? "download"
-          : /Desktop$/.test(r.name)
-            ? "desktop"
-            : /^💽/u.test(r.name)
-              ? "drive"
-              : "folder";
-      return { label: name, sub: r.path, icon: ic, checked: local.cwd === r.path, run: () => local.go(r.path) };
-    });
+  const all0 = local.roots.map((r) => ({
+    ...placeOf(r),
+    sub: r.path,
+    checked: local.cwd === r.path,
+    run: () => local.go(r.path),
+  }));
+  const cloud = all0.filter((m) => m.cloud);
+  const items = all0.filter((m) => !m.cloud);
   const favs = favoritesMenuItems("local", (f) => local.go(f.path));
   const all: MenuItem[] = [
     ...(favs.length ? [{ header: "Favorites" }, ...favs, { sep: true as const }] : []),

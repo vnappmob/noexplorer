@@ -4298,6 +4298,50 @@ button.sy-endpick:hover {
 .sy-rb-here b {
   color: var(--fg);
 }
+/* Joined to the This computer card (left): the square corner is on that side. */
+.sy-rb.left {
+  border-radius: 0 var(--sy-r) var(--sy-r) var(--sy-r);
+}
+.sy-rb-here.warn {
+  background: color-mix(in srgb, var(--sy-warn) 14%, transparent);
+}
+.sy-rb-here.warn > .i {
+  color: var(--sy-warn);
+}
+/* This computer's places, as chips above the folders (one line, scrolls sideways) */
+.sy-places {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sy-place {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px !important;
+  flex: none;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.sy-place .i {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.sy-place.on {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft);
+}
+.sy-place.on .i {
+  color: var(--accent);
+}
+.sy-rb-tag {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
 
 /* The pair's name, as the form's title */
 .sy-namebox {
@@ -4978,7 +5022,8 @@ button.sy-endpick:hover {
     justify-self: center;
     transform: rotate(90deg);
   }
-  .sy-rb {
+  .sy-rb,
+  .sy-rb.left {
     border-radius: 0 0 var(--sy-r) var(--sy-r);
   }
   .sy-stats,

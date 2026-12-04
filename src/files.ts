@@ -4,6 +4,24 @@
 export const localSrc = (path: string) =>
   `${navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost"}/~local/f/${encodeURIComponent(path)}`;
 
+/** A place from `list_local`'s roots ("🏠 Home", "💽 T7 Shield", "☁ OneDrive") → its label and icon. */
+export function placeOf(r: { name: string }) {
+  const cloud = r.name.startsWith("☁");
+  const label = r.name.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").replace(/^☁\s*/u, "");
+  const icon = cloud
+    ? "cloud"
+    : /Home$/.test(r.name)
+      ? "home"
+      : /Downloads$/.test(r.name)
+        ? "download"
+        : /Desktop$/.test(r.name)
+          ? "desktop"
+          : /^💽/u.test(r.name)
+            ? "drive"
+            : "folder";
+  return { label, icon, cloud };
+}
+
 export const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
 
 /** Extension lists per preview kind. `text` must match `util::is_text_like` in Rust. */

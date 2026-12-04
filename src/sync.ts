@@ -21,6 +21,7 @@ import type { Pane } from "./pane";
 import type {
   BucketInfo,
   Item,
+  LocalListing,
   SyncCheck,
   SyncDiff,
   SyncMode,
@@ -34,6 +35,8 @@ import type {
   Settings,
 } from "./types";
 import { $, askText, esc, fail, fmtSize, plural, toast } from "./util";
+import { placeOf } from "./files";
+import { favoritesMenuItems } from "./favorites";
 
 let list: SyncPairView[] = [];
 /** The pair being edited (form shown), or null for the list. */
@@ -407,7 +410,8 @@ async function onClick(ev: Event) {
       return drawTree();
     }
     if (a === "dir") return setDirection(t.dataset.dir as SyncPair["direction"]);
-    if (a === "pick-local" || a === "from-left") return pickLocal(a);
+    if (a === "pick-local") return setBrowser(!(rb.open && rb.side === "local"), "local");
+    if (a === "from-left" || a === "rb-system") return pickLocal(a);
     if (a === "pick-server") return serverMenu(t);
     if (a === "rb-go") return browseTo(t.dataset.key ?? "");
     if (a === "rb-up") return browseUp();
@@ -577,16 +581,19 @@ function drawEnds() {
   const here = document.getElementById("sy-here");
   const there = document.getElementById("sy-there");
   if (!p || !here || !there) return;
+  const hereOpen = rb.open && rb.side === "local";
+  const thereOpen = rb.open && rb.side === "server";
+  here.classList.toggle("open", hereOpen);
   here.innerHTML = `<span class="sy-endlabel">${icon("laptop")}This computer</span>
-    <button type="button" class="sy-endpick${p.local ? "" : " empty"}" data-act="pick-local" data-tip="${esc(p.local || "Choose a folder")}">
+    <button type="button" class="sy-endpick${p.local ? "" : " empty"}" data-act="pick-local" data-tip="${esc(p.local || "Choose a folder")}" aria-expanded="${hereOpen}">
       <span class="sy-endico">${icon(p.local ? "folder" : "plus")}</span>
       <span class="sy-endname"><b>${esc(p.local ? baseName(p.local) : "Choose a folder")}</b><small>${esc(p.local || "on this computer")}</small></span>
     </button>
     <span class="sy-endtools">${ib("from-left", "arrowLeft", "Use the folder the left pane shows")}</span>`;
   const prof = profileOf(p.account);
-  there.classList.toggle("open", rb.open);
+  there.classList.toggle("open", thereOpen);
   there.innerHTML = `<span class="sy-endlabel">${icon("cloud")}Server</span>
-    <button type="button" class="sy-endpick${prof ? "" : " empty"}" data-act="pick-server" data-tip="${esc(prof ? "Change the server or its folder" : "Choose a server")}" aria-expanded="${rb.open}">
+    <button type="button" class="sy-endpick${prof ? "" : " empty"}" data-act="pick-server" data-tip="${esc(prof ? "Change the server or its folder" : "Choose a server")}" aria-expanded="${thereOpen}">
       <span class="sy-endico">${icon(!prof ? "plus" : p.prefix ? "folder" : hasContainers(prof) ? "bucket" : "cloud")}</span>
       <span class="sy-endname"><b>${esc(!prof ? "Choose a server" : p.prefix ? baseName(p.prefix) : hasContainers(prof) ? p.bucket || "Choose a bucket" : "Top folder")}</b><small>${esc(prof ? serverPath(p) : "an account from Settings")}</small></span>
     </button>
@@ -610,7 +617,8 @@ function setDirection(d: SyncPair["direction"]) {
   drawFirst();
 }
 
-/** Choose… (the system folder picker) or the folder the left pane shows. */
+/** The folder the left pane shows, or the system's folder picker (the panel's fallback, for places
+ * the panel can't reach, like a network share that isn't mounted yet). */
 async function pickLocal(a: string) {
   let dir: string | null = null;
   if (a === "from-left") dir = local.cwd ?? null;
@@ -622,17 +630,28 @@ async function pickLocal(a: string) {
     })) as string | null;
   if (!dir) return;
   setField("local", dir);
-  drawEnds();
-  resetTree();
+  foldersChanged();
 }
 
-// ---------- the server folder picker (step 1) ----------
+// ---------- the folder pickers (step 1) ----------
 //
-// The Server card first asks which server (the accounts), then opens this panel under the cards,
-// joined to the card: the account's buckets (when it has them), then its folders as a list. The
-// folder that's open is the one that syncs; Done closes the panel.
+// One panel under the cards, joined to the card it belongs to, for both ends. The Server card first
+// asks which server (the accounts), then the panel shows the account's buckets (when it has them)
+// and its folders. The This computer card opens it on this computer: the places of the left pane's
+// "This computer" menu, then folders. The folder that's open is the one that syncs; Done closes it.
 
-const rb = { key: "", rows: [] as Item[], error: "", busy: false, editing: false, open: false, atBuckets: false };
+const rb = {
+  side: "server" as "server" | "local",
+  key: "",
+  rows: [] as Item[],
+  error: "",
+  busy: false,
+  editing: false,
+  open: false,
+  atBuckets: false,
+  /** This computer: the last listing (crumbs, parent, places, cloud folders). */
+  here: null as LocalListing | null,
+};
 
 const upOf = (prefix: string) => {
   const parts = prefix.split("/").filter(Boolean);
@@ -640,8 +659,10 @@ const upOf = (prefix: string) => {
   return parts.length ? `${parts.join("/")}/` : "";
 };
 
-/** Opens or closes the panel. */
-function setBrowser(open: boolean) {
+/** Opens or closes the panel, on the server's side or this computer's. */
+function setBrowser(open: boolean, side = rb.side) {
+  if (side !== rb.side) rb.key = "";
+  rb.side = side;
   rb.open = open;
   rb.editing = false;
   const box = document.getElementById("sy-rb");
@@ -654,6 +675,7 @@ function setBrowser(open: boolean) {
 async function loadBrowser(force = false) {
   const p = formPair();
   if (!p || !rb.open || !document.getElementById("sy-rb")) return;
+  if (rb.side === "local") return loadHere(force);
   if (!p.account) return drawBrowser();
   if (rb.atBuckets) {
     rb.key = "";
@@ -692,6 +714,8 @@ function drawBrowser() {
   if (!box || !p) return;
   box.hidden = !rb.open;
   if (!rb.open) return;
+  box.classList.toggle("left", rb.side === "local");
+  if (rb.side === "local") return drawHere(box, p);
   const prof = profileOf(p.account);
   const multi = !!prof && hasContainers(prof);
   const parts = p.prefix.split("/").filter(Boolean);
@@ -737,6 +761,11 @@ function drawBrowser() {
       }
       <button type="button" class="primary" data-act="rb-done"${rb.atBuckets ? " disabled" : ""}>${icon("check")}Done</button>
     </div>`;
+  wirePath();
+}
+
+/** The typed path: Enter goes there, Escape goes back to the crumbs. */
+function wirePath() {
   const path = document.getElementById("sy-rb-path") as HTMLInputElement | null;
   if (path) {
     path.focus();
@@ -757,6 +786,11 @@ function drawBrowser() {
 
 /** Opens `key` in the browser; the open folder is the pair's server folder. */
 function browseTo(key: string) {
+  if (rb.side === "local") {
+    if (key) setField("local", key);
+    rb.editing = false;
+    return foldersChanged();
+  }
   const k = key.replace(/^\/+/, "");
   setField("prefix", k && !k.endsWith("/") ? `${k}/` : k);
   rb.editing = false;
@@ -768,6 +802,7 @@ function browseTo(key: string) {
 function browseUp() {
   const p = formPair();
   if (!p) return;
+  if (rb.side === "local") return void (rb.here?.parent && browseTo(rb.here.parent));
   const prof = profileOf(p.account);
   if (!p.prefix && prof && hasContainers(prof)) return showBuckets();
   browseTo(upOf(p.prefix));
@@ -797,6 +832,7 @@ function editServerPath() {
 }
 
 async function newServerFolder() {
+  if (rb.side === "local") return newLocalFolder();
   const p = formPair();
   if (!p?.account) return;
   const name = (await askText("New folder on the server"))?.trim();
@@ -804,6 +840,117 @@ async function newServerFolder() {
   try {
     await invoke("mkdir", { account: p.account, bucket: p.bucket, prefix: p.prefix, name });
     browseTo(`${p.prefix}${name.replace(/^\/+|\/+$/g, "")}/`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** This computer: lists the pair's folder (Home when none yet); opening it makes it the pair's. */
+async function loadHere(force: boolean) {
+  const p = formPair()!;
+  const key = `L|${p.local}`;
+  if (key !== rb.key || force) {
+    rb.key = key;
+    rb.busy = true;
+    rb.error = "";
+    drawBrowser();
+    try {
+      const l = await invoke<LocalListing>("list_local", { path: p.local || null, hidden: false });
+      if (key !== rb.key) return;
+      rb.here = l;
+      rb.rows = l.entries.filter((e) => e.dir).sort((a, b) => a.name.localeCompare(b.name));
+      if (!p.local) {
+        setField("local", l.path);
+        rb.key = `L|${l.path}`;
+        drawEnds();
+        resetTree();
+      }
+    } catch (e) {
+      if (key !== rb.key) return;
+      rb.rows = [];
+      rb.error = String(e);
+    }
+    rb.busy = false;
+  }
+  drawBrowser();
+}
+
+/** The service an online-only cloud folder at or above `path` belongs to ("OneDrive"), if any. */
+function cloudOf(path: string) {
+  const norm = (x: string) => x.replace(/\\/g, "/").replace(/\/+$/, "");
+  const here = norm(path);
+  const r = (rb.here?.roots ?? []).find(
+    (r) => placeOf(r).cloud && (here === norm(r.path) || here.startsWith(`${norm(r.path)}/`)),
+  );
+  return r ? placeOf(r).label : "";
+}
+
+function drawHere(box: HTMLElement, p: SyncPair) {
+  const l = rb.here;
+  const norm = (x: string) => x.replace(/\\/g, "/").replace(/\/+$/, "");
+  const at = norm(p.local);
+  const sep = `<span class="sy-crumbsep">${icon("chevRight")}</span>`;
+  const crumbs = rb.editing
+    ? `<input class="sy-rb-path" id="sy-rb-path" value="${esc(p.local)}" placeholder="/Users/you/Folder" spellcheck="false" aria-label="Folder path on this computer" />`
+    : (l?.crumbs ?? [])
+        .map(
+          (c, i) =>
+            `${i ? sep : ""}<button type="button" class="sy-crumb" data-act="rb-go" data-key="${esc(c.path)}">${i || c.name.trim() ? esc(c.name) : icon("drive")}</button>`,
+        )
+        .join("");
+  // Places: Favorites, then the "This computer" menu's places (Home, common folders, disks, cloud).
+  const places = [
+    ...favoritesMenuItems("local", () => {}).map((f) => ({ label: f.label, icon: "star", path: f.sub })),
+    ...(l?.roots ?? []).map((r) => ({ ...placeOf(r), path: r.path })),
+  ]
+    .map(
+      (x) =>
+        `<button type="button" class="sy-place${norm(x.path) === at ? " on" : ""}" data-act="rb-go" data-key="${esc(x.path)}" data-tip="${esc(x.path)}">${icon(x.icon)}<span>${esc(x.label)}</span></button>`,
+    )
+    .join("");
+  const cloud = l?.cloud ?? {};
+  const rows = rb.busy
+    ? `<div class="sy-rb-msg"><span class="sy-spin">${icon("refresh")}</span>Loading…</div>`
+    : rb.error
+      ? `<div class="sy-rb-msg err">${icon("alert")}<span>${esc(rb.error)}</span>${ib("rb-reload", "refresh", "Try again")}</div>`
+      : rb.rows.length
+        ? rb.rows
+            .map(
+              (e) =>
+                `<button type="button" class="sy-rb-row" data-act="rb-go" data-key="${esc(e.key)}">${icon(cloud[e.key] ? "cloud" : "folder")}<span>${esc(e.name)}</span>${cloud[e.key] ? `<small class="sy-rb-tag">${esc(cloud[e.key])}</small>` : ""}${icon("chevRight")}</button>`,
+            )
+            .join("")
+        : `<div class="sy-rb-msg ok">${icon("check")}No folders inside</div>`;
+  const inCloud = p.local ? cloudOf(p.local) : "";
+  box.innerHTML = `<div class="sy-rb-nav">
+      ${ib("rb-up", "arrowUp", "Up one folder", l?.parent ? "" : "disabled")}
+      <div class="sy-crumbs">${crumbs}</div>
+      ${ib("rb-edit", rb.editing ? "check" : "pencil", rb.editing ? "Go" : "Type a path")}${ib("rb-new", "folderPlus", "New folder here")}
+      ${ib("rb-reload", "refresh", "Reload")}
+      ${ib("rb-system", "external", "Choose with the system's folder picker (network shares, other places)")}
+    </div>
+    <div class="sy-places">${places}</div>
+    <div class="sy-rb-list">${rows}</div>
+    <div class="sy-rb-foot">
+      ${
+        inCloud
+          ? `<span class="sy-rb-here warn">${icon("cloud")}<span>In <b>${esc(inCloud)}</b>: files that are only online get downloaded to sync</span>${help("This folder is inside an online-only cloud folder. Syncing it reads every file, so the cloud app downloads the ones that are only online. Pick a folder outside it to keep the space.")}</span>`
+          : `<span class="sy-rb-here">${icon("check")}<span>Syncs <b>${esc(p.local || "…")}</b></span>${help("The folder that's open is the one that syncs.")}</span>`
+      }
+      <button type="button" class="primary" data-act="rb-done">${icon("check")}Done</button>
+    </div>`;
+  wirePath();
+}
+
+async function newLocalFolder() {
+  const p = formPair();
+  if (!p?.local) return;
+  const name = (await askText("New folder on this computer"))?.trim();
+  if (!name) return;
+  try {
+    await invoke("mkdir_local", { path: p.local, name });
+    const sep = p.local.includes("\\") && !p.local.includes("/") ? "\\" : "/";
+    browseTo(`${p.local.replace(/[\\/]+$/, "")}${sep}${name}`);
   } catch (e) {
     fail(e);
   }
@@ -831,7 +978,7 @@ function serverMenu(anchor: HTMLElement) {
       iconClass: "acct-ico",
       checked: x.id === cur,
       run: () => {
-        if (x.id === cur) return setBrowser(true);
+        if (x.id === cur) return setBrowser(true, "server");
         setField("account", x.id);
         setField("bucket", "");
         setField("prefix", "");
@@ -839,11 +986,12 @@ function serverMenu(anchor: HTMLElement) {
         rb.key = "";
         fillBuckets("").then(() => {
           foldersChanged();
-          setBrowser(true);
+          setBrowser(true, "server");
         });
       },
     });
-  if (rb.open) items.push({ sep: true }, { label: "Close the folder list", icon: "x", run: () => setBrowser(false) });
+  if (rb.open && rb.side === "server")
+    items.push({ sep: true }, { label: "Close the folder list", icon: "x", run: () => setBrowser(false) });
   openMenu(anchor, items, { width: 280, search: profiles.length > 8 ? "Find an account" : undefined });
 }
 

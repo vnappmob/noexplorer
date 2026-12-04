@@ -17,6 +17,10 @@ versions: [SemVer](https://semver.org/).
   there are some, and updates and quit sit together at the end.
 - **Picking the server folder of a sync pair**: click the Server card, choose the server, and its
   buckets (when it has them) and folders open as a list right under the card. **Done** closes it.
+  The folder on this computer is picked the same way: its card opens the same list, with your
+  places (Favorites, Home, Desktop, Documents, Downloads, disks, cloud folders) on top, typing a
+  path and New folder; a folder inside an online-only cloud folder (OneDrive, iCloud…) gets a
+  warning. The system's folder picker is still one click away in the list's tools.
   The pair's name moved to the top of the form, where it can be edited at any step.
 
 ### Added
