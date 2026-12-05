@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
 ### Changed
 - **Two right-click menus**: right-click files for what to do with them, right-click empty space
   for the folder (New folder, Refresh, Compare, Split view, Speed test…). At most 16 rows; the
