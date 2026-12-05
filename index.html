@@ -127,16 +127,31 @@
     <div id="ctx" class="menu" hidden></div>
 
     <div id="preview" class="modal" hidden>
-      <div class="preview-box">
-        <div class="preview-head">
-          <span id="pv-title"></span>
-          <span class="actions">
-            <button id="pv-transfer"></button>
-            <button id="pv-open" class="ib" title="Open with default app" aria-label="Open with default app"><span data-icon="external"></span></button>
-            <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview"><span data-icon="x"></span></button>
-          </span>
+      <div class="preview-box" role="dialog" aria-modal="true" aria-labelledby="pv-title">
+        <!-- The stage fills the window (the macOS traffic lights float over its top strip, which drags
+             the window). Every control is in the floating bar at the bottom, away from the system's
+             own buttons; H hides it, F goes full screen. -->
+        <div class="pv-drag" data-tauri-drag-region></div>
+        <div id="pv-stage">
+          <div id="pv-body"></div>
+          <button id="pv-prev" class="pv-nav" title="Previous (←)" aria-label="Previous file"><span data-icon="chevLeft"></span></button>
+          <button id="pv-next" class="pv-nav" title="Next (→)" aria-label="Next file"><span data-icon="chevRight"></span></button>
         </div>
-        <div id="pv-body"></div>
+        <div id="pv-bar" role="toolbar" aria-label="Preview">
+          <div class="pv-name">
+            <span id="pv-title"></span>
+            <span id="pv-meta"></span>
+          </div>
+          <span class="pv-sep"></span>
+          <button id="pv-fit" class="ib" title="Actual size (Z)" aria-label="Actual size"><span data-icon="zoomIn"></span></button>
+          <button id="pv-transfer" class="pv-tbtn"></button>
+          <button id="pv-open" class="ib" title="Open with default app" aria-label="Open with default app"><span data-icon="external"></span></button>
+          <button id="pv-full" class="ib" title="Full screen (F)" aria-label="Full screen"><span data-icon="expand"></span></button>
+          <button id="pv-hide" class="ib" title="Hide toolbar (H)" aria-label="Hide toolbar"><span data-icon="chevDown"></span></button>
+          <span class="pv-sep"></span>
+          <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview"><span data-icon="x"></span></button>
+        </div>
+        <button id="pv-show" title="Show toolbar (H)" aria-label="Show toolbar" hidden><span data-icon="chevUp"></span></button>
       </div>
     </div>
 

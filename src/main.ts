@@ -26,7 +26,17 @@ import { setupSpeedTest } from "./speedtest";
 import { setupCompare } from "./compare";
 import { openFolded, paneHooks, type Pane } from "./pane";
 import { closeView, local, setActive } from "./panes";
-import { closePreview, openPreview, pv, pvItem } from "./preview";
+import {
+  closePreview,
+  openPreview,
+  previewStep,
+  pv,
+  pvItem,
+  syncFull,
+  toggleActual,
+  toggleBar,
+  toggleFull,
+} from "./preview";
 import { bindPickers, initSettings, setupSettings, splitView } from "./settings";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
@@ -205,9 +215,12 @@ function bindPreview() {
   $("pv-close").onclick = closePreview;
   $("pv-transfer").onclick = () => pv && pvItem() && transfer(pv.pane, [pvItem()!]);
   $("pv-open").onclick = () => pv && pvItem() && openItem(pv.pane, pvItem()!);
-  $("preview").addEventListener("mousedown", (ev) => {
-    if (ev.target === $("preview")) closePreview(); // click on the backdrop
-  });
+  $("pv-prev").onclick = () => previewStep(-1);
+  $("pv-next").onclick = () => previewStep(1);
+  $("pv-hide").onclick = $("pv-show").onclick = toggleBar;
+  $("pv-full").onclick = () => void toggleFull();
+  $("pv-fit").onclick = toggleActual;
+  window.addEventListener("resize", () => void syncFull());
 }
 
 async function main() {

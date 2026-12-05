@@ -5,6 +5,12 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Quick look fills the window**: pictures and video sit on a dark stage with ‹ › buttons on its
+  edges. Its controls moved into a floating toolbar at the bottom (name, "3 of 12", actual size,
+  Download/Upload, Open, Full screen, Close), away from the window's own buttons; H hides it and it
+  stays hidden next time, F goes full screen, Z shows a picture at actual size.
+
 ## [0.5.1] - 2026-12-05
 
 ### Changed

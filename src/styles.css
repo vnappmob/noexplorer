@@ -1930,6 +1930,7 @@ button.lane-box:hover,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .modal,
   .mark-svg,
   .mark-mini,
   .beam-glow,
@@ -1973,70 +1974,234 @@ html[data-asleep] *::after {
   transition: none !important;
 }
 
-/* preview */
+/* preview: the whole window, like Quick Look. Nothing sits at the top, where the macOS traffic
+   lights are: the top strip only drags the window, and every control is in the floating bar at the
+   bottom (H hides it, F toggles full screen). */
 .modal {
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(0, 0, 0, 0.55);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  animation: pv-in 0.12s ease-out;
+}
+@keyframes pv-in {
+  from {
+    opacity: 0;
+  }
 }
 .preview-box {
+  position: relative;
   background: var(--bg);
-  border-radius: var(--r-md);
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.pv-drag {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 40px;
+  z-index: 2;
+}
+#pv-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+#pv-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  overflow: auto;
+  padding: 40px 0 0; /* the drag strip (and on macOS the traffic lights) */
+}
+.preview-box:not(.bar-off) #pv-body {
+  padding-bottom: 68px; /* room for the bar, so it never covers text or a picture's edge */
+}
+.preview-box.full #pv-body {
+  padding-top: 0;
+}
+/* Pictures and video sit on a dark stage in both themes, with room around them. */
+#pv-body.media {
+  background: #111214;
+  padding-left: 16px;
+  padding-right: 16px;
+  overflow: hidden;
+}
+.preview-box.bar-off #pv-body.media {
+  padding-bottom: 16px;
+}
+#pv-body.media .note {
+  color: #a9adb4;
+}
+#pv-body audio {
+  width: min(560px, 90%);
+}
+/* Actual size: the picture at its own pixels, scrolled; margin:auto centres it without clipping. */
+#pv-body.actual {
+  overflow: auto;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+#pv-body.actual img {
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  border-radius: 0;
+}
+
+/* The floating bar: dark glass in both themes, centred at the bottom. */
+#pv-bar,
+#pv-show {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 3;
+  color: #f2f3f5;
+  background: rgba(28, 29, 33, 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: var(--shadow-pop);
 }
-.preview-head {
+#pv-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 2px;
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--r-lg);
+  max-width: calc(100% - 32px);
+}
+.preview-box.bar-off #pv-bar {
+  display: none;
+}
+#pv-bar .ib {
+  color: #d5d8dd;
+}
+#pv-bar .ib:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+#pv-bar .ib.on {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.pv-name {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
   gap: 10px;
-  padding: 8px 10px 8px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.preview-head .actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-#pv-transfer {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-#pv-transfer .i {
-  width: 1em;
-  height: 1em;
+  margin-right: 4px;
 }
 #pv-title {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  max-width: 42vw;
 }
-#pv-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
+#pv-meta {
+  flex: none;
+  color: #a9adb4;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pv-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.pv-tbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(var(--fs) * 2.3);
+  padding: 0 10px;
+  margin: 0 2px;
+  border: 0;
+  border-radius: var(--r);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  flex: none;
+}
+.pv-tbtn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.pv-tbtn .i {
+  width: 1em;
+  height: 1em;
+}
+#pv-show {
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg2);
-  overflow: auto;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+#pv-show:hover,
+#pv-show:focus-visible {
+  opacity: 1;
+}
+#pv-show .i {
+  width: 16px;
+  height: 16px;
+}
+/* Previous / next: round buttons on the stage's edges, shown while the pointer is over it. */
+.pv-nav {
+  position: absolute;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  margin-top: -20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(20, 21, 24, 0.62);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pv-nav .i {
+  width: 20px;
+  height: 20px;
+}
+#pv-prev {
+  left: 14px;
+}
+#pv-next {
+  right: 14px;
+}
+#pv-stage:hover .pv-nav,
+.pv-nav:focus-visible {
+  opacity: 1;
+}
+.pv-nav:hover {
+  background: rgba(20, 21, 24, 0.85);
 }
 #pv-body img,
 #pv-body video {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  border-radius: var(--r-sm);
 }
 #pv-body iframe {
   width: 100%;
@@ -2067,6 +2232,7 @@ html[data-asleep] *::after {
   line-height: 1.8;
 }
 #pv-body .note .i {
+  display: inline-block;
   width: 1em;
   height: 1em;
   vertical-align: -0.15em;
@@ -2076,6 +2242,8 @@ html[data-asleep] *::after {
   margin: 0 auto 6px;
 }
 #pv-body .note .note-ico .i {
+  display: block;
+  margin: 0 auto;
   width: 48px;
   height: 48px;
   stroke-width: 1.25;

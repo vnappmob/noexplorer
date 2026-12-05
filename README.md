@@ -153,7 +153,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `↑` `↓` (+`Shift`) | Move or extend the selection |
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
 | `Enter` | Open a folder. Remote file: preview. Local file: open in its default app |
-| `Space` | Quick look (inside it, `←` `→` go to the previous or next file) |
+| `Space` | Quick look (inside it, `←` `→` go to the previous or next file, `H` hides the toolbar, `F` full screen, `Z` actual size) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |

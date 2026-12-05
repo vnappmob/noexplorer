@@ -2,7 +2,7 @@
 
 import { deleteRemote, openItem, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
-import { closePreview, openPreview, previewStep, pv, pvItem } from "./preview";
+import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggleBar, toggleFull } from "./preview";
 import { openSettings, splitView } from "./settings";
 import { copyPath, editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
@@ -25,6 +25,9 @@ function onKey(ev: KeyboardEvent) {
     else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") previewStep(1);
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") previewStep(-1);
     else if (ev.key === "F5" || (mod && ev.key === "Enter")) item && transfer(pv.pane, [item]);
+    else if (!mod && (ev.key === "h" || ev.key === "H")) toggleBar();
+    else if (!mod && (ev.key === "f" || ev.key === "F")) void toggleFull();
+    else if (!mod && (ev.key === "z" || ev.key === "Z")) toggleActual();
     else return;
     ev.preventDefault();
     return;

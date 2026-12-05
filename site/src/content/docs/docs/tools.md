@@ -60,7 +60,7 @@ The bucket menu (and <kbd>⌘ K</kbd>) has **New bucket…** for S3-compatible s
 
 ## Quick look
 
-Press <kbd>Space</kbd> to preview images, video, audio, PDF and text files, on either side, without downloading them. <kbd>←</kbd> <kbd>→</kbd> go to the previous or next file.
+Press <kbd>Space</kbd> to preview images, video, audio, PDF and text files, on either side, without downloading them. <kbd>←</kbd> <kbd>→</kbd>, or the ‹ › buttons on the picture's edges, go to the previous or next file. The toolbar at the bottom has the file's name, actual size for pictures, Download or Upload, Open with the default app, Full screen and Close; <kbd>H</kbd> hides it (and it stays hidden next time), <kbd>F</kbd> goes full screen, <kbd>Esc</kbd> or <kbd>Space</kbd> closes the preview.
 
 ## Share links
 
