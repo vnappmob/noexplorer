@@ -3,7 +3,8 @@
 // (`localSrc`, proxy.rs); text is read (first 512 KB) through a backend command.
 
 import { invoke } from "@tauri-apps/api/core";
-import { ext, ICON, kindOf, localSrc } from "./files";
+import { ext, KIND_ICON, kindOf, localSrc } from "./files";
+import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { active } from "./panes";
 import type { Item } from "./types";
@@ -19,7 +20,9 @@ export async function openPreview(p: Pane, e: Item) {
   const same = () => pv?.key === e.key; // a newer preview may have replaced this one
   $("preview").hidden = false;
   $("pv-title").textContent = `${e.name} · ${fmtSize(e.size)}`;
-  $("pv-transfer").textContent = p.isRemote ? "← Download" : "Upload →";
+  $("pv-transfer").innerHTML = p.isRemote
+    ? `${icon("arrowLeft")}<span>Download</span>`
+    : `<span>Upload</span>${icon("arrowRight")}`;
   const body = $("pv-body");
   body.innerHTML = `<div class="note">Loading…</div>`;
   const k = kindOf(e.name);
@@ -78,8 +81,8 @@ export async function openPreview(p: Pane, e: Item) {
 }
 
 function noPreview(e: Item, why: string) {
-  return `<div class="note"><div style="font-size:48px">${ICON[kindOf(e.name)]}</div>${why}<br/>
-    Click <b>↗ Open</b> to open it with the default app.<br/>
+  return `<div class="note"><span class="note-ico">${icon(KIND_ICON[kindOf(e.name)])}</span>${why}<br/>
+    Click ${icon("external")} <b>Open</b> at the top to open it with the default app.<br/>
     <small>${esc(e.name)} · ${fmtSize(e.size)} · ${fmtDate(e.modified)}</small></div>`;
 }
 

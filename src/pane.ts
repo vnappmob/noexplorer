@@ -2,7 +2,7 @@
 // A Pane knows nothing about transfers/preview; it calls `paneHooks` for those (wired in main.ts).
 
 import { invoke } from "@tauri-apps/api/core";
-import { kindOf, placeOf } from "./files";
+import { KIND_ICON, kindOf, placeOf } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
@@ -11,15 +11,6 @@ import type { BucketInfo, Crumb, Item, LocalListing, Profile, SortBy, SyncCloudR
 import { $, esc, fail, fmtDate, fmtSize, plural, store, wkey } from "./util";
 
 /** Row icon per file kind (files.ts `kindOf`). */
-const FILE_ICON: Record<string, string> = {
-  image: "image",
-  video: "film",
-  audio: "music",
-  pdf: "doc",
-  text: "doc",
-  archive: "archive",
-  other: "doc",
-};
 
 /** Rows kept in the DOM beyond the visible ones, on each side (see `drawRows`). */
 const OVERSCAN = 15;
@@ -626,7 +617,7 @@ export class Pane {
               : "Some folders inside were skipped. Click Σ to include them."
             : "";
     return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
-      <span class="name">${this.iconHtml(e, e.dir ? "folder" : FILE_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
+      <span class="name">${this.iconHtml(e, e.dir ? "folder" : KIND_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
       <span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>
       <span class="date">${fmtDate(e.modified)}</span>
     </div>`;
@@ -638,7 +629,7 @@ export class Pane {
     const k = e.dir ? "" : kindOf(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
     return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}>
-      <span class="tile">${this.iconHtml(e, e.dir ? "folder" : FILE_ICON[k])}</span>
+      <span class="tile">${this.iconHtml(e, e.dir ? "folder" : KIND_ICON[k])}</span>
       <span class="cname" title="${esc(e.name)}">${esc(e.name)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>
     </div>`;

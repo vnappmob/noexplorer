@@ -85,10 +85,9 @@ export const fail = (e: unknown) => toast(String(e), true);
 export function askText(title: string, value = "", selectStem = false): Promise<string | null> {
   const d = $<HTMLDialogElement>("ask");
   const input = $<HTMLInputElement>("ask-input");
-  $("ask-title").textContent = title;
+  setupAsk(title, "", "OK", "Cancel", false);
+  input.hidden = false;
   input.value = value;
-  d.returnValue = "";
-  $("ask-cancel").onclick = () => d.close("cancel");
   d.showModal();
   input.focus();
   // Renaming: select the name without its extension, like Finder.
@@ -96,5 +95,34 @@ export function askText(title: string, value = "", selectStem = false): Promise<
   if (selectStem) input.setSelectionRange(0, dot > 0 ? dot : value.length);
   return new Promise((resolve) => {
     d.addEventListener("close", () => resolve(d.returnValue === "ok" ? input.value : null), { once: true });
+  });
+}
+
+function setupAsk(title: string, message: string, okLabel: string, cancelLabel: string, danger: boolean) {
+  const d = $<HTMLDialogElement>("ask");
+  $("ask-title").textContent = title;
+  $("ask-msg").textContent = message;
+  $("ask-msg").hidden = !message;
+  const ok = d.querySelector<HTMLButtonElement>("button[value=ok]")!;
+  ok.textContent = okLabel;
+  ok.classList.toggle("danger-fill", danger);
+  $("ask-cancel").textContent = cancelLabel;
+  $("ask-cancel").onclick = () => d.close("cancel");
+  d.returnValue = "";
+}
+
+/** Yes/no question in the app's own #ask dialog (DESIGN.md: never the OS dialog or window.confirm).
+ *  `danger`: a destructive answer: red OK, and Cancel has the focus so Enter doesn't do it by accident. */
+export function confirmAsk(
+  message: string,
+  o: { title: string; okLabel: string; cancelLabel?: string; danger?: boolean },
+): Promise<boolean> {
+  const d = $<HTMLDialogElement>("ask");
+  setupAsk(o.title, message, o.okLabel, o.cancelLabel ?? "Cancel", !!o.danger);
+  $("ask-input").hidden = true;
+  d.showModal();
+  (o.danger ? $("ask-cancel") : d.querySelector<HTMLButtonElement>("button[value=ok]")!).focus();
+  return new Promise((resolve) => {
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true });
   });
 }

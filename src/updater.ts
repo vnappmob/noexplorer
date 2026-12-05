@@ -3,14 +3,13 @@
 // Flow: check at startup (+ every 6 h) when enabled → banner → "Install & restart".
 // Manual checks come from Settings (General/About) and the tray menu ("tray-check-updates").
 
-import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { activeJobCount } from "./jobs";
 import { app } from "./state";
-import { $, fail, fmtSize, listenHere, plural, toast } from "./util";
+import { $, confirmAsk, fail, fmtSize, listenHere, plural, toast } from "./util";
 
 const EVERY = 6 * 60 * 60 * 1000;
 let pending: Update | null = null;
@@ -45,12 +44,14 @@ async function install() {
   if (!u) return;
   const running = activeJobCount();
   if (running) {
-    const ok = await ask(`${plural(running, "transfer")} still running. Restarting will stop them. Update anyway?`, {
-      title: "Update NoExplorer",
-      kind: "warning",
-      okLabel: "Update now",
-      cancelLabel: "Later",
-    });
+    const ok = await confirmAsk(
+      `${plural(running, "transfer")} still running. Restarting will stop them. Update anyway?`,
+      {
+        title: "Update NoExplorer",
+        okLabel: "Update now",
+        cancelLabel: "Later",
+      },
+    );
     if (!ok) return;
   }
   const btn = $<HTMLButtonElement>("upd-install");

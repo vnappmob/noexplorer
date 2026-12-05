@@ -2390,7 +2390,7 @@ fn tray_text(v: &PairView) -> (&'static str, String) {
     } else if !v.pending.is_empty() {
         ("sync-warn", format!("{n} — {} deletion{} wait for you", v.pending.len(), s(v.pending.len())))
     } else if v.issues > 0 {
-        ("sync-warn", format!("{n} — {} file{} couldn't sync", v.issues, s(v.issues)))
+        ("sync-fail", format!("{n} — {} file{} couldn't sync", v.issues, s(v.issues)))
     } else {
         match &v.last {
             Some(l) if !l.ok => ("sync-fail", format!("{n} — last sync failed")),

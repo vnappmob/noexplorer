@@ -5,6 +5,33 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Two right-click menus**: right-click files for what to do with them, right-click empty space
+  for the folder (New folder, Refresh, Compare, Split view, Speed test…). At most 16 rows; the
+  rarer commands (.tar.gz, Delete iPhone backup) are in ⌘K. The right-click menu now works with
+  ↑ ↓, Enter and Esc too.
+- **Questions are asked inside the app** (Delete, Remove account, Trust certificate, iPhone backup,
+  Update, and Sync's Fix, Restore and Stop syncing), with a red button and Cancel focused when the
+  answer deletes something.
+- **Sync colors mean one thing**: amber when something waits for you (deletions to confirm,
+  differences found), red when something failed. The tray and the dot on the Sync button follow.
+- **Sync pair details have their buttons at the bottom**: Remove pair, Show folders, Edit, Verify
+  and Sync now, no more hunting in the ⋯ menu. Opening Sync folders no longer flashes the [?]
+  tooltip.
+- Icons instead of emoji and text arrows when dragging, in the transfer list and in quick look.
+- Provider badges follow Text size; corners and shadows use one scale.
+
+### Fixed
+- The spinner shows again while a search runs.
+- A paused transfer stops its moving stripes.
+- The highlighted account or bucket stays tinted while the arrow keys pass over it.
+- Finished transfers no longer repeat the file count, numbers get thousands separators, and the
+  destination isn't squeezed out of the activity card.
+- The Speed test window keeps its height between Run and History; History chips aren't cut off.
+- With reduced motion on, busy badges, loading bars and the tree and Sync spinners stand still.
+- The folder-tree button is labeled right from the start; "Size of this folder" now says it
+  includes subfolders.
+
 ## [0.5.0] - 2026-12-04
 
 ### Changed

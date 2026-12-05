@@ -77,7 +77,7 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
 - **Spacing scale (px):** 2 · 4 · 6 · 8 · 10 · 12 · 16 · 24. Gaps inside a control 6–8, between
   controls in a row 2 (path bar) or 6 (header), card padding 12–16, dialog padding 16–24.
   Off-scale values in use (1, 3, 5, 7, 14, 18) round to the nearest step when touched.
-- **Radii:** add `--r-sm: 6px` (crumbs, kbd, small tags), `--r: 8px` (buttons, inputs, `.ib`,
+- **Radii** (built 2026-12-05): `--r-sm: 6px` (crumbs, kbd, small tags), `--r: 8px` (buttons, inputs, `.ib`,
   menu rows, toast), `--r-md: 10px` (chips, path bar, strips), `--r-lg: 12px` (menus, dialogs,
   cards, disk bar, Sync sections; replaces `--sy-r`), `--r-xl: 16px` (pane cards, Sync and
   Settings windows), `999px` (pills, dots, progress bars). 2/3/4/7/9/14/20/99 px are drift.
@@ -391,17 +391,16 @@ All take their color from `--k` (§2.2). Sizes are written as `calc(var(--fs) * 
 | 4 | P1 | `styles.css:810` (#e8a200), `:869` (#c98a00), `:3619` (`--sy-warn: var(--bucket-ink)`) | Three different ambers for one "warn" state; warn borrows the bucket color | `--warn` token (§2.2), `k-warn` sets `--k: var(--warn)` everywhere **Done 2026-12-04.** |
 | 5 | P1 | `index.html:53`, `actions.ts:177-198`, `pane.ts:650` | Σ Size duplicates the column header count and takes ~70px of path bar | Count button with total + spinner (§4.5)  **Done 2026-12-04.** |
 | 6 | P2 | `styles.css:795` | Row badge glyph is `#fff` on `--ok` #4ade80 in dark: low contrast | `--on-fill` **Done 2026-12-04.** |
-| 7 | P2 | `styles.css:1822-1835` vs `:807`, `:866`, `:1021`, `:3520`, `:3801`, `:4512` | Reduced-motion list misses busy badges, loading bars, tree and Sync spinners | Add them; one `spin` 1.2 s keyframe (§2.5) |
-| 8 | P2 | `menu.ts:37-76` + sync items | Right-click menu can reach ~25 rows for one selection | Groups and 16-row cap (§5); features contribute one row |
-| 9 | P2 | `styles.css:1874`, `:1941`, `:3369` | Preview, dialog and toast shadows hard-coded, not `--shadow-pop` (dark gets a different depth than menus) | Use `--shadow-pop` |
-| 10 | P2 | `styles.css:2840-2878` (`.pbadge`) | Provider badges use fixed px font sizes (9–16px) that ignore Text size | `em` inside a box sized from `--fs` |
-| 11 | P2 | `index.html:139-140` | Preview head uses text glyphs `↗ Open` and `✕` | `external` and `x` icons, `.ib` close |
-| 12 | P2 | `styles.css:206-211`, `index.html:16-19` | `.top-right` is a fixed 90px holding 2 buttons; a third would collide with the omni box | Cap at 2 (§3); new global tools go to ⌘K / tray |
-| 13 | P3 | `styles.css` radii | 21 distinct radius values (2, 3, 4, 7, 9, 14, 20, 99px…) plus `--sy-r` | `--r-*` scale (§2.3) when touched |
+| 7 | P2 | `styles.css:1822-1835` vs `:807`, `:866`, `:1021`, `:3520`, `:3801`, `:4512` | Reduced-motion list misses busy badges, loading bars, tree and Sync spinners | Add them; one `spin` 1.2 s keyframe (§2.5) **Done 2026-12-05.** |
+| 8 | P2 | `menu.ts:37-76` + sync items | Right-click menu can reach ~25 rows for one selection | Groups and 16-row cap (§5); features contribute one row **Done 2026-12-05.** |
+| 9 | P2 | `styles.css:1874`, `:1941`, `:3369` | Preview, dialog and toast shadows hard-coded, not `--shadow-pop` (dark gets a different depth than menus) | Use `--shadow-pop` **Done 2026-12-05.** |
+| 10 | P2 | `styles.css:2840-2878` (`.pbadge`) | Provider badges use fixed px font sizes (9–16px) that ignore Text size | `em` inside a box sized from `--fs` **Done 2026-12-05.** |
+| 11 | P2 | `index.html:139-140` | Preview head uses text glyphs `↗ Open` and `✕` | `external` and `x` icons, `.ib` close **Done 2026-12-05.** |
+| 12 | P2 | `styles.css:206-211`, `index.html:16-19` | `.top-right` is a fixed 90px holding 2 buttons; a third would collide with the omni box | Cap at 2 (§3); new global tools go to ⌘K / tray **Done 2026-12-05.** |
+| 13 | P3 | `styles.css` radii | 21 distinct radius values (2, 3, 4, 7, 9, 14, 20, 99px…) plus `--sy-r` | `--r-*` scale (§2.3) when touched **Done 2026-12-05.** |
 | 14 | P3 | `styles.css:1156`, `:1045`, `:151-160` | One-off `#f5b301` star, `var(--danger, #d64545)` fallback, primary text color repeated per theme block | `--star`, drop the fallback, `--on-fill` **Done 2026-12-04.** |
-| 15 | P3 | `index.html:48`, `:110` vs `main.ts:143` | Tree button markup says "Up one folder (⌫)" with an up arrow; JS retitles it "Folders…" | Fix the markup title/icon so it's right before JS runs |
-| 16 | P3 | `sync.ts:83-213` vs everywhere else | Two tooltip systems | Rule in §5: `data-tip` only inside dialogs |
-
+| 15 | P3 | `index.html:48`, `:110` vs `main.ts:143` | Tree button markup says "Up one folder (⌫)" with an up arrow; JS retitles it "Folders…" | Fix the markup title/icon so it's right before JS runs **Done 2026-12-05.** |
+| 16 | P3 | `sync.ts:83-213` vs everywhere else | Two tooltip systems | Rule in §5: `data-tip` only inside dialogs **Done 2026-12-05** (already true: `data-tip` only in the Sync dialog). |
 ## 10. Checklist before adding UI
 
 1. **Does it need an always-visible control?** Usually no. Start with a right-click/⋯ row, a

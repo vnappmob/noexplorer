@@ -7,7 +7,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { appearance, setTextSize, setTheme, setUnits, type Theme } from "./appearance";
 import { addView, MAX_VIEWS, remote, remotes, savedViews, saveViews, switchTo } from "./panes";
@@ -34,7 +34,7 @@ import { renderExperimental } from "./experimental";
 import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
 import { remoteListed } from "./remotesizes";
-import { $, askText, esc, fail, listenHere, plural, toast } from "./util";
+import { $, askText, confirmAsk, esc, fail, listenHere, plural, toast } from "./util";
 import { isMain } from "./windows";
 
 const dialog = () => $<HTMLDialogElement>("settings");
@@ -508,9 +508,9 @@ async function onCertButton() {
   try {
     const fp = await invoke<string>("cert_fingerprint", { endpoint });
     const host = endpoint.replace(/^https:\/\//i, "").split("/")[0];
-    const ok = await ask(
+    const ok = await confirmAsk(
       `Trust the certificate of ${host}?\n\nSHA-256 fingerprint:\n${fp}\n\nCompare it with the fingerprint your server shows (for example in its admin page). Only trust it if they match.`,
-      { title: "Trust certificate", kind: "warning", okLabel: "Trust", cancelLabel: "Cancel" },
+      { title: "Trust certificate", danger: true, okLabel: "Trust", cancelLabel: "Cancel" },
     );
     if (ok) input("cert_pin").value = fp;
     renderCert();
@@ -599,9 +599,9 @@ async function nextcloudSignIn() {
 async function deleteAccount() {
   const p = app.settings.profiles.find((x) => x.id === editing);
   if (!p) return;
-  const ok = await ask(`Remove the account "${p.name}" from NoExplorer?\nNothing on the server is deleted.`, {
+  const ok = await confirmAsk(`Remove the account "${p.name}" from NoExplorer?\nNothing on the server is deleted.`, {
     title: "Remove account",
-    kind: "warning",
+    danger: true,
     okLabel: "Remove",
     cancelLabel: "Cancel",
   });

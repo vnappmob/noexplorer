@@ -60,25 +60,15 @@ const ICON: Record<string, string> = {
   unzip: "archive",
   sync: "refresh",
 };
-const GLYPH: Record<string, string> = {
-  up: "↑",
-  down: "↓",
-  copy: "→",
-  delete: "×",
-  move: "↪",
-  dup: "⧉",
-  backup: "↓",
-  zip: "▣",
-  unzip: "▣",
-  sync: "⇄",
-};
 const numbersOf = (j: JobView) => {
   if (isItemJob(j)) {
     const [doing, done] = ITEM_JOBS[j.kind];
     if (j.status === "running")
-      return j.files_total ? `${doing} · ${j.files_done} / ${plural(j.files_total, "item")}` : "Finding items…";
+      return j.files_total
+        ? `${doing} · ${j.files_done.toLocaleString()} / ${plural(j.files_total, "item")}`
+        : "Finding items…";
     if (j.status === "done") return `${done} · ${plural(j.files_total, "item")}`;
-    return j.status === "cancelled" ? `Stopped · ${j.files_done} done` : "Failed";
+    return j.status === "cancelled" ? `Stopped · ${j.files_done.toLocaleString()} done` : "Failed";
   }
   // An iPhone backup: the device only says how far along it is, so the total is an estimate.
   if (j.kind === "backup" && j.status === "running")
@@ -147,7 +137,7 @@ function renderCard() {
       : focus.status === "done"
         ? icon("check")
         : icon("x");
-  $("act-top").className = focus.status;
+  $("act-top").className = `${focus.status}${focus.paused ? " paused" : ""}`;
   $("act-top").innerHTML = `
     <span class="act-ico ${focus.status}">${ico}</span>
     <div class="act-main">
@@ -187,9 +177,13 @@ function renderList(all = [...jobs.values()].reverse()) {
           : j.kind === "down" && j.dest && j.files_done
             ? `<button data-reveal="${esc(j.dest)}">Show</button>`
             : "";
-      const files = j.files_total ? `${j.files_done}/${j.files_total} files · ` : "";
-      return `<div class="job ${j.status}">
-        <span class="label">${GLYPH[j.kind] ?? "↓"} ${esc(j.label)}<small class="where">${esc(whereOf(j))}</small></span>
+      // Running transfers count files here; a finished one says it in numbersOf ("Done · 3 files").
+      const files =
+        j.status === "running" && j.files_total && !isItemJob(j)
+          ? `${j.files_done.toLocaleString()} / ${plural(j.files_total, "file")} · `
+          : "";
+      return `<div class="job ${j.status}${j.paused ? " paused" : ""}">
+        <span class="label">${icon(ICON[j.kind] ?? "arrowDown")}${esc(j.label)}<small class="where">${esc(whereOf(j))}</small></span>
         <span class="ctl">${ctl}</span>
         <div class="bar2"><i style="width:${pct(j).toFixed(1)}%"></i></div>
         <div class="meta">${files}${esc(numbersOf(j))}</div>${err}
@@ -461,6 +455,7 @@ function renderLanes() {
       r.title = `Show ${s.right.path}`;
     }
     el.classList.toggle("rtl", s.rtl);
+    el.classList.toggle("paused", !!j.paused);
     el.querySelector<SVGPathElement>(".head")!.setAttribute("d", s.rtl ? "M7 2 L2 6 L7 10" : "M41 2 L46 6 L41 10");
     el.querySelector(".lane-num")!.textContent = j.files_total ? `${Math.floor(pct(j))}%` : "…";
     el.querySelector<HTMLElement>(".lane-bar")!.style.width = `${pct(j).toFixed(1)}%`;

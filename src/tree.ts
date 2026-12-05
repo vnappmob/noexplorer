@@ -198,10 +198,7 @@ function onKey(ev: KeyboardEvent) {
 
 /** ↑ opens the tree (⌘↑, Backspace and the ← button go up). */
 export function bindTree(p: Pane) {
-  const up = p.q<HTMLButtonElement>(".up");
-  up.classList.add("tree-on");
-  up.innerHTML = icon("tree");
-  up.setAttribute("aria-haspopup", "tree");
+  const up = p.q<HTMLButtonElement>(".up"); // markup: tree icon, "Folder tree" (index.html)
   up.onclick = () => openTree(p, up);
 }
 

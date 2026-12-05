@@ -92,7 +92,8 @@ function bindPane(p: Pane) {
     const blank = ev.button === 0 && onBlank(p, t);
     const before = new Set(p.selected);
     if (!row) {
-      if (ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) {
+      // A right-click below the rows deselects too: it opens the folder's menu, not the items'.
+      if ((ev.button === 0 || ev.button === 2) && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) {
         p.selected.clear();
         p.paint();
       }
@@ -141,7 +142,6 @@ function bindPane(p: Pane) {
   p.q(".refresh").onclick = () => p.load(true);
   p.q(".mkdir-btn").onclick = () => mkdir(p);
   const upKey = navigator.userAgent.includes("Mac") ? "⌘↑" : "Backspace";
-  p.q(".up").title = "Folders: jump to one you've opened";
   p.q(".back").title = `Up a level, as you left it (${upKey} or ⌘[)`;
   bindStar(p);
   bindBack(p);

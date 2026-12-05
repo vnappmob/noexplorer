@@ -26,7 +26,8 @@ import { closeFolded, folded, foldedOpen, openFolded, type Pane } from "./pane";
 import { local, paneOf } from "./panes";
 import { activeProfile, exp, profileOf } from "./state";
 import type { Item } from "./types";
-import { $, fail, fmtSize, listenHere, plural, toast } from "./util";
+import { icon } from "./icons";
+import { $, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
 
 type DropTarget = { pane: Pane; dir: string; el: Element | null };
 
@@ -198,8 +199,7 @@ function setupInternalDrag() {
       if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_THRESHOLD) return;
       drag.active = true;
       document.body.classList.add("dragging");
-      const n = drag.items.length;
-      $("ghost").textContent = n === 1 ? `${drag.items[0].dir ? "📁" : "📄"} ${drag.items[0].name}` : plural(n, "item");
+      setGhost(labelOf(drag.items), iconOf(drag.items));
       $("ghost").hidden = false;
     }
     const g = $("ghost");
@@ -243,19 +243,29 @@ type XDrag = {
   phase: "over" | "leave" | "drop";
   x: number;
   y: number;
-  payload: { src: Source; items: Item[]; label: string };
+  payload: { src: Source; items: Item[]; label: string; icon?: string };
 };
 
 let asking = false;
 let pending: MouseEvent | null = null;
 
 const sourceOf = (p: Pane): Source => ({ remote: p.isRemote, account: p.account, bucket: p.bucket, cwd: p.cwd });
-const labelOf = (items: Item[]) =>
-  items.length === 1 ? `${items[0].dir ? "📁" : "📄"} ${items[0].name}` : plural(items.length, "item");
+const labelOf = (items: Item[]) => (items.length === 1 ? items[0].name : plural(items.length, "item"));
+const iconOf = (items: Item[]) =>
+  items.length === 1 && !items[0].dir ? "doc" : items.length === 1 ? "folder" : "copy";
+/** The drag ghost: the app's own icon (never emoji) and the name, escaped. */
+function setGhost(label: string, ico = "copy") {
+  $("ghost").innerHTML = `${icon(ico)}<span>${esc(label)}</span>`;
+}
 
 function relay(to: string, phase: XDrag["phase"], d: NonNullable<typeof drag>, x = 0, y = 0) {
   const items = phase === "drop" ? d.items.filter((e) => !e.ghost) : [];
-  const ev: XDrag = { phase, x, y, payload: { src: sourceOf(d.from), items, label: labelOf(d.items) } };
+  const ev: XDrag = {
+    phase,
+    x,
+    y,
+    payload: { src: sourceOf(d.from), items, label: labelOf(d.items), icon: iconOf(d.items) },
+  };
   invoke("xdrag", { to, ev }).catch(() => {});
 }
 
@@ -332,7 +342,7 @@ function setupCrossDrop() {
       if (t && !src.remote && !t.pane.isRemote && trim(t.dir) === trim(src.cwd)) t = null;
       highlight(t);
       const g = $("ghost");
-      g.textContent = ev.payload.label;
+      setGhost(ev.payload.label, ev.payload.icon);
       g.style.left = `${ev.x + 14}px`;
       g.style.top = `${ev.y + 10}px`;
       g.hidden = false;

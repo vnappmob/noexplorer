@@ -34,7 +34,7 @@ import type {
   SyncVersion,
   Settings,
 } from "./types";
-import { $, askText, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
+import { $, askText, confirmAsk, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
 import { placeOf } from "./files";
 import { favoritesMenuItems } from "./favorites";
 
@@ -130,11 +130,13 @@ function tipOff() {
 // ---------- status ----------
 
 type Kind = "ok" | "warn" | "err" | "busy" | "off";
-/** A pair's state in a few words, for its row and the detail header. */
+/** A pair's state in a few words, for its row and the detail header. One rule everywhere (DESIGN.md §2.2):
+ *  warn (amber ▲) = it waits for you, err (red ✕) = something failed. The tray (sync.rs `tray_text`) and
+ *  the top bar's dot follow it. */
 function statusOf(p: SyncPairView): { kind: Kind; title: string; sub: string } {
   if (p.running) return { kind: "busy", title: "Syncing…", sub: "" };
   if (p.pending.length)
-    return { kind: "err", title: `${plural(p.pending.length, "deletion")} to confirm`, sub: "See Problems" };
+    return { kind: "warn", title: `${plural(p.pending.length, "deletion")} to confirm`, sub: "See Problems" };
   if (p.issues) return { kind: "err", title: `${plural(p.issues, "file")} failed`, sub: "Retried automatically" };
   if (p.last && !p.last.ok) return { kind: "err", title: "Last run failed", sub: p.last.text };
   if (!p.last) return { kind: "off", title: "Not synced yet", sub: "" };
@@ -197,6 +199,8 @@ function dlg() {
   d = document.createElement("dialog");
   d.id = "sync";
   d.setAttribute("aria-label", "Sync folders");
+  d.tabIndex = -1; // focusable itself: showDlg() puts the focus here
+
   d.innerHTML = `<div class="sy">
     <header class="sy-head">
       <span class="sy-logo">${icon("syncFolder")}</span>
@@ -217,9 +221,10 @@ function dlg() {
     if (el) tipOn(el);
     else tipOff();
   });
+  // Keyboard focus only (Tab): focus that comes from a click or from opening shows no tooltip.
   d.addEventListener("focusin", (ev) => {
     const el = tipped(ev);
-    if (el) tipOn(el);
+    if (el && (ev.target as HTMLElement).matches(":focus-visible")) tipOn(el);
   });
   d.addEventListener("pointerleave", tipOff);
   d.addEventListener("focusout", tipOff);
@@ -310,12 +315,16 @@ async function refresh() {
   const n = pendingCount();
   const bad = issueCount();
   const b = $("btn-sync");
-  b.classList.toggle("badge", n + bad > 0);
-  b.title = n
-    ? `Sync folders: ${plural(n, "deletion")} to confirm`
-    : bad
-      ? `Sync folders: ${plural(bad, "file")} failed`
-      : "Sync folders";
+  const failed = list.some((p) => p.enabled && p.last && !p.last.ok);
+  b.classList.toggle("badge", n + bad > 0 || failed);
+  b.classList.toggle("badge-err", bad > 0 || failed);
+  b.title = bad
+    ? `Sync folders: ${plural(bad, "file")} failed`
+    : failed
+      ? "Sync folders: the last run failed"
+      : n
+        ? `Sync folders: ${plural(n, "deletion")} to confirm`
+        : "Sync folders";
   // The form keeps its own state: only the list and the detail view follow the backend.
   if (document.getElementById("sync")?.hasAttribute("open") && !editing) render();
 }
@@ -342,7 +351,13 @@ async function act(a: string, p: SyncPairView, t?: HTMLElement) {
           ? [t?.dataset.rel ?? ""]
           : (status?.check?.problems ?? []).filter((x) => x.kind === "differs").map((x) => x.rel);
       const what = rels.length === 1 ? `“${fileOf(rels[0])}”` : plural(rels.length, "file");
-      if (!confirm(`Compare ${what} again and sync? The newer copy wins; the other is kept in Versions.`)) return;
+      if (
+        !(await confirmAsk("The newer copy wins; the other is kept in Versions.", {
+          title: `Compare ${what} again and sync?`,
+          okLabel: "Sync",
+        }))
+      )
+        return;
       await invoke("sync_repair", { id: p.id, rels });
       toast("Syncing those files again…");
     } else if (a === "reveal") {
@@ -353,11 +368,21 @@ async function act(a: string, p: SyncPairView, t?: HTMLElement) {
       const v = (await invoke<SyncVersion[]>("sync_versions", { id: p.id })).find((x) => x.id === t?.dataset.v);
       if (!v) return;
       const at = new Date(v.at).toLocaleString();
-      if (!confirm(`Restore “${fileOf(v.rel)}” from ${at}? The copy there now is kept in Versions.`)) return;
+      if (
+        !(await confirmAsk("The copy there now is kept in Versions.", {
+          title: `Restore “${fileOf(v.rel)}” from ${at}?`,
+          okLabel: "Restore",
+        }))
+      )
+        return;
       toast(await invoke<string>("sync_restore", { id: p.id, version: v.id }));
     } else if (a === "remove") {
-      if (!confirm(`Stop syncing “${p.name}”? No files are deleted; its versions on this computer go to the Trash.`))
-        return;
+      const stop = await confirmAsk("No files are deleted; its versions on this computer go to the Trash.", {
+        title: `Stop syncing “${p.name}”?`,
+        okLabel: "Stop syncing",
+        danger: true,
+      });
+      if (!stop) return;
       list = await invoke("sync_remove", { id: p.id });
       if (detail?.id === p.id) detail = null;
     } else if (a === "delete" || a === "keep") {
@@ -365,7 +390,14 @@ async function act(a: string, p: SyncPairView, t?: HTMLElement) {
         a === "delete"
           ? `Delete ${plural(p.pending.length, "file")} on the other side too? Their copies are kept in Versions for 30 days.`
           : `Copy ${plural(p.pending.length, "file")} back to where they were deleted?`;
-      if (!confirm(msg)) return;
+      if (
+        !(await confirmAsk(msg, {
+          title: a === "delete" ? "Delete on the other side?" : "Copy them back?",
+          okLabel: a === "delete" ? "Delete" : "Copy back",
+          danger: a === "delete",
+        }))
+      )
+        return;
       toast(`“${p.name}”: ${await invoke<string>("sync_resolve", { id: p.id, delete: a === "delete" })}`);
     }
   } catch (e) {
@@ -432,6 +464,8 @@ async function onClick(ev: Event) {
       return render();
     }
     if (a === "pair-menu") return pairMenu(t, p);
+    if (a === "show-both") return (dlg().close(), void (await showBoth(p)));
+    if (a === "edit") return editPair(p);
     if (a === "details") {
       detail = { id: p.id, tab: "overview", rel: "" };
       return render();
@@ -1114,7 +1148,15 @@ export async function openSync() {
   detail = null;
   await refresh();
   render();
-  dlg().showModal();
+  showDlg();
+}
+
+/** Opens the window with the focus on the dialog itself (WebKit and Chromium otherwise pick the
+ *  first control, the header's [?], and its tooltip flashed up). */
+function showDlg() {
+  const d = dlg();
+  if (!d.open) d.showModal();
+  d.focus();
 }
 
 /** Pairs for ⌘K ("Sync now: …"). */
@@ -1349,19 +1391,21 @@ async function renderDetail(body: HTMLElement, d: { id: string; tab: Tab; rel: s
   body.innerHTML = `<div class="sy-formtop">
       ${ib("back", "arrowLeft", "All pairs")}
       <b>${esc(p.name)}</b>
-      <span class="spacer"></span>
-      ${ib("pair-menu", "more", "More", `data-id="${p.id}"`)}
     </div>
     <div class="sy-hero s-${st.kind}">
       <span class="sy-ring big">${icon(STATUS_ICON[st.kind])}</span>
       <div class="sy-hero-t"><b>${esc(st.title)}</b><small>${esc(st.sub)}</small>${route(p)}</div>
-      <div class="sy-hero-act">
-        ${ib("verify", "shield", "Verify: compare every file on both sides without changing anything", `data-id="${p.id}"${busy}`)}
-        <button type="button" class="primary" data-act="now" data-id="${p.id}"${busy}>${icon("refresh")}Sync now</button>
-      </div>
     </div>
     <div class="sy-tabs" role="tablist">${tab("overview", "gauge", "Overview")}${tab("problems", "alert", "Problems", problems, true)}${tab("activity", "history", "Activity")}${tab("versions", "archive", "Versions", p.versions)}</div>
-    <div class="sy-tabbody" id="sy-tab"></div>`;
+    <div class="sy-tabbody" id="sy-tab"></div>
+    <div class="sy-formfoot sy-detailfoot">
+      <button type="button" class="danger subtle" data-act="remove" data-id="${p.id}">${icon("trash")}Remove pair</button>
+      <span class="spacer"></span>
+      <button type="button" data-act="show-both" data-id="${p.id}" data-tip="Open the folder here on the left and the server folder on the right">${icon("folder")}Show folders</button>
+      <button type="button" data-act="edit" data-id="${p.id}">${icon("pencil")}Edit</button>
+      <button type="button" data-act="verify" data-id="${p.id}" data-tip="Compare every file on both sides without changing anything"${busy}>${icon("shield")}Verify</button>
+      <button type="button" class="primary" data-act="now" data-id="${p.id}"${busy}>${icon("refresh")}Sync now</button>
+    </div>`;
   const el = $("sy-tab");
   if (d.tab === "overview") el.innerHTML = overview(p, status);
   else if (d.tab === "problems") el.innerHTML = problemsTab(p, status);
@@ -1588,8 +1632,7 @@ export async function openVersions(id: string, rel = "") {
   detail = { id, tab: "versions", rel };
   await refresh();
   render();
-  const d = dlg();
-  if (!d.open) d.showModal();
+  showDlg();
 }
 
 // ---------- Choose what syncs ----------
@@ -1944,7 +1987,7 @@ async function openPair(id: string) {
   detail = { id, tab: "overview", rel: "" };
   await refresh();
   render();
-  if (!dlg().open) dlg().showModal();
+  showDlg();
 }
 
 // ---------- the left pane: right-click items and ☁ rows ----------
@@ -2012,7 +2055,7 @@ async function newPairFrom(pane: Pane, item: Item | null) {
   }
   if (editing.local && editing.account) step = 2;
   render();
-  if (!dlg().open) dlg().showModal();
+  showDlg();
 }
 
 /** The right-click actions above (and ☁ rows' double-click). */
@@ -2037,7 +2080,14 @@ export async function syncAction(pane: Pane, act: string, sel: Item[]) {
         : mode === "local"
           ? `Keep ${what} only on this computer? It won't be uploaded any more, and the copy on the server goes into Versions.`
           : null;
-    if (ask && !confirm(ask)) return;
+    if (
+      ask &&
+      !(await confirmAsk(ask, {
+        title: mode === "server" ? "Keep only on the server?" : "Keep only on this computer?",
+        okLabel: "Keep",
+      }))
+    )
+      return;
     for (const w of where) list = await invoke<SyncPairView[]>("sync_set_mode", { id: w.p.id, rel: w.rel, mode });
     toast(
       mode === "server"

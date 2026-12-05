@@ -13,7 +13,6 @@ import { openCompare } from "./compare";
 import { duplicateItems, moveItems, renameItem } from "./fileops";
 import { noteJobItems } from "./jobs";
 import { requestSizes } from "./sizes";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { showInFolder } from "./search";
 import type { Pane } from "./pane";
 import { closeView, local, remote } from "./panes";
@@ -22,7 +21,7 @@ import { openPreview } from "./preview";
 import { copyPath } from "./palette";
 import { app } from "./state";
 import type { Item, SizeInfo } from "./types";
-import { askText, fail, fmtSize, plural, store, toast } from "./util";
+import { askText, confirmAsk, fail, fmtSize, plural, store, toast } from "./util";
 
 /**
  * Copies `items` from `from` to `to`: local → remote uploads, remote → local downloads, and
@@ -123,11 +122,11 @@ export async function deleteRemote(v: Pane = remote, list = v.selectedItems()) {
   if (!list.length) return;
   const dirs = list.filter((e) => e.dir).length;
   const what = list.length === 1 ? `"${list[0].name}"` : plural(list.length, "item");
-  const ok = await ask(
+  const ok = await confirmAsk(
     `Delete ${what} from ${remoteName(v)}?${dirs ? "\nFolders are deleted with everything inside them." : ""}`,
     {
       title: "Delete",
-      kind: "warning",
+      danger: true,
       okLabel: "Delete",
       cancelLabel: "Cancel",
     },

@@ -7,7 +7,7 @@ sidebar:
 
 ## Compare folders
 
-After a backup, check that everything arrived. Right-click a folder and choose **Compare**, or press <kbd>⌘ K</kbd> and type “compare”.
+After a backup, check that everything arrived. Right-click empty space in a folder and choose **Compare**, or press <kbd>⌘ K</kbd> and type “compare”.
 
 - Lists files missing on either side, and files whose size differs.
 - **Verify contents** checks each file against the checksum the server already has, without downloading it.
@@ -24,11 +24,11 @@ The folder's item count and total size sit beside **Name** in the column header;
 
 ## Zip and unzip
 
-Right-click files or folders → **Compress to .zip** or **Compress to .tar.gz**. Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive. Password-protected archives aren't supported yet.
+Right-click files or folders → **Compress to .zip** (for **.tar.gz**: <kbd>⌘ K</kbd> → **Compress selection to .tar.gz**). Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive. Password-protected archives aren't supported yet.
 
 ## Speed test
 
-Compare how fast your storage services really are, the way NoExplorer moves files. Open it with <kbd>⌘ K</kbd> → **Speed test…** or the right-click menu of a remote view, pick **From** and **To**: this computer or an account, then the bucket and (optionally) the folder to test in. Choose a size and **Run**:
+Compare how fast your storage services really are, the way NoExplorer moves files. Open it with <kbd>⌘ K</kbd> → **Speed test…** or right-click empty space in a remote view, pick **From** and **To**: this computer or an account, then the bucket and (optionally) the folder to test in. Choose a size and **Run**:
 
 - **One large file** shows throughput (multipart and chunked uploads, as in real transfers).
 - **Many small files** shows the cost of each file (files per second): what a folder of photos or documents feels like.

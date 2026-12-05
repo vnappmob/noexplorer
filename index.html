@@ -45,7 +45,7 @@
         </header>
         <nav class="pathbar" aria-label="Path">
           <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
-          <button class="ib up" title="Up one folder (⌫)" aria-label="Up one folder"><span data-icon="arrowUp"></span></button>
+          <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
           <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
           <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
           <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
@@ -105,7 +105,7 @@
         </header>
         <nav class="pathbar" aria-label="Path">
           <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
-          <button class="ib up" title="Up one folder (⌫)" aria-label="Up one folder"><span data-icon="arrowUp"></span></button>
+          <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
           <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
           <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
           <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
@@ -132,8 +132,8 @@
           <span id="pv-title"></span>
           <span class="actions">
             <button id="pv-transfer"></button>
-            <button id="pv-open" title="Open with default app">↗ Open</button>
-            <button id="pv-close" class="icon" title="Close (Esc)">✕</button>
+            <button id="pv-open" class="ib" title="Open with default app" aria-label="Open with default app"><span data-icon="external"></span></button>
+            <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview"><span data-icon="x"></span></button>
           </span>
         </div>
         <div id="pv-body"></div>
@@ -378,6 +378,7 @@
     <dialog id="ask">
       <form method="dialog" class="ask-form">
         <b id="ask-title"></b>
+        <p id="ask-msg" hidden></p>
         <input id="ask-input" spellcheck="false" autocomplete="off" />
         <div class="buttons">
           <span class="spacer"></span>

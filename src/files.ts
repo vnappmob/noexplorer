@@ -85,12 +85,13 @@ export function kindOf(name: string) {
   return "other";
 }
 
-export const ICON: Record<string, string> = {
-  image: "🖼",
-  video: "🎬",
-  audio: "🎵",
-  pdf: "📕",
-  text: "📄",
-  archive: "🗜",
-  other: "📄",
+/** The app icon (icons.ts) for each kind: lists, grid tiles and the preview's "no preview" note. */
+export const KIND_ICON: Record<string, string> = {
+  image: "image",
+  video: "film",
+  audio: "music",
+  pdf: "doc",
+  text: "doc",
+  archive: "archive",
+  other: "doc",
 };

@@ -28,3 +28,4 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
 | <kbd>⌘ R</kbd> | Refresh |
 | <kbd>⌘ ,</kbd> | Settings |
 | <kbd>F2</kbd> · <kbd>⌘ Z</kbd> | Rename · undo the last rename, move or duplicate |
+| <kbd>↑</kbd> <kbd>↓</kbd> · <kbd>↵</kbd> · <kbd>Esc</kbd> (in a menu) | Move through the right-click and account menus · choose · close |

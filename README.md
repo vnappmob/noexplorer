@@ -165,6 +165,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘N` | New window (experimental: Settings → Experimental → More windows) |
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |
 | `F2` · `⌘Z` | Rename · undo the last rename / move / duplicate |
+| `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close |
 
 ## Limitations
 
