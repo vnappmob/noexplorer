@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-05
+
 ### Changed
 - **Quick look fills the window**: pictures and video sit on a dark stage with ‹ › buttons on its
   edges. Its controls moved into a floating toolbar at the bottom (name, "3 of 12", actual size,
