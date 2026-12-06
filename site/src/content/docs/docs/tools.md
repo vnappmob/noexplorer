@@ -34,7 +34,7 @@ Compare how fast your storage services really are, the way NoExplorer moves file
 - **Many small files** shows the cost of each file (files per second): what a folder of photos or documents feels like.
 - **Response time** is how long one listing takes on each remote.
 
-**Both directions** measures the way back too. Between two remotes the data goes the way a copy between them goes: on the server within one account when the provider can, otherwise through this computer. Test data is random, goes in a temporary `.noexplorer-speedtest-…` folder in the place you picked, and is deleted afterwards (also when you cancel); the deletion is checked, and test folders an interrupted run left behind are removed before the next run there. **History** keeps your runs on this computer: one line each with the speeds, ★ for the fastest so far, and a ✓ or ! for the cleanup. Click one for every number, what was cleaned up, and **Run again**.
+**Both directions** measures the way back too. Between two remotes the data goes the way a copy between them goes: on the server within one account when the provider can, otherwise through this computer. Test data is random, goes in a temporary `.noexplorer-speedtest-…` folder in the place you picked, and is deleted afterwards (also when you cancel); the deletion is checked, and test folders an interrupted run left behind are removed before the next run there. **History** keeps your runs on this computer, one row each: the speed there and back, the response time, ★ for the fastest so far, and ✓ or ▲ for the cleanup. Click a row for every number, what was cleaned up, **Remove** and **Run again**.
 
 ## Grid view
 
@@ -60,7 +60,7 @@ The bucket menu (and <kbd>⌘ K</kbd>) has **New bucket…** for S3-compatible s
 
 ## Quick look
 
-Press <kbd>Space</kbd> to preview images, video, audio, PDF and text files, on either side, without downloading them. <kbd>←</kbd> <kbd>→</kbd>, or the ‹ › buttons on the picture's edges, go to the previous or next file. The toolbar at the bottom has the file's name, actual size for pictures, Download or Upload, Open with the default app, Full screen and Close; <kbd>H</kbd> hides it (and it stays hidden next time), <kbd>F</kbd> goes full screen, <kbd>Esc</kbd> or <kbd>Space</kbd> closes the preview.
+Press <kbd>Space</kbd> to preview images, video, audio, PDF and text files, on either side, without downloading them. <kbd>←</kbd> <kbd>→</kbd>, or the ‹ › buttons on the picture's edges, go to the previous or next file. The toolbar at the bottom has the file's name, ⋯ (actual size for pictures, Open with the default app, Show in Finder / Explorer, Share…, Share link…, Copy path), a button that hides the toolbar, and Close. The window's own close button also just closes the preview while it's open. <kbd>F</kbd> (or <kbd>H</kbd>) hides or shows the toolbar, and it stays hidden next time. For a real full screen use the window's own full-screen button (macOS: the green one). <kbd>Esc</kbd> or <kbd>Space</kbd> closes the preview.
 
 ## Share links
 

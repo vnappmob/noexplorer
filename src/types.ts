@@ -25,6 +25,8 @@ export type Profile = {
   project?: string;
   /** SFTP: a private key file for `ssh -i` (optional). */
   key_file?: string;
+  /** Identity color on the remote tab (colors.ts): a color name, "" = assigned automatically. */
+  color?: string;
 };
 
 /** `config::General` — Settings → General. */
@@ -37,6 +39,8 @@ export type General = {
   experimental: Experimental;
   /** Transfer speed limit in KB/s, 0 = no limit. */
   speed_limit_kbps: number;
+  /** Kinds a double-click / Enter opens in the app's preview (else the OS default app). */
+  open_in_app: OpenInApp;
 };
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
 export type Experimental = {
@@ -44,7 +48,6 @@ export type Experimental = {
   bucket_policy: boolean;
   iphone: boolean;
   sync: boolean;
-  windows: boolean;
 };
 
 /** `config::Settings` — everything in config.json. */
@@ -336,3 +339,10 @@ export type SyncCheck = {
 
 /** `sync::Status`: a pair's detail view. */
 export type SyncStatus = { files: number; issues: SyncIssue[]; runs: SyncRun[]; check: SyncCheck | null };
+
+/** Settings → General → Opening files (config.rs `OpenInApp`). */
+export interface OpenInApp {
+  image: boolean;
+  video: boolean;
+  pdf: boolean;
+}

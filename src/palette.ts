@@ -2,7 +2,9 @@
 // both panes' current folders. Entries are built fresh each time it opens, so they always reflect
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
+import { expand, expandedSide } from "./tabs";
 import { newWindow } from "./windows";
+import { canReopen, closeTab, currentTab, openTab, reopenTab, selectTab, tabCount, tabList } from "./localtabs";
 import { canSpeedTest, openSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
 import { openSync, syncNow, syncPairs } from "./sync";
@@ -11,6 +13,7 @@ import { favorites, openFavorite } from "./favorites";
 import { invoke } from "@tauri-apps/api/core";
 import { calcSize, deleteRemote, mkdir, paneAction, remoteName, transfer, trashLocal, TRASH_LABEL } from "./actions";
 import { describeAccount } from "./providers";
+import { accountColorVars, providerIcon } from "./colors";
 import { openCompare } from "./compare";
 import { backUp, canBackUp, deleteBackup } from "./iphonebackup";
 import { setTextSize, setTheme, appearance } from "./appearance";
@@ -31,7 +34,7 @@ import { app, exp } from "./state";
 import { checkForUpdates } from "./updater";
 import { $, esc, fail, toast } from "./util";
 
-type Entry = { group: string; label: string; sub?: string; icon: string; run: () => unknown };
+type Entry = { group: string; label: string; sub?: string; icon: string; iconStyle?: string; run: () => unknown };
 
 const dlg = () => $<HTMLDialogElement>("palette");
 const input = () => $<HTMLInputElement>("pal-q");
@@ -74,7 +77,19 @@ function build(): Entry[] {
     cmd("Sync folders…", "refresh", openSync);
     for (const p of syncPairs()) cmd(`Sync now: ${p.name}`, "refresh", () => syncNow(p.id));
   }
-  if (exp("windows")) cmd("New window", "window", () => newWindow(), "⌘N");
+  cmd("New window", "window", () => newWindow(), "⌘N");
+  // This computer's tabs (W4): open the folder in another tab, close, reopen, and each tab to switch to.
+  if (local.cwd) cmd("Open this computer's folder in a new tab", "tabs", () => openTab(local.cwd));
+  if (tabCount() > 1) cmd("Close tab", "x", () => closeTab(), "⌘W");
+  if (canReopen()) cmd("Reopen closed tab", "tabs", reopenTab, "⇧⌘T");
+  if (tabCount() > 1)
+    for (const t of tabList())
+      if (t.i !== currentTab())
+        out.push({ group: "Tabs", label: t.name, sub: t.path, icon: "folder", run: () => selectTab(t.i) });
+  const side = expandedSide();
+  if (side !== "local") cmd("Expand This computer", "window", () => expand("local"), "⌃⌘←");
+  if (side !== "remote") cmd("Expand the remote side", "window", () => expand("remote"), "⌃⌘→");
+  if (side) cmd("Show both side by side", "split", () => expand(""), "⌃⌘↓");
   cmd("Refresh", "refresh", () => active.load(true), "⌘R");
   cmd("Folder size (Σ)", "sigma", () => calcSize(active));
   if (remote.bucket) cmd("Compare this computer ⇄ remote (find differences, checksums)", "compare", openCompare);
@@ -113,7 +128,8 @@ function build(): Entry[] {
         group: "Accounts",
         label: `Switch to ${p.name}`,
         sub: describeAccount(p),
-        icon: "cloud",
+        icon: providerIcon(p),
+        iconStyle: accountColorVars(p), // the account's color, as on its tab (W2)
         run: () => switchProfile(p.id),
       });
   for (const b of remote.buckets)
@@ -235,7 +251,7 @@ function render() {
     shown
       .map((e, i) => {
         const head = e.group !== group ? `<div class="mh">${esc((group = e.group))}</div>` : "";
-        return `${head}<div class="mi${i === hl ? " hl" : ""}" role="option" data-i="${i}"><span class="mi-ico">${icon(e.icon)}</span><span>${esc(e.label)}</span>${e.sub ? `<span class="mi-sub">${esc(e.sub)}</span>` : ""}</div>`;
+        return `${head}<div class="mi${i === hl ? " hl" : ""}" role="option" data-i="${i}"><span class="mi-ico${e.iconStyle ? " acct-ico" : ""}"${e.iconStyle ? ` style="${esc(e.iconStyle)}"` : ""}>${icon(e.icon)}</span><span>${esc(e.label)}</span>${e.sub ? `<span class="mi-sub">${esc(e.sub)}</span>` : ""}</div>`;
       })
       .join("") || `<div class="none">No matches</div>`;
   $("pal-list").querySelector(".mi.hl")?.scrollIntoView({ block: "nearest" });

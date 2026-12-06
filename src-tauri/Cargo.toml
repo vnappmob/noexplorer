@@ -1,6 +1,6 @@
 [package]
 name = "noexplorer"
-version = "0.5.2"
+version = "0.5.3"
 description = "Dual-pane drag & drop file manager for S3-compatible storage"
 authors = ["Kris Luu <kris.luu@vnappmob.com>"]
 license = "MIT"
@@ -97,8 +97,9 @@ libc = "0.2"
 # NSFileManager trashItemAtURL (trash.rs), volume capacity (local.rs); already in the tree via Tauri.
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSFileManager", "NSURL", "NSString", "NSError", "NSValue", "NSArray", "NSGeometry", "NSProcessInfo"] }
 objc2 = "0.6"
-# Drag files out to other apps (dragout.rs, ADR-053): AppKit drag sessions; already in the tree via Tauri.
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSEvent", "NSGraphicsContext", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSImage", "NSPasteboard", "NSWorkspace"] }
+# Drag files out to other apps (dragout.rs, ADR-053): AppKit drag sessions, and the share sheet
+# (Share... on this computer's files); already in the tree via Tauri.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSEvent", "NSGraphicsContext", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSImage", "NSPasteboard", "NSWorkspace", "NSSharingService"] }
 
 # Dev/test builds: line tables for our code (backtraces keep file:line), no debug info for
 # dependencies. No split-debuginfo setting: macOS already defaults to "unpacked", and "unpacked"

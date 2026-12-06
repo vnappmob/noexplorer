@@ -3,16 +3,16 @@
 
 import { bindStar, favoritesMenuItems, renderStar } from "./favorites";
 import { bindBack, leaving, visited } from "./history";
-import { bindTree, record } from "./tree";
+import { bindTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs } from "./thumbs";
 import { setupSync, openGhost } from "./sync";
 import { setupFileOps } from "./fileops";
 import { setupExperimental } from "./experimental";
-import { calcSize, mkdir, openItem, transfer } from "./actions";
+import { calcSize, canShare, canShareLink, mkdir, openItem, shareItems, shareLink } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
 import { setupDnd, armDrag } from "./dnd";
-import { placeOf } from "./files";
+import { kindOf, placeOf } from "./files";
 import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
@@ -25,23 +25,35 @@ import { remoteListed } from "./remotesizes";
 import { setupSpeedTest } from "./speedtest";
 import { setupCompare } from "./compare";
 import { openFolded, paneHooks, type Pane } from "./pane";
-import { closeView, local, setActive } from "./panes";
+import { local, setActive } from "./panes";
+import { bindTab, refreshTree, setupTabs } from "./tabs";
+import { setupLocalTabs } from "./localtabs";
 import {
   closePreview,
   openPreview,
   previewStep,
   pv,
   pvItem,
+  fitState,
+  notePreview,
   syncFull,
   toggleActual,
   toggleBar,
-  toggleFull,
 } from "./preview";
-import { bindPickers, initSettings, setupSettings, splitView } from "./settings";
+import {
+  bindPickers,
+  canCreateBuckets,
+  initSettings,
+  newBucket,
+  openProfileMenu,
+  selectBucket,
+  setupSettings,
+} from "./settings";
+import { app } from "./state";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
-import { $, fail, listenHere, store, wkey } from "./util";
+import { $, fail, listenHere, store, toast, wkey } from "./util";
 import { invoke } from "@tauri-apps/api/core";
 
 // Hidden to the tray (or the page otherwise not visible): `data-asleep` stops every CSS animation
@@ -52,9 +64,6 @@ async function setupSleep() {
     const root = document.documentElement;
     if (!shown || document.hidden) root.dataset.asleep = "";
     else delete root.dataset.asleep;
-    // Another app in front: the decorative watermark float stops (progress animations keep going).
-    if (document.hasFocus()) delete root.dataset.unfocused;
-    else root.dataset.unfocused = "";
   };
   document.addEventListener("visibilitychange", apply);
   // WebKit keeps :hover on the row under the pointer when it leaves the window fast or another app
@@ -63,8 +72,6 @@ async function setupSleep() {
   document.documentElement.addEventListener("mouseleave", noHover);
   window.addEventListener("blur", noHover);
   document.addEventListener("mousemove", () => delete document.documentElement.dataset.nohover, { passive: true });
-  window.addEventListener("focus", apply);
-  window.addEventListener("blur", apply);
   // Sent to each window with its own state (tray.rs): the main one may hide while others stay.
   await listenHere<boolean>("window-visibility", (e) => {
     shown = e.payload;
@@ -74,20 +81,29 @@ async function setupSleep() {
   apply();
 }
 
-// Remote files preview on Enter; local files open in their default app.
-paneHooks.openFile = (p, e) => (p.isRemote ? openPreview(p, e) : openItem(p, e));
+// Double-click / Enter on a file: images, videos and PDFs open in the app's preview unless Settings →
+// General → Opening files hands that kind to the default app. Other kinds keep their old way: remote
+// files preview (no download first), local files open in their default app. ⌘O always opens the app.
+paneHooks.openFile = (p, e) => {
+  const kind = kindOf(e.name);
+  const inApp = app.settings.general.open_in_app;
+  if (inApp && kind in inApp) return inApp[kind as keyof typeof inApp] ? openPreview(p, e) : openItem(p, e);
+  return p.isRemote ? openPreview(p, e) : openItem(p, e);
+};
 paneHooks.openGhost = (_p, e) => openGhost(e);
+treeHooks.selectBucket = selectBucket;
+treeHooks.newBucket = newBucket;
+treeHooks.canNewBucket = canCreateBuckets;
 paneHooks.listed = (p) => (p.isRemote ? remoteListed(p) : requestSizes());
 paneHooks.drawn = fillThumbs;
-paneHooks.visited = (p) => (renderStar(p), visited(p), record(p));
+paneHooks.visited = (p) => (renderStar(p), visited(p), record(p), refreshTree(p));
 paneHooks.leaving = leaving;
 // Each remote view (ADR-029): DOM events, its account/bucket chips, split/close buttons.
 paneHooks.created = (p) => {
   bindPane(p);
   bindPickers(p);
   watchView(p);
-  p.q(".split-btn").onclick = () => splitView(p);
-  p.q(".close-view").onclick = () => closeView(p);
+  bindTab(p);
 };
 
 function bindPane(p: Pane) {
@@ -149,14 +165,14 @@ function bindPane(p: Pane) {
     else editPath(p);
   });
   bindTree(p); // ↑: the folder tree; ← goes up
-  p.q(".refresh").onclick = () => p.load(true);
   p.q(".mkdir-btn").onclick = () => mkdir(p);
   const upKey = navigator.userAgent.includes("Mac") ? "⌘↑" : "Backspace";
   p.q(".back").title = `Up a level, as you left it (${upKey} or ⌘[)`;
   bindStar(p);
   bindBack(p);
-  // Grid view: the header button flips list ⇄ grid.
-  p.q(".view-btn").onclick = () => p.setMode(p.isGrid ? "list" : "grid");
+  // List / Grid: a two-button switch in the line's tools (v2).
+  p.q(".view-list").onclick = () => p.setMode("list");
+  p.q(".view-grid").onclick = () => p.setMode("grid");
   p.applyMode();
   const filter = p.q<HTMLInputElement>(".filter");
   filter.addEventListener("input", () => {
@@ -208,29 +224,69 @@ function openPlacesMenu() {
     ...items,
     ...(cloud.length ? [{ sep: true as const }, { header: "Cloud" }, ...cloud] : []),
   ];
-  openMenu($("places-chip"), all, { width: 280 });
+  openMenu($("tab-local"), all, { width: 280 });
 }
 
 function bindPreview() {
   $("pv-close").onclick = closePreview;
-  $("pv-transfer").onclick = () => pv && pvItem() && transfer(pv.pane, [pvItem()!]);
-  $("pv-open").onclick = () => pv && pvItem() && openItem(pv.pane, pvItem()!);
+  // ⋯: the tools that don't need a button of their own (design ref M4, 2026-12-06).
+  // ⋯: the file's own right-click items that make sense while looking at it (design ref M4, 2026-12-06).
+  $("pv-more").onclick = (ev) => {
+    ev.stopPropagation();
+    const p = pv?.pane;
+    const e = pvItem();
+    if (!p || !e) return;
+    const { canFit, actual } = fitState();
+    const items: MenuItem[] = [];
+    if (canFit)
+      items.push({
+        label: actual ? "Fit to window" : "Actual size",
+        sub: "Z",
+        icon: actual ? "zoomOut" : "zoomIn",
+        run: toggleActual,
+      });
+    items.push({ label: "Open with default app", icon: "external", run: () => openItem(p, e) });
+    if (!p.isRemote)
+      items.push({
+        label: "Show in Finder / Explorer",
+        icon: "search",
+        run: () => invoke("reveal", { path: e.key }).catch(fail),
+      });
+    items.push({ sep: true });
+    if (canShare()) items.push({ label: "Share…", icon: "share", run: () => shareItems(p, [e]) });
+    if (canShareLink(p)) items.push({ label: "Share link…", icon: "link", run: () => shareLink(p, e) });
+    items.push({
+      label: "Copy path",
+      icon: "copy",
+      run: () => navigator.clipboard.writeText(p.isRemote ? `${p.bucket}/${e.key}` : e.key).then(() => toast("Copied")),
+    });
+    openMenu($("pv-more"), items);
+  };
   $("pv-prev").onclick = () => previewStep(-1);
   $("pv-next").onclick = () => previewStep(1);
+  // The window's close button closes quick look while it's open (lib.rs). A reload starts with none open.
+  void listenHere("close-preview", () => pv && closePreview());
+  notePreview(false);
   $("pv-hide").onclick = $("pv-show").onclick = toggleBar;
-  $("pv-full").onclick = () => void toggleFull();
-  $("pv-fit").onclick = toggleActual;
   window.addEventListener("resize", () => void syncFull());
 }
 
+/** The first listings are done: from now on focusing the window re-lists the local folder. */
+let booted = false;
+
 async function main() {
   applyInit(); // a new window's folders, before anything reads the saved layout
+  // The last folder, before anything can list: the window's focus event at launch used to list Home
+  // first (cwd still empty) and save it over the remembered folder.
+  local.cwd = store.get(wkey("localPath")) ?? "";
   applyAppearance();
   setupSplitter();
   if (/Mac/.test(navigator.userAgent)) document.body.classList.add("mac"); // room for the traffic lights
   hydrateIcons();
   bindPane(local);
-  $("places-chip").onclick = openPlacesMenu;
+  $("places-chip").onclick = (ev) => (ev.stopPropagation(), openPlacesMenu());
+  setupTabs(openPlacesMenu, (v) => openProfileMenu(v));
+  setupLocalTabs();
   bindPreview();
   setupPopover();
   setupPalette();
@@ -245,7 +301,8 @@ async function main() {
   setupSync();
   setupKeyboard();
   setupWindows();
-  window.addEventListener("focus", () => local.load(true)); // pick up changes made outside the app
+  // Pick up changes made outside the app; not before the first listing (that one restores the folder).
+  window.addEventListener("focus", () => booted && local.load(true));
   setActive(local);
 
   await setupSleep();
@@ -253,10 +310,10 @@ async function main() {
   setupMarquee();
   await setupDnd();
 
-  local.cwd = store.get(wkey("localPath")) ?? "";
   const localLoad = local.load();
   await initSettings();
   await localLoad;
+  booted = true;
   // One window looks for updates and offers to resume; the others just browse.
   if (isMain) {
     setupUpdater();

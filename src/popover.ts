@@ -15,6 +15,8 @@ export type MenuItem =
       icon?: string;
       /** Extra classes for the icon square (e.g. "acct-ico"). */
       iconClass?: string;
+      /** Inline CSS variables for the icon square (an account's color, colors.ts). */
+      iconStyle?: string;
       badge?: string;
       checked?: boolean;
       run: () => unknown;
@@ -91,7 +93,9 @@ function render(filter: string) {
       .map((m, i) => {
         if ("sep" in m) return "<hr/>";
         if ("header" in m) return `<div class="mh">${esc(m.header)}</div>`;
-        const ico = m.icon ? `<span class="mi-ico ${m.iconClass ?? ""}">${icon(m.icon)}</span>` : "";
+        const ico = m.icon
+          ? `<span class="mi-ico ${m.iconClass ?? ""}"${m.iconStyle ? ` style="${esc(m.iconStyle)}"` : ""}>${icon(m.icon)}</span>`
+          : "";
         const sub = m.sub ? `<span class="mi-sub">${esc(m.sub)}</span>` : "";
         const badge = m.badge ? `<span class="mi-badge">${esc(m.badge)}</span>` : "";
         const check = m.checked ? `<span class="mi-check">${icon("check")}</span>` : "";

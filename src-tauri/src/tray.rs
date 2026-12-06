@@ -79,8 +79,9 @@ impl Line {
     }
 }
 
-/// A remote account in the menu: (id, name, active).
-type Account = (String, String, bool);
+/// A remote account in the menu: (id, name, active, icon). The icon is the account's color (v2, M5):
+/// a cloud on its color, or ✓ on its color for the open one.
+type Account = (String, String, bool, String);
 /// A sync pair in the menu: (id, icon, text).
 pub type SyncLine = (String, &'static str, String);
 
@@ -106,8 +107,18 @@ fn icon(name: &str) -> Option<Image<'static>> {
                 "cancelled",
                 "transfers",
                 "transfers-on",
-                "account",
-                "account-on",
+                "account-violet",
+                "account-violet-on",
+                "account-cyan",
+                "account-cyan-on",
+                "account-pink",
+                "account-pink-on",
+                "account-teal",
+                "account-teal-on",
+                "account-olive",
+                "account-olive-on",
+                "account-slate",
+                "account-slate-on",
                 "add",
                 "sync-run",
                 "sync-ok",
@@ -292,9 +303,7 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
     let header = MenuItem::with_id(app, "accounts", "Accounts", false, None::<&str>)?;
     let account_items: Vec<IconMenuItem<Wry>> = accounts
         .iter()
-        .map(|(id, name, active)| {
-            row(app, format!("acct:{id}"), name, true, if *active { "account-on" } else { "account" })
-        })
+        .map(|(id, name, _, ic)| row(app, format!("acct:{id}"), name, true, ic))
         .collect::<tauri::Result<_>>()?;
     let syncs = st.syncs.lock().unwrap().clone();
     let sync_header = MenuItem::with_id(app, "syncs", "Sync Folders", false, None::<&str>)?;
@@ -312,7 +321,6 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
         vec![]
     };
     let new_window = row(app, "new-window", "New Window", true, "window-new")?;
-    let multi = app.state::<crate::state::AppState>().settings().general.experimental.windows;
     let open_sync = row(app, "open-sync", "Open Sync Folders…", true, "sync-open")?;
     let sep_sync = PredefinedMenuItem::separator(app)?;
     let add = row(app, "add-account", "Add Account…", true, "add")?;
@@ -325,11 +333,9 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
     // Open first; transfers only while there are some (running or just finished); then accounts,
     // sync pairs, and the app's own items last, each group between separators.
     let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show];
-    // More windows (experimental): each one by its title, then New Window.
+    // More windows: each one by its title, then New Window.
     items.extend(window_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
-    if multi {
-        items.push(&new_window);
-    }
+    items.push(&new_window);
     items.push(&sep1);
     if !lines.is_empty() {
         items.push(&status);
@@ -441,7 +447,41 @@ fn refresh(app: &AppHandle, st: &TrayState, lines: &[Line]) {
 
 fn accounts_of(s: &Settings) -> Vec<Account> {
     let active = s.active_profile().map(|p| p.id.clone()).unwrap_or_default();
-    s.profiles.iter().map(|p| (p.id.clone(), p.name.clone(), p.id == active)).collect()
+    let colors = account_colors(s);
+    s.profiles
+        .iter()
+        .zip(colors)
+        .map(|(p, c)| {
+            let on = p.id == active;
+            (p.id.clone(), p.name.clone(), on, format!("account-{c}{}", if on { "-on" } else { "" }))
+        })
+        .collect()
+}
+
+/// The six account colors, in `src/colors.ts`'s order.
+const COLORS: [&str; 6] = ["violet", "cyan", "pink", "teal", "olive", "slate"];
+
+/// Each account's color, as `colors.ts` `accountColor` picks it: its own, else the least-used color
+/// in list order (saved colors counted first); iPhones are slate.
+fn account_colors(s: &Settings) -> Vec<&'static str> {
+    let own = |c: &str| COLORS.iter().copied().find(|k| *k == c);
+    let mut used = [0usize; 6];
+    for p in &s.profiles {
+        if let Some(i) = COLORS.iter().position(|k| *k == p.color) {
+            used[i] += 1;
+        }
+    }
+    s.profiles
+        .iter()
+        .map(|p| {
+            if let Some(c) = own(&p.color) {
+                return c;
+            }
+            let i = (0..COLORS.len()).fold(0, |a, i| if used[i] < used[a] { i } else { a });
+            used[i] += 1;
+            if p.kind == crate::config::ProviderKind::Iphone { "slate" } else { COLORS[i] }
+        })
+        .collect()
 }
 
 /// Called by `config.rs` whenever accounts change (add, rename, remove, switch).
@@ -544,6 +584,18 @@ fn take_marker(p: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_colors_match_colors_ts() {
+        let prof =
+            |id: &str, color: &str| crate::config::Profile { id: id.into(), color: color.into(), ..Default::default() };
+        let s = Settings {
+            profiles: vec![prof("a", ""), prof("b", "violet"), prof("c", ""), prof("d", "nonsense")],
+            ..Default::default()
+        };
+        // violet is taken by b, so a gets the next least-used (cyan), c pink, d teal.
+        assert_eq!(account_colors(&s), vec!["cyan", "violet", "pink", "teal"]);
+    }
 
     #[test]
     fn relaunch_marker_is_used_once_and_only_when_fresh() {

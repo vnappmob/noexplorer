@@ -28,6 +28,7 @@ import {
 } from "./providers";
 import { activeProfile, app, DEVICE_PREFIX, exp, isDevice, profileOf, rememberDevices } from "./state";
 import { icon } from "./icons";
+import { accountColor, accountColorVars, kindName, providerIcon, swatchesHtml } from "./colors";
 import { openMenu, type MenuItem } from "./popover";
 import type { BucketInfo, Experimental, General, IPhoneDevice, Profile, Settings } from "./types";
 import { renderExperimental } from "./experimental";
@@ -169,6 +170,11 @@ function editAccount(p: Profile | null) {
   const v: Partial<Profile> = p ?? { region: "us-east-1", path_style: true };
   for (const k of FIELDS) (f.elements.namedItem(k) as HTMLInputElement).value = String(v[k] ?? "");
   (f.elements.namedItem("path_style") as HTMLInputElement).checked = v.path_style ?? true;
+  // Its color, or for a new account the least-used one (colors.ts).
+  const sw = $("acct-swatches");
+  if (!sw.childElementCount) sw.innerHTML = swatchesHtml();
+  const color = accountColor({ id: p?.id ?? "", color: p?.color, kind: p?.kind });
+  sw.querySelectorAll<HTMLInputElement>("input").forEach((i) => (i.checked = i.value === color));
   // The backend never sends a saved secret back: leave the field empty to keep it.
   const secret = f.elements.namedItem("secret_key") as HTMLInputElement;
   secret.required = !p;
@@ -467,6 +473,7 @@ function readForm(): Profile {
     cert_pin: v("cert_pin"),
     project: v("project"),
     key_file: v("key_file"),
+    color: v("color"),
   };
 }
 
@@ -628,6 +635,9 @@ async function syncGeneralControls() {
   box("remote_sizes").checked = g.remote_sizes;
   drawRemoteSizesCost();
   box("speed_limit").value = g.speed_limit_kbps ? String(g.speed_limit_kbps) : "";
+  box("open_image").checked = g.open_in_app.image;
+  box("open_video").checked = g.open_in_app.video;
+  box("open_pdf").checked = g.open_in_app.pdf;
   box("launch_at_login").checked = await invoke<boolean>("autostart_enabled").catch(() => false);
 }
 
@@ -645,6 +655,7 @@ async function onGeneralChange(ev: Event) {
       auto_sizes: box("auto_sizes").checked,
       remote_sizes: box("remote_sizes").checked,
       speed_limit_kbps: Math.max(0, Math.floor(Number(box("speed_limit").value) || 0)),
+      open_in_app: { image: box("open_image").checked, video: box("open_video").checked, pdf: box("open_pdf").checked },
     };
     app.settings = await invoke<Settings>("save_general", { general });
     if (name === "auto_sizes") general.auto_sizes ? requestSizes() : stopSizes();
@@ -695,14 +706,19 @@ function syncAppearanceControls() {
 /** Updates a remote view's two chips. */
 export function renderPickers(v: Pane) {
   const p = v.profile();
-  v.q(".profile-label").textContent = p ? p.name : "Add account";
-  v.q(".profile-sub").textContent = p && describeAccount(p) !== p.name ? describeAccount(p) : "";
+  const seg = v.tab!;
+  seg.querySelector(".profile-label")!.textContent = p ? p.name : "Add account";
+  seg.querySelector(".profile-sub")!.textContent = p ? kindName(p) : "";
+  seg.title = p ? `${p.name} · ${describeAccount(p)} · double-click to expand` : "Add a remote account";
+  // The account's own color, on the tab's icon only (v2, W2): never a state.
+  seg.style.cssText = p ? accountColorVars(p) : "";
+  const ico = seg.querySelector<HTMLElement>(".tab-ico")!;
+  const want = p ? providerIcon(p) : "cloud";
+  if (ico.dataset.icon !== want) ((ico.dataset.icon = want), (ico.innerHTML = icon(want)));
   v.q(".bucket-label").textContent = v.bucket || (p ? "No bucket" : "—");
   // WebDAV/Nextcloud/OneDrive/SFTP have a single container: no bucket picker to show.
-  const buckets = !!p && hasContainers(p);
-  const chip = v.q(".bucket-chip");
-  chip.hidden = !buckets;
-  chip.previousElementSibling!.toggleAttribute("hidden", !buckets); // the › between the chips
+  v.q(".bucket-chip").hidden = !(!!p && hasContainers(p));
+  v.el.classList.toggle("has-buckets", !!p && hasContainers(p));
 }
 
 /** Shows account `id` in view `v`. It also becomes the default account (tray ✓, new views). */
@@ -743,7 +759,7 @@ export function addAccount() {
   editAccount(null);
 }
 
-export function openProfileMenu(v: Pane, anchor = v.q(".profile-chip")) {
+export function openProfileMenu(v: Pane, anchor: HTMLElement = v.tab!) {
   const items: MenuItem[] = [{ header: "Accounts" }];
   for (const p of app.settings.profiles) {
     items.push({
@@ -751,6 +767,7 @@ export function openProfileMenu(v: Pane, anchor = v.q(".profile-chip")) {
       sub: describeAccount(p),
       icon: "cloud",
       iconClass: "acct-ico",
+      iconStyle: accountColorVars(p),
       checked: p.id === v.account,
       run: () => p.id !== v.account && setViewAccount(v, p.id),
     });
@@ -860,8 +877,11 @@ export async function openBucketMenu(v: Pane, anchor = v.q(".bucket-chip")) {
 
 /** Wires a new remote view's chips (called through `paneHooks.created`). */
 export function bindPickers(v: Pane) {
-  v.q(".profile-chip").onclick = () =>
-    app.settings.profiles.length || (exp("iphone") && app.devices.length) ? openProfileMenu(v) : addAccount();
+  v.tab!.querySelector<HTMLElement>(".profile-chip")!.onclick = (ev) => {
+    ev.stopPropagation(); // not a click on the tab itself
+    if (app.settings.profiles.length || (exp("iphone") && app.devices.length)) openProfileMenu(v);
+    else addAccount();
+  };
   v.q(".bucket-chip").onclick = () => openBucketMenu(v);
 }
 
@@ -878,7 +898,12 @@ export async function applySettings(s: Settings, show?: string) {
     remote.cwd = "";
   }
   // Views on a removed account (or a device, with the experiment off) fall back to the default one.
-  for (const v of remotes) if (!v.profile()) v.account = s.active;
+  for (const v of remotes)
+    if (!v.profile()) {
+      v.account = s.active;
+      v.bucket = "";
+      v.cwd = "";
+    }
   if (dialog().open) renderAccountList();
   await Promise.all(remotes.map((v) => loadBuckets(v)));
 }
@@ -891,6 +916,12 @@ const knownBuckets = new Map<string, BucketInfo[]>();
 /** Picks the view's bucket from `buckets`: keeps it, else the account's default, else the first. */
 function useBuckets(v: Pane, buckets: BucketInfo[]) {
   const names = buckets.map((b) => b.name);
+  // A key limited to some buckets often can't list them all: a bucket the view already had (the
+  // remembered one at launch) stays, and its folder with it. If it's really gone, its listing says so.
+  if (v.bucket && !names.includes(v.bucket) && hasContainers(v.profile())) {
+    buckets = [...buckets, { name: v.bucket, region: null }];
+    names.push(v.bucket);
+  }
   const keep = names.includes(v.bucket);
   v.buckets = buckets;
   v.bucket = keep ? v.bucket : names.includes(v.profile()?.bucket ?? "") ? v.profile()!.bucket : (names[0] ?? "");

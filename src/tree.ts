@@ -70,7 +70,12 @@ function pop() {
 }
 
 /** The chain from the top of the path to the current folder: the pane's breadcrumbs. */
-const chainOf = (p: Pane): Folder[] => p.crumbs.map((c) => ({ name: c.name, path: trim(c.path) }));
+const chainOf = (p: Pane): Folder[] => {
+  const chain = p.crumbs.map((c) => ({ name: c.name, path: trim(c.path) }));
+  // A remote's top has no crumb of its own: the bucket (or the account) is the tree's root.
+  if (p.isRemote && chain[0]?.path !== "") chain.unshift({ name: p.bucket || p.profile()?.name || "Home", path: "" });
+  return chain;
+};
 
 function children(p: Pane, path: string, chainNext?: Folder): Folder[] {
   const kids = [...(folders(p).get(path) ?? [])];
@@ -78,12 +83,16 @@ function children(p: Pane, path: string, chainNext?: Folder): Folder[] {
   return kids.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
 
+/** While drawing a side tree that lists buckets: the bucket's root row gets the bucket icon. */
+let bucketTop = false;
+
 function row(p: Pane, n: Folder, depth: number, expanded: boolean, expandable: boolean) {
   const here = n.path === trim(p.cwd);
   const tog = expandable
     ? `<span class="tw" data-toggle="${esc(n.path)}">${icon(expanded ? "chevDown" : "chevRight")}</span>`
     : `<span class="tw"></span>`;
-  return `<button type="button" class="tree-row${here ? " here" : ""}" role="treeitem" aria-expanded="${expanded}" data-go="${esc(n.path)}" style="--d:${depth}">${tog}${icon("folder")}<span class="tn">${esc(n.name)}</span></button>`;
+  const top = bucketTop && n.path === "";
+  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" role="treeitem" aria-expanded="${expanded}" data-go="${esc(n.path)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon("folder")}<span class="tn">${esc(n.name || n.path || "/")}</span></button>`;
 }
 
 function drawTree(p: Pane): string {
@@ -194,6 +203,69 @@ function onKey(ev: KeyboardEvent) {
     draw();
     document.querySelector<HTMLElement>(`#tree-rows [data-go="${CSS.escape(k)}"]`)?.focus();
   }
+}
+
+// ---------- the side tree (an expanded side, tabs.ts) ----------
+//
+// On a remote with buckets the tree's top level is the buckets (v2, comments 2026-12-06): the open
+// bucket unfolds in place, the others stay folded; picking another bucket folds the one before.
+
+const sideSig = new WeakMap<HTMLElement, string>();
+
+/** What the side tree asks of the bucket picker (settings.ts fills these in, main.ts). */
+export const treeHooks = {
+  selectBucket: (_p: Pane, _name: string): unknown => undefined,
+  newBucket: (_p: Pane): unknown => undefined,
+  canNewBucket: (_p: Pane): boolean => false,
+};
+
+/** The view's account has buckets (the bucket box shows): the side tree lists them on top. */
+const listsBuckets = (p: Pane) => p.isRemote && p.el.classList.contains("has-buckets");
+
+function bucketRows(p: Pane): string {
+  const azure = p.profile()?.kind === "azure";
+  const head = `<div class="tree-head">${azure ? "Containers" : "Buckets"}<span>${p.buckets.length}</span></div>`;
+  bucketTop = true;
+  const rows = p.buckets
+    .map((b) =>
+      b.name === p.bucket
+        ? drawTree(p)
+        : `<button type="button" class="tree-row bucket" role="treeitem" aria-expanded="false" data-bucket="${esc(b.name)}" style="--d:0"><span class="tw">${icon("chevRight")}</span><span class="bucket-ico">${icon("bucket")}</span><span class="tn">${esc(b.name)}</span></button>`,
+    )
+    .join("");
+  bucketTop = false;
+  const add = treeHooks.canNewBucket(p)
+    ? `<button type="button" class="tree-row add" data-new-bucket="1" style="--d:0"><span class="tw"></span>${icon("plus")}<span class="tn">${azure ? "New container…" : "New bucket…"}</span></button>`
+    : "";
+  return head + rows + add;
+}
+
+/** Draws `p`'s folder tree into `el` (the pane's aside), when something it shows changed. */
+export function sideTree(p: Pane, el: HTMLElement) {
+  const withBuckets = listsBuckets(p);
+  const sig = `${rootOf(p)}|${p.cwd}|${folders(p).size}|${open.size}|${closed.size}|${withBuckets ? p.buckets.map((b) => b.name).join("/") : ""}`;
+  if (sideSig.get(el) === sig) return;
+  sideSig.set(el, sig);
+  if (!el.dataset.bound) {
+    el.dataset.bound = "1";
+    el.addEventListener("click", (ev) => {
+      const t = ev.target as HTMLElement;
+      const bucket = t.closest<HTMLElement>("[data-bucket]")?.dataset.bucket;
+      if (bucket !== undefined) return void treeHooks.selectBucket(p, bucket);
+      if (t.closest("[data-new-bucket]")) return void treeHooks.newBucket(p);
+      const tog = t.closest<HTMLElement>("[data-toggle]");
+      if (tog) {
+        setOpen(tog.dataset.toggle!, tog.closest(".tree-row")?.getAttribute("aria-expanded") !== "true");
+        sideSig.delete(el);
+        return sideTree(p, el);
+      }
+      const go = t.closest<HTMLElement>("[data-go]")?.dataset.go;
+      if (go !== undefined && go !== trim(p.cwd)) p.go(target(p, go));
+    });
+  }
+  for (const c of chainOf(p)) closed.delete(c.path);
+  el.innerHTML = withBuckets ? bucketRows(p) : drawTree(p) || `<p class="tree-empty">Folders you open show here.</p>`;
+  el.querySelector<HTMLElement>(".tree-row.here")?.scrollIntoView({ block: "nearest" });
 }
 
 /** ↑ opens the tree (⌘↑, Backspace and the ← button go up). */

@@ -24,14 +24,9 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
     desc: "An iPhone or iPad connected by cable as an account: its media area (photos and videos in DCIM, Downloads…) and the files of apps that share them. Copy both ways, preview, rename and delete. Plus every app's files, read-only, from a backup NoExplorer makes. The system pairs it: unlock it and tap Trust.",
   },
   {
-    key: "windows",
-    title: "More windows",
-    desc: "Open another window (⌘N, or right-click a folder → Open in new window), each with its own folders and remote views. Drag files from one window to another to copy them, as between panes. Windows that are open when you quit come back next time; the tray lists them.",
-  },
-  {
     key: "sync",
     title: "Sync folders",
-    desc: "Keep a folder on this computer and a folder on a server the same: pick both folders, when it runs (on changes here, every few minutes, at set times) and the rules (both ways or one way, files to skip) and what lives only on the server or only here. The newest edit wins; whatever is replaced or deleted is kept in Versions for 30 days. Runs while NoExplorer is in the menu bar / tray. The Sync button at the top right and ⌘K.",
+    desc: "Keep a folder on this computer and a folder on a server the same: pick both folders, when it runs (on changes here, every few minutes, at set times) and the rules (both ways or one way, files to skip) and what lives only on the server or only here. The newest edit wins; whatever is replaced or deleted is kept in Versions for 30 days. Runs while NoExplorer is in the menu bar / tray. The Sync button at the top right, the tray and ⌘K.",
   },
 ];
 
@@ -40,7 +35,6 @@ export function renderExperimental() {
   const g = app.settings.general;
   $("exp-list").innerHTML = EXPERIMENTS.map(
     (e) => `<label class="set-row"><span><b>${esc(e.title)}</b><small>${esc(e.desc)}</small></span>
-      ${e.key === "sync" && g.experimental?.sync ? `<button type="button" data-open-sync>Open…</button>` : ""}
       <input type="checkbox" class="switch" name="${e.key}"${g.experimental?.[e.key] ? " checked" : ""} /></label>`,
   ).join("");
 }

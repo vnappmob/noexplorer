@@ -1,6 +1,6 @@
 // Right-click / "⋯" menu. Items are action names handled by `paneAction` (actions.ts).
 
-import { paneAction, remoteName, TRASH_LABEL } from "./actions";
+import { canShare, canShareLink, paneAction, remoteName, TRASH_LABEL } from "./actions";
 import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
@@ -8,8 +8,8 @@ import { backupHere } from "./iphonebackup";
 import { syncMenu } from "./sync";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
-import { local, MAX_VIEWS, remote, remotes } from "./panes";
-import { app, exp } from "./state";
+import { local, remote } from "./panes";
+import { app } from "./state";
 import { $, esc } from "./util";
 
 type Item = [action: string, label: string, iconName: string];
@@ -31,20 +31,24 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
   // Two menus (DESIGN.md §9 F13): one for the selected items, one for the folder itself (a right-click on
   // empty space deselects). Each feature adds one row; the rest lives in ⌘K.
   if (sel.length) {
+    // Open · share · copy, then the transfer right below Copy path (design ref M1, 2026-12-06).
+    if (one?.dir) items.push(["open-dir", "Open folder", "folder"]);
+    if (one?.dir && !p.isRemote) items.push(["new-tab", "Open in new tab", "tabs"]);
+    if (one?.dir && !p.search && (!p.isRemote || p.bucket)) items.push(["new-window", "Open in new window", "window"]);
+    if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
+    if (one && !one.dir) items.push(["preview", "Quick look", "eye"], ["open", "Open with default app", "external"]);
+    if (!p.isRemote && one) items.push(["reveal", "Show in Finder / Explorer", "search"]);
+    // Share… = the system share sheet, both sides (remote items come to temp first); Share link… = a link
+    // that expires, one remote file.
+    if (canShare()) items.push(["share", "Share…", "share"]);
+    if (one && !one.dir && canShareLink(p)) items.push(["share-link", "Share link…", "link"]);
+    if (one && !one.dir && canManagePolicy(p)) items.push(["public-link", "Copy public link", "link"]);
+    if (one) items.push(["copy-path", "Copy path", "copy"]);
     items.push([
       "transfer",
       p.isRemote ? "Download to this computer" : `Upload to ${remoteName()}`,
       p.isRemote ? "arrowLeft" : "arrowRight",
     ]);
-    if (one?.dir) items.push(["open-dir", "Open folder", "folder"]);
-    if (one?.dir && exp("windows") && !p.search && (!p.isRemote || p.bucket))
-      items.push(["new-window", "Open in new window", "window"]);
-    if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
-    if (one && !one.dir) items.push(["preview", "Quick look", "eye"], ["open", "Open with default app", "external"]);
-    if (!p.isRemote && one) items.push(["reveal", "Show in Finder / Explorer", "search"]);
-    if (one && p.isRemote && !one.dir) items.push(["link", "Copy 7-day link", "link"]);
-    if (one && !one.dir && canManagePolicy(p)) items.push(["public-link", "Copy public link", "link"]);
-    if (one) items.push(["copy-path", "Copy path", "copy"]);
     // Search results come from many folders: folder-level actions belong to a folder view.
     if (!p.search) {
       items.push("-");
@@ -65,8 +69,8 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     items.push(["mkdir", "New folder", "folderPlus"], ["refresh", "Refresh", "refresh"]);
     if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
     items.push(["copy-path", "Copy folder path", "copy"]);
-    if (exp("windows") && (!p.isRemote || p.bucket))
-      items.push(["new-window", "Open this folder in a new window", "window"]);
+    if (!p.isRemote) items.push(["new-tab", "Open this folder in a new tab", "tabs"]);
+    if (!p.isRemote || p.bucket) items.push(["new-window", "Open this folder in a new window", "window"]);
     items.push("-", ["size", "Total size, subfolders included", "sigma"]);
     if (remote.bucket)
       items.push(["compare", p.isRemote ? "Compare with this computer…" : "Compare with remote…", "compare"]);
@@ -76,10 +80,8 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     // iPhone (experimental): every app's files come from a backup, shown in Backup/. Delete backup is in ⌘K.
     if (backupHere(p)) items.push("-", ["iphone-backup", "Back up iPhone to read app files…", "archive"]);
     if (p.isRemote) {
-      items.push("-");
-      if (remotes.length < MAX_VIEWS) items.push(["split", "Split view: another account below", "split"]);
-      if (remotes.length > 1) items.push(["close-view", "Close this view", "x"]);
-      if (canSpeedTest() && p.bucket) items.push(["speed-test", "Speed test…", "gauge"]);
+      // Split view / Close this view are on the remote tab's right-click menu (tabs.ts), not here.
+      if (canSpeedTest() && p.bucket) items.push("-", ["speed-test", "Speed test…", "gauge"]);
     }
   }
   draw(p, items, x, y, above);
@@ -90,13 +92,16 @@ const MAX_ROWS = 16;
 
 function draw(p: Pane, all: (Item | "-")[], x: number, y: number, above: boolean) {
   const m = $("ctx");
-  // Keep Delete (the last row) and drop from the middle-to-end otherwise; then tidy separators.
-  let rows = all.filter((it) => it !== "-").length;
-  const items = all.filter((it, i) => {
-    if (it === "-" || rows <= MAX_ROWS || it[0] === "delete" || i < 2) return true;
-    rows--;
-    return false;
-  });
+  // Too many rows: drop from the end (the least used: sync, folder tools) but keep Delete. Dropping from
+  // the top used to cut Share… and the links on panes with sync items.
+  let extra = all.filter((it) => it !== "-").length - MAX_ROWS;
+  const items = [...all];
+  for (let i = items.length - 1; i >= 0 && extra > 0; i--) {
+    const it = items[i];
+    if (it === "-" || it[0] === "delete") continue;
+    items.splice(i, 1);
+    extra--;
+  }
   while (items[0] === "-") items.shift();
   while (items.at(-1) === "-") items.pop();
   for (let i = items.length - 1; i > 0; i--) if (items[i] === "-" && items[i - 1] === "-") items.splice(i, 1);

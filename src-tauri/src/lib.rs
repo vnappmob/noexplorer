@@ -58,6 +58,7 @@ mod tray;
 mod util;
 mod webdav;
 mod windows;
+mod winstate;
 
 use tauri::{Manager, WindowEvent};
 
@@ -127,6 +128,10 @@ pub fn run() {
             sizes::setup(app.handle());
             devices::setup(app.handle());
             autostart::refresh(app.handle());
+            // The size and place it had last time (winstate.rs), before it's first drawn.
+            if let Some(w) = app.get_webview_window("main") {
+                winstate::restore(&w);
+            }
             // Login starts run hidden; an update relaunch reuses that argument, so it asks to show.
             if std::env::args().any(|a| a == HIDDEN_ARG) && !tray::take_relaunch_marker(app.handle()) {
                 tray::hide_main(app.handle());
@@ -139,6 +144,12 @@ pub fn run() {
                 // The main window's close button → hide to the tray (transfers keep running), unless
                 // disabled in Settings. With other windows open it only hides too: they still need
                 // the app. Other windows close for real (windows.rs).
+                // Quick look open: the close button means "back", so it closes the preview only.
+                WindowEvent::CloseRequested { api, .. } if windows::has_preview(window.label()) => {
+                    api.prevent_close();
+                    let to = tauri::EventTarget::webview_window(window.label());
+                    let _ = tauri::Emitter::emit_to(app, to, "close-preview", ());
+                }
                 WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                     let others = app.webview_windows().keys().any(|l| windows::is_extra(l));
                     if others || app.state::<state::AppState>().settings().general.run_in_background {
@@ -150,6 +161,7 @@ pub fn run() {
                 WindowEvent::CloseRequested { .. } if windows::is_extra(window.label()) => {
                     windows::closed(app, window.label());
                 }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => winstate::track(window),
                 WindowEvent::Destroyed if windows::is_extra(window.label()) => {
                     tray::windows_changed(app);
                     // The last window closed while the main one was hidden and background running is off.
@@ -165,6 +177,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             config::get_settings,
             windows::open_window,
+            windows::preview_open,
+            dragout::share_local,
             windows::restore_windows,
             windows::set_title,
             windows::window_at,

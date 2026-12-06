@@ -16,6 +16,7 @@ export const app = {
       remote_sizes: false,
       experimental: {} as Experimental,
       speed_limit_kbps: 0,
+      open_in_app: { image: true, video: true, pdf: true },
     },
   } as Settings,
   /** iPhones / iPads (experimental): connected, or with a backup here (devices.rs). */

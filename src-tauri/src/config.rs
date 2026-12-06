@@ -66,6 +66,8 @@ pub struct Profile {
     pub project: String,
     /// SFTP: a private key file (`ssh -i`), when it isn't one ssh finds on its own.
     pub key_file: String,
+    /// Identity color on the remote tab (a name like "violet"; "" = assigned by the UI).
+    pub color: String,
 }
 
 impl Default for Profile {
@@ -84,6 +86,7 @@ impl Default for Profile {
             cert_pin: String::new(),
             project: String::new(),
             key_file: String::new(),
+            color: String::new(),
         }
     }
 }
@@ -105,6 +108,25 @@ pub struct General {
     pub experimental: Experimental,
     /// Transfer speed cap in KB/s (0 = no limit). Applies to every transfer.
     pub speed_limit_kbps: u64,
+    /// Which file kinds a double-click / Enter opens in the app's own preview (else the OS default app).
+    pub open_in_app: OpenInApp,
+}
+
+/// Per file kind: open in NoExplorer's preview (true) or the system's default app (false). Only the
+/// kinds the preview shows well are listed; more join as the preview learns them. Mirrors `OpenInApp`
+/// in `src/types.ts`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct OpenInApp {
+    pub image: bool,
+    pub video: bool,
+    pub pdf: bool,
+}
+
+impl Default for OpenInApp {
+    fn default() -> Self {
+        Self { image: true, video: true, pdf: true }
+    }
 }
 
 impl Default for General {
@@ -116,6 +138,7 @@ impl Default for General {
             remote_sizes: false,
             experimental: Experimental::default(),
             speed_limit_kbps: 0,
+            open_in_app: OpenInApp::default(),
         }
     }
 }
@@ -133,8 +156,6 @@ pub struct Experimental {
     pub iphone: bool,
     /// Two-way sync pairs with triggers: folder changes, every N minutes, daily times (sync.rs).
     pub sync: bool,
-    /// More windows, each with its own folders; drag between them (windows.rs).
-    pub windows: bool,
 }
 
 /// Everything in `config.json`. Mirrors `Settings` in `src/types.ts`.

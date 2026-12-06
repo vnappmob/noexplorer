@@ -2,6 +2,7 @@
 // `paneAction` maps the context-menu / palette action names to these.
 
 import { newWindow } from "./windows";
+import { openTab } from "./localtabs";
 import { compress, extract } from "./archives";
 import { syncAction } from "./sync";
 import { backUp, deleteBackup } from "./iphonebackup";
@@ -21,7 +22,7 @@ import { openPreview } from "./preview";
 import { copyPath } from "./palette";
 import { app } from "./state";
 import type { Item, SizeInfo } from "./types";
-import { askText, confirmAsk, fail, fmtSize, plural, store, toast } from "./util";
+import { askChoice, askText, confirmAsk, fail, fmtSize, plural, store, toast } from "./util";
 
 /**
  * Copies `items` from `from` to `to`: local → remote uploads, remote → local downloads, and
@@ -86,11 +87,60 @@ export async function openItem(p: Pane, e: Item) {
   }
 }
 
-export async function copyLink(p: Pane, e: Item) {
+/** Providers that make links, and the longest a link may last: S3 (and GCS) sign for at most 7 days. */
+function linkDays(p: Pane): number {
+  const kind = p.profile()?.kind ?? "s3";
+  if (kind === "s3") return 7;
+  return ["azure", "nextcloud", "onedrive"].includes(kind) ? 30 : 0;
+}
+/** Share…: the system share sheet (AirDrop, Mail, Messages…), on both sides; macOS for now (dragout.rs). */
+export const canShare = () => navigator.userAgent.includes("Mac");
+/** Share link…: a link that expires, on providers that make links. */
+export const canShareLink = (p: Pane) => p.isRemote && linkDays(p) > 0;
+
+/** Remote items are fetched into the temp folder first, as for dragging out: no more than this. */
+const SHARE_MAX = 200 * 1024 * 1024;
+
+/** Share…: `items` to the share sheet at the pointer. Remote ones are downloaded to temp first
+ *  (`drag_out_prepare`, wiped at launch), since the sheet only takes files that exist. */
+export async function shareItems(p: Pane, items: Item[]) {
+  if (!items.length) return;
   try {
-    const url = await invoke<string>("presign", { ...p.where(), key: e.key, secs: 7 * 24 * 3600, inline: false });
+    let paths = items.map((e) => e.key);
+    if (p.isRemote) {
+      // Folder sizes are usually unknown here; the backend checks their real total after listing them.
+      if (items.reduce((s, e) => s + (e.dir ? 0 : e.size), 0) > SHARE_MAX)
+        return toast("Over 200 MB to share: download it first, or use Share link…", true);
+      toast(`Getting ${items.length === 1 ? `“${items[0].name}”` : plural(items.length, "item")} ready to share…`);
+      paths = await invoke<string[]>("drag_out_prepare", { ...p.where(), keys: paths });
+    }
+    await invoke("share_local", { paths });
+  } catch (err) {
+    fail(err);
+  }
+}
+
+/** Share link…: pick how long the link lasts, then copy it (presigned on S3/Azure, a server share elsewhere). */
+export async function shareLink(p: Pane, e: Item) {
+  const max = linkDays(p);
+  const options = [
+    { label: "1 hour", value: "3600" },
+    { label: "1 day", value: "86400" },
+    { label: "7 days", value: "604800" },
+    ...(max >= 30 ? [{ label: "30 days", value: "2592000" }] : []),
+  ];
+  const picked = await askChoice("Anyone with the link can download it until it expires.", {
+    title: `Share a link to “${e.name}”`,
+    okLabel: "Copy link",
+    options,
+    pick: store.get("shareSecs") ?? "604800",
+  });
+  if (!picked) return;
+  store.set("shareSecs", picked);
+  try {
+    const url = await invoke<string>("presign", { ...p.where(), key: e.key, secs: +picked, inline: false });
     await navigator.clipboard.writeText(url);
-    toast("Link copied (expires in 7 days)");
+    toast(`Link copied (expires in ${options.find((o) => o.value === picked)!.label})`);
   } catch (err) {
     fail(err);
   }
@@ -121,18 +171,19 @@ export async function trashLocal(list = local.selectedItems()) {
 export async function deleteRemote(v: Pane = remote, list = v.selectedItems()) {
   if (!list.length) return;
   const dirs = list.filter((e) => e.dir).length;
-  const what = list.length === 1 ? `"${list[0].name}"` : plural(list.length, "item");
+  const what = list.length === 1 ? `“${list[0].name}”` : plural(list.length, "item");
+  // The question is the title, with the account named as on its tab (design ref H3).
   const ok = await confirmAsk(
-    `Delete ${what} from ${remoteName(v)}?${dirs ? "\nFolders are deleted with everything inside them." : ""}`,
+    `${dirs ? "Folders are deleted on the server with everything inside them." : "Deleted on the server."} This can’t be undone.`,
     {
-      title: "Delete",
+      title: `Delete ${what} from ${remoteName(v)}?`,
       danger: true,
       okLabel: "Delete",
       cancelLabel: "Cancel",
     },
   );
   if (!ok) return;
-  // A background job (progress in the activity card); the rows stay, dimmed, until it's done and
+  // A background job (progress in the transfer ring); the rows stay, dimmed, until it's done and
   // the folder refreshes (jobs.ts).
   const keys = list.map((e) => e.key);
   keys.forEach((k) => v.pending.add(k));
@@ -226,9 +277,11 @@ export function paneAction(p: Pane, act: string) {
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),
     "new-window": () => newWindow({ pane: p, dir: one?.dir ? one.key : p.cwd }),
+    "new-tab": () => !p.isRemote && openTab(one?.dir ? one.key : p.cwd),
     "show-in-folder": () => one && showInFolder(p, one),
     "end-search": () => p.load(),
-    link: () => one && copyLink(p, one),
+    share: () => canShare() && shareItems(p, sel),
+    "share-link": () => one && !one.dir && canShareLink(p) && shareLink(p, one),
     "iphone-backup": () => backUp(p),
     "iphone-delete-backup": () => deleteBackup(p),
     "public-link": () => one && copyPublicLink(p, one),

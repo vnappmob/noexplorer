@@ -2,14 +2,15 @@
 
 import { deleteRemote, openItem, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
-import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggleBar, toggleFull } from "./preview";
+import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggleBar } from "./preview";
 import { openSettings, splitView } from "./settings";
 import { copyPath, editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
 import { back } from "./history";
-import { exp } from "./state";
 import { $ } from "./util";
 import { newWindow } from "./windows";
+import { expand, type Side } from "./tabs";
+import { closesTab, closeTab, cycleTab, nthTab, reopenTab, tabCount } from "./localtabs";
 
 const IS_MAC = navigator.userAgent.includes("Mac");
 
@@ -25,18 +26,23 @@ function onKey(ev: KeyboardEvent) {
     else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") previewStep(1);
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") previewStep(-1);
     else if (ev.key === "F5" || (mod && ev.key === "Enter")) item && transfer(pv.pane, [item]);
-    else if (!mod && (ev.key === "h" || ev.key === "H")) toggleBar();
-    else if (!mod && (ev.key === "f" || ev.key === "F")) void toggleFull();
+    // F hides the toolbar (H still does); real full screen is the window's green button / ⌃⌘F.
+    else if (!mod && /^[fhFH]$/.test(ev.key)) toggleBar();
     else if (!mod && (ev.key === "z" || ev.key === "Z")) toggleActual();
     else return;
     ev.preventDefault();
     return;
   }
 
+  // ⌃⌘← / ⌃⌘→ expand this computer / the remote, ⌃⌘↓ both side by side (tabs.ts).
+  if (ev.ctrlKey && ev.metaKey && !inInput) {
+    const to = { ArrowLeft: "local", ArrowRight: "remote", ArrowDown: "" }[ev.key] as Side | undefined;
+    if (to !== undefined) return (ev.preventDefault(), expand(to));
+  }
   if (mod && ev.key === ",") return (ev.preventDefault(), openSettings());
   if (mod && ev.key === "r") return (ev.preventDefault(), active.load(true));
   if (mod && ev.key === "k") return (ev.preventDefault(), openPalette());
-  if (mod && ev.key.toLowerCase() === "n" && !ev.shiftKey && exp("windows")) return (ev.preventDefault(), newWindow());
+  if (mod && ev.key.toLowerCase() === "n" && !ev.shiftKey) return (ev.preventDefault(), newWindow());
   if (mod && ev.key === "l") return (ev.preventDefault(), editPath(active));
   // ⌥⌘C copies the folder's path (the path bar has no copy button, DESIGN.md §4.2).
   if (mod && ev.altKey && ev.code === "KeyC" && !inInput) return (ev.preventDefault(), copyPath(active));
@@ -49,9 +55,16 @@ function onKey(ev: KeyboardEvent) {
   }
   // Back up a level: ⌘[ goes up and restores the folder as it was left (history.ts).
   if (mod && ev.key === "[") return (ev.preventDefault(), back(active));
+  // This computer's tabs (W4): ⌃Tab / ⌃⇧Tab, ⌘1…⌘9, ⌘⇧T reopens the last closed one.
+  if (ev.key === "Tab" && ev.ctrlKey && tabCount() > 1) return (ev.preventDefault(), cycleTab(ev.shiftKey ? -1 : 1));
+  if (mod && !ev.altKey && !ev.shiftKey && /^[1-9]$/.test(ev.key) && tabCount() > 1)
+    return (ev.preventDefault(), nthTab(Number(ev.key)));
+  if (mod && ev.shiftKey && ev.key.toLowerCase() === "t") return (ev.preventDefault(), reopenTab());
   if (ev.key === "Tab" && !inInput) return (ev.preventDefault(), cyclePane(ev.shiftKey));
-  // Remote views (ADR-029): ⌘\ splits the focused view, ⌘W closes it (never the last one).
+  // Remote views (ADR-029): ⌘\ splits the focused view, ⌘W closes it (never the last one). On this
+  // computer's side ⌘W closes the tab instead (W4).
   if (mod && ev.key === "\\") return (ev.preventDefault(), splitView(remote));
+  if (mod && ev.key.toLowerCase() === "w" && closesTab()) return (ev.preventDefault(), closeTab());
   if (mod && ev.key.toLowerCase() === "w" && remotes.length > 1) return (ev.preventDefault(), closeView(remote));
   if (inInput) {
     if (ev.key === "Escape" || ev.key === "ArrowDown") {

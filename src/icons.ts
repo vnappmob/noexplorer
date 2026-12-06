@@ -36,10 +36,16 @@ export const ICONS: Record<string, string> = {
   sliders: svg(
     '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   ),
+  eyeOff: svg(
+    '<path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/>',
+  ),
   eye: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   external: svg('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>'),
   link: svg(
     '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  ),
+  share: svg(
+    '<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>',
   ),
   trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'),
   check: svg('<path d="m5 12 5 5L20 7"/>'),
@@ -81,7 +87,6 @@ export const ICONS: Record<string, string> = {
   sun: svg(
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   ),
-  // Large faint watermarks that tell the panes apart at a glance (styles.css .mark).
   lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   bolt: svg('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
@@ -94,9 +99,8 @@ export const ICONS: Record<string, string> = {
   filter: svg('<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z"/>'),
   swap: svg('<path d="M4 9h15l-4-4M20 15H5l4 4"/>'),
   window: svg('<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/>'),
+  tabs: svg('<path d="M3 19V8a2 2 0 0 1 2-2h4.5a2 2 0 0 1 2 2v1H19a2 2 0 0 1 2 2v8"/><path d="M2 19h20"/>'),
   laptop: svg('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>'),
-  markComputer: `<svg class="mark-svg" viewBox="0 0 230 200" fill="none" aria-hidden="true"><rect x="22" y="14" width="186" height="124" rx="14" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".09" stroke-width="3"/><rect x="38" y="30" width="154" height="92" rx="6" fill="currentColor" fill-opacity=".03"/><path d="M96 138v26M134 138v26" stroke="currentColor" stroke-opacity=".09" stroke-width="3"/><rect x="72" y="164" width="86" height="10" rx="5" fill="currentColor" fill-opacity=".07"/></svg>`,
-  markCloud: `<svg class="mark-svg" viewBox="0 0 24 16" fill="none" aria-hidden="true"><path d="M6.5 15a5 5 0 1 1 .9-9.9A6 6 0 0 1 18.5 7a4 4 0 0 1-1 8z" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".12" stroke-width=".22"/></svg><svg class="mark-svg mark-mini" viewBox="0 0 24 16" fill="none" aria-hidden="true"><path d="M6.5 15a5 5 0 1 1 .9-9.9A6 6 0 0 1 18.5 7a4 4 0 0 1-1 8z" fill="currentColor" fill-opacity=".06"/></svg>`,
 };
 
 export const icon = (name: string) => ICONS[name] ?? "";

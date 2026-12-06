@@ -24,7 +24,9 @@ import { transfer } from "./actions";
 import { moveItems } from "./fileops";
 import { closeFolded, folded, foldedOpen, openFolded, type Pane } from "./pane";
 import { local, paneOf } from "./panes";
-import { activeProfile, exp, profileOf } from "./state";
+import { collapsedTab, expand, paneOfTab } from "./tabs";
+import { ltabAt, selectTab } from "./localtabs";
+import { activeProfile, profileOf } from "./state";
 import type { Item } from "./types";
 import { icon } from "./icons";
 import { $, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
@@ -39,6 +41,12 @@ function dropTargetAt(x: number, y: number): DropTarget | null {
     const dir = folded.paths[+mi.dataset.i!];
     return dir === undefined ? null : { pane: folded.pane, dir, el: mi };
   }
+  // Another tab of this computer (W4): drops go into its folder.
+  const lt = ltabAt(el);
+  if (lt) return { pane: local, dir: lt.path, el: lt.el };
+  // A tab (v2, V4): drops go into the folder its side shows.
+  const tabPane = paneOfTab(el);
+  if (tabPane) return { pane: tabPane, dir: tabPane.cwd, el: el!.closest(".tab-seg") ?? el!.closest(".side-tab") };
   const paneEl = el?.closest<HTMLElement>(".pane");
   if (!paneEl) return null;
   const pane = paneOf(paneEl);
@@ -59,6 +67,10 @@ function dropTargetAt(x: number, y: number): DropTarget | null {
 let highlighted: Element[] = [];
 let ellTimer = 0;
 let ellAt: Element | null = null;
+let tabTimer = 0;
+let tabAt: Element | null = null;
+let ltabTimer = 0;
+let ltabHeld: Element | null = null;
 function highlight(t: DropTarget | null) {
   highlighted.forEach((e) => e.classList.remove("drop-target", "drop-pane"));
   highlighted = [];
@@ -71,6 +83,21 @@ function highlight(t: DropTarget | null) {
     if (onEll) ellTimer = window.setTimeout(() => openFolded(t!.pane, onEll as HTMLElement, true), 600);
   }
   if (!onEll && !inMenu && folded.byDrag) closeFolded();
+  // Holding over a collapsed tab for 600 ms (the same beat as "…") shows both sides, so the drop
+  // can go into the right folder; they stay side by side after the drag (V4).
+  const onTab = collapsedTab(t?.el ?? null);
+  if (onTab !== tabAt) {
+    clearTimeout(tabTimer);
+    tabAt = onTab;
+    if (onTab) tabTimer = window.setTimeout(() => expand(""), 600);
+  }
+  // Held over another tab of this computer for 600 ms: that tab opens, to drop inside one of its folders.
+  const onLtab = t?.el?.closest<HTMLElement>(".ltab") ?? null;
+  if (onLtab !== ltabHeld) {
+    clearTimeout(ltabTimer);
+    ltabHeld = onLtab;
+    if (onLtab) ltabTimer = window.setTimeout(() => ((ltabHeld = null), selectTab(Number(onLtab.dataset.i))), 600);
+  }
   if (!t) return;
   t.pane.el.classList.add("drop-pane");
   highlighted.push(t.pane.el);
@@ -184,7 +211,7 @@ function endDrag() {
 function setupInternalDrag() {
   document.addEventListener("mousemove", (ev) => {
     if (!drag || drag.out) return;
-    if (drag.active && exp("windows")) {
+    if (drag.active) {
       // Other windows first: past the edge, ask which window is there (4); none → drag-out (3).
       const edge = edgeDistance(ev);
       if (edge < 0) return crossMove(ev);
@@ -226,8 +253,6 @@ function setupInternalDrag() {
     else if (!d.active && d.collapseTo >= 0) d.from.selectIndex(d.collapseTo);
   });
   // WebKit keeps sending moves past the window edge while the button is down; this covers it if not.
-  // With more windows, the moves decide (another window, or out to other apps).
-  document.addEventListener("mouseleave", () => void (exp("windows") || dragOut()));
   window.addEventListener("blur", () => {
     if (drag?.over) crossLeave(drag);
     if (!drag?.out) endDrag();

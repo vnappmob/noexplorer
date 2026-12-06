@@ -1,7 +1,10 @@
 // Transfers UI, driven by `"job"` events from the backend (src-tauri/src/jobs.rs):
-// - the activity card (#activity): the current transfer at a glance; click to expand the full list;
+// - the transfer ring (#hub, v2 K7): one progress ring in the middle of the tab row while anything
+//   runs, failed or waits to resume. Hover (~300 ms) or click opens the transfers panel (#activity)
+//   from the ring's center and greys the panes below; each job there shows its route, and a click
+//   on either end opens that folder in its pane (what the old lanes did);
 // - the transfer beam (#beam): an animated arc from the source pane to the destination's path bar
-//   while anything is running, and a pulsing ring on the destination crumb.
+//   while the panes show both folders, and a pulsing ring on the destination crumb.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -9,45 +12,35 @@ import { icon } from "./icons";
 import { local, remotes } from "./panes";
 import { openRemote } from "./settings";
 import { profileOf } from "./state";
+import { accountColorVars } from "./colors";
+import { expand, expandedSide } from "./tabs";
 import type { Pane } from "./pane";
 import type { JobEvent, PendingJob } from "./types";
 import { $, esc, fail, fmtSize, plural, toast } from "./util";
 
-type JobView = JobEvent & { speed: number; lastBytes: number; lastAt: number };
+type JobView = JobEvent & { speed: number; lastBytes: number; lastAt: number; endedAt?: number };
 
 const jobs = new Map<string, JobView>();
-const HIDE_AFTER = 8000; // ms after the last transfer finishes
+const HIDE_AFTER = 4000; // ms the ring shows ✓ after the last transfer finishes
+const KEEP_DONE = 10 * 60_000; // finished (not failed) jobs leave the panel after 10 minutes
 
 /** Transfers still running (the updater asks before restarting over them). */
 export const activeJobCount = () => [...jobs.values()].filter((j) => j.status === "running").length;
 
 /** Jobs that work on items inside one remote (delete, move, duplicate): counted in items, not
- * bytes, and nothing moves between panes (no beam, no lane). */
+ * bytes, and nothing moves between panes (no beam). */
 const ITEM_JOBS: Record<string, [doing: string, done: string]> = {
   delete: ["Deleting", "Deleted"],
   move: ["Moving", "Moved"],
   dup: ["Duplicating", "Duplicated"],
 };
 const isItemJob = (j: { kind: string }) => j.kind in ITEM_JOBS;
-/** Jobs that make something next to their items (zip, unzip): no beam, no lane. */
+/** Jobs that make something next to their items (zip, unzip): no beam. */
 const isInPlace = (j: { kind: string }) => j.kind === "zip" || j.kind === "unzip";
-/** Where an in-place job works: its local folder, or bucket/folder on a remote. */
-const placeOf = (j: JobView) => (j.account ? `${j.bucket}/${j.prefix}` : (j.local_dir ?? ""));
-
 const pct = (j: JobView) => {
   const [done, total] = isItemJob(j) ? [j.files_done, j.files_total] : [j.bytes_done, j.bytes_total];
   return total ? (done / total) * 100 : j.status === "done" ? 100 : 0;
 };
-const whereOf = (j: JobView) =>
-  isItemJob(j)
-    ? `in ${j.bucket}/${j.prefix}`
-    : isInPlace(j)
-      ? `in ${placeOf(j)}`
-      : j.kind === "sync"
-        ? `${j.local_dir ?? ""} ⇄ ${j.bucket}/${j.prefix}`
-        : j.kind === "down" || j.kind === "backup"
-          ? `→ ${j.local_dir ?? ""}`
-          : `→ ${j.bucket}/${j.prefix}`;
 const ICON: Record<string, string> = {
   backup: "archive",
   up: "arrowUp",
@@ -111,85 +104,232 @@ function renderResume() {
 /** At startup: offer to resume transfers the app was closed (or crashed) in the middle of. */
 export async function checkInterrupted() {
   interrupted = await invoke<PendingJob[]>("interrupted_jobs").catch(() => []);
+  // Nothing else says so at launch: open the panel once so the Resume question is seen.
+  if (interrupted.length) pinned = true;
   scheduleRender();
 }
 
-// ---------- activity card ----------
+// ---------- the transfer ring ----------
 
-let hideTimer = 0;
+const RING_C = 2 * Math.PI * 10; // the ring's circumference (r = 10 in a 24 × 24 box)
 
-function renderCard() {
-  const all = [...jobs.values()].reverse(); // newest first
-  const card = $("activity");
-  renderResume();
-  $("act-top").hidden = !all.length;
-  if (!all.length) {
-    card.hidden = !interrupted.length;
-    document.body.classList.toggle("has-activity", !!interrupted.length);
-    return;
-  }
+/** The ring's look: state, overall %, the icon in its middle and the words beside it. */
+function ringState(all: JobView[]) {
   const running = all.filter((j) => j.status === "running");
-  const focus = running[0] ?? all[0];
-  const others = running.length > 1 ? `+${running.length - 1} more` : "";
-  const ico =
-    focus.status === "running"
-      ? icon(ICON[focus.kind] ?? "arrowDown")
-      : focus.status === "done"
-        ? icon("check")
-        : icon("x");
-  $("act-top").className = `${focus.status}${focus.paused ? " paused" : ""}`;
-  $("act-top").innerHTML = `
-    <span class="act-ico ${focus.status}">${ico}</span>
-    <div class="act-main">
-      <div class="act-line">
-        <span class="act-name">${esc(focus.label)}</span>
-        <span class="act-where">${esc(whereOf(focus))}</span>
-        <span class="act-num">${esc(numbersOf(focus))}</span>
-      </div>
-      <div class="bar2"><i style="width:${pct(focus).toFixed(1)}%"></i></div>
-    </div>
-    ${others ? `<span class="act-more">${others}</span>` : ""}
-    ${pauseBtn(focus)}${
-      focus.status === "running"
-        ? `<button class="ib" data-cancel="${focus.id}" title="Cancel" aria-label="Cancel transfer">${icon("x")}</button>`
-        : `<button class="ib" data-dismiss="1" title="Dismiss" aria-label="Dismiss">${icon("x")}</button>`
-    }`;
-  card.hidden = false;
-  document.body.classList.add("has-activity");
-
-  clearTimeout(hideTimer);
-  if (!running.length && $("act-list").hidden) {
-    hideTimer = window.setTimeout(() => {
-      $("activity").hidden = true;
-      document.body.classList.remove("has-activity");
-    }, HIDE_AFTER);
+  const failed = all.filter((j) => j.status === "error");
+  // Overall progress by bytes (item jobs by items), over what's still running.
+  let done = 0;
+  let total = 0;
+  for (const j of running) {
+    const [d, t] = isItemJob(j) ? [j.files_done, j.files_total] : [j.bytes_done, j.bytes_total];
+    done += d;
+    total += t;
   }
-  if (!$("act-list").hidden) renderList(all);
+  const p = total ? (done / total) * 100 : 0;
+  const pctTxt = `${Math.floor(p)}%`;
+  if (failed.length) return { st: "err", pct: running.length ? p : 100, ico: "x", txt: `${failed.length} failed` };
+  if (running.length) {
+    if (running.every((j) => j.paused)) return { st: "paused", pct: p, ico: "pause", txt: "Paused" };
+    const kinds = new Set(running.map((j) => j.kind));
+    const ico =
+      kinds.size === 1
+        ? (ICON[running[0].kind] ?? "arrowDown")
+        : [...kinds].every((k) => k === "up" || k === "down")
+          ? "swap"
+          : "refresh";
+    return { st: "running", pct: p, ico, txt: running.length > 1 ? `${running.length} · ${pctTxt}` : pctTxt };
+  }
+  if (interrupted.length) return { st: "warn", pct: 100, ico: "alert", txt: `${interrupted.length} to resume` };
+  return { st: "done", pct: 100, ico: "check", txt: "Done" };
 }
 
-function renderList(all = [...jobs.values()].reverse()) {
-  $("jobs-list").innerHTML = all
-    .map((j) => {
-      const err = j.error ? `<div class="meta err">${esc(j.error)}</div>` : "";
-      const ctl =
-        j.status === "running"
-          ? `${pauseBtn(j)}<button class="ib" data-cancel="${j.id}" title="Cancel" aria-label="Cancel">${icon("x")}</button>`
-          : j.kind === "down" && j.dest && j.files_done
-            ? `<button data-reveal="${esc(j.dest)}">Show</button>`
+const ringHtml = (st: string, pct: number, ico: string) =>
+  `<span class="ring ${st}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="t" cx="12" cy="12" r="10"/><circle class="a" cx="12" cy="12" r="10" stroke-dasharray="${((RING_C * Math.min(100, pct)) / 100).toFixed(1)} ${RING_C.toFixed(1)}"/></svg><span class="ring-ico">${icon(ico)}</span></span>`;
+
+let hideTimer = 0;
+/** The ring stays until this time after everything finished (then hides, unless the panel is open). */
+let showUntil = 0;
+
+function renderHub() {
+  const now = Date.now();
+  // Finished jobs leave after a while; failed ones stay until retried or dismissed.
+  for (const [id, j] of jobs)
+    if ((j.status === "done" || j.status === "cancelled") && j.endedAt && now - j.endedAt > KEEP_DONE) jobs.delete(id);
+  const all = [...jobs.values()].reverse(); // newest first
+  renderResume();
+  const st = ringState(all);
+  const busy = st.st === "running" || st.st === "paused" || st.st === "err" || st.st === "warn";
+  const hub = $("hub");
+  clearTimeout(hideTimer);
+  const show = busy || now < showUntil || isOpen();
+  hub.hidden = !show;
+  if (!show) return closePanel(true);
+  if (!busy && !isOpen()) hideTimer = window.setTimeout(scheduleRender, Math.max(0, showUntil - now) + 20);
+  hub.className = `hub ${st.st}`;
+  hub.innerHTML = `${ringHtml(st.st, st.pct, st.ico)}<span class="hub-n">${esc(st.txt)}</span>`;
+  hub.title = `Transfers: ${st.txt}`;
+  if (isOpen()) renderList(all);
+}
+
+/** One end of a job's route; a click opens that folder in its pane. */
+type Place = { local?: string; account?: string; bucket?: string; prefix?: string };
+
+const placeHtml = (pl: Place, i: number) => {
+  if (pl.local != null)
+    return `<button class="jp" data-place="${i}" title="Show in This computer">${icon("desktop")}<span><bdi>${esc(pl.local)}</bdi></span></button>`;
+  const prof = profileOf(pl.account ?? null);
+  const name = prof?.name ?? "Remote";
+  const where = `${pl.bucket ?? ""}${pl.bucket && pl.prefix ? "/" : ""}${pl.prefix ?? ""}`;
+  return `<button class="jp acc" data-place="${i}" title="Show in ${esc(name)}" style="${prof ? accountColorVars(prof) : ""}"><i class="jp-dot"></i><span><bdi>${esc(name)}${where ? ` · ${esc(where)}` : ""}</bdi></span></button>`;
+};
+
+/** A job's route: [from, to] (to may be missing for jobs that work in one place). */
+function route(j: JobView): [Place, Place?] {
+  const remote = { account: j.account ?? undefined, bucket: j.bucket ?? undefined, prefix: j.prefix ?? undefined };
+  if (isItemJob(j)) return [remote];
+  if (isInPlace(j)) return [j.account ? remote : { local: j.local_dir ?? "" }];
+  if (j.kind === "up") return [{ local: j.src_dir ?? "" }, remote];
+  if (j.kind === "down") return [remote, { local: j.local_dir ?? "" }];
+  if (j.kind === "backup") return [remote, { local: j.local_dir ?? "" }];
+  if (j.kind === "sync") return [{ local: j.local_dir ?? "" }, remote];
+  return [
+    { account: j.src_account ?? undefined, bucket: j.src_bucket ?? undefined, prefix: j.src_dir ?? undefined },
+    remote,
+  ];
+}
+
+/** Where each place button of the open panel goes (data-place index → place). */
+let placeBtns: Place[] = [];
+
+function openPlace(pl: Place) {
+  closePanel();
+  if (pl.local != null) {
+    if (expandedSide() === "remote") expand("");
+    local.go(pl.local);
+    return;
+  }
+  if (expandedSide() === "local") expand("");
+  if (pl.account && pl.bucket != null) openRemote(pl.account, pl.bucket, pl.prefix ?? "");
+}
+
+function renderList(all: JobView[]) {
+  placeBtns = [];
+  const running = all.filter((j) => j.status === "running");
+  const sum = [
+    running.filter((j) => !j.paused).length && `${running.filter((j) => !j.paused).length} running`,
+    running.filter((j) => j.paused).length && `${running.filter((j) => j.paused).length} paused`,
+    all.filter((j) => j.status === "error").length && `${all.filter((j) => j.status === "error").length} failed`,
+  ].filter(Boolean);
+  $("jobs-sum").textContent = sum.join(" · ") || (all.length ? "All done" : "");
+  $("jobs-pause-all").hidden = !running.some((j) => !j.paused && !!pauseBtn(j));
+  $("jobs-clear").hidden = !all.some((j) => j.status !== "running");
+  $("jobs-list").innerHTML =
+    all
+      .map((j) => {
+        const st = j.status === "error" ? "err" : j.status === "running" ? (j.paused ? "paused" : "running") : "done";
+        const ico =
+          j.status === "error"
+            ? "x"
+            : j.status === "running"
+              ? j.paused
+                ? "pause"
+                : (ICON[j.kind] ?? "arrowDown")
+              : j.status === "done"
+                ? "check"
+                : "x";
+        const err = j.error ? `<div class="meta err">${esc(j.error)}</div>` : "";
+        const ctl =
+          j.status === "running"
+            ? `${pauseBtn(j)}<button class="ib" data-cancel="${j.id}" title="Cancel" aria-label="Cancel">${icon("x")}</button>`
+            : `${j.kind === "down" && j.dest && j.files_done ? `<button class="t" data-reveal="${esc(j.dest)}">Show</button>` : ""}<button class="ib" data-forget="${j.id}" title="Remove from the list" aria-label="Remove from the list">${icon("x")}</button>`;
+        const files =
+          j.status === "running" && j.files_total && !isItemJob(j)
+            ? `${j.files_done.toLocaleString()} / ${plural(j.files_total, "file")} · `
             : "";
-      // Running transfers count files here; a finished one says it in numbersOf ("Done · 3 files").
-      const files =
-        j.status === "running" && j.files_total && !isItemJob(j)
-          ? `${j.files_done.toLocaleString()} / ${plural(j.files_total, "file")} · `
-          : "";
-      return `<div class="job ${j.status}${j.paused ? " paused" : ""}">
-        <span class="label">${icon(ICON[j.kind] ?? "arrowDown")}${esc(j.label)}<small class="where">${esc(whereOf(j))}</small></span>
-        <span class="ctl">${ctl}</span>
-        <div class="bar2"><i style="width:${pct(j).toFixed(1)}%"></i></div>
-        <div class="meta">${files}${esc(numbersOf(j))}</div>${err}
-      </div>`;
-    })
-    .join("");
+        const [from, to] = route(j);
+        const places = [from, to].filter(Boolean) as Place[];
+        const btns = places.map((pl) => placeHtml(pl, placeBtns.push(pl) - 1));
+        const routeHtml =
+          btns.length === 2
+            ? `${btns[0]}<span class="jr-to">${icon(j.kind === "sync" ? "swap" : "arrowRight")}</span>${btns[1]}`
+            : `<span class="jr-in">in</span>${btns[0]}`;
+        return `<div class="job ${j.status}${j.paused ? " paused" : ""}">
+          ${ringHtml(st, pct(j), ico)}
+          <div class="jh"><b>${esc(j.label)}</b><span class="meta">${files}${esc(numbersOf(j))}</span></div>
+          <span class="ctl">${ctl}</span>
+          <div class="jr">${routeHtml}</div>
+          <div class="bar2"><i style="width:${pct(j).toFixed(1)}%"></i></div>${err}
+        </div>`;
+      })
+      .join("") || `<div class="jobs-none">No transfers</div>`;
+}
+
+// ---------- opening the panel ----------
+//
+// Hover the ring ~300 ms to peek (leaving closes it again), click to pin it open until a click
+// outside or Esc. Open, the panes below are greyed (look, don't touch) and the tab row stays clear.
+
+let peek = false;
+let pinned = false;
+let hoverTimer = 0;
+
+const isOpen = () => peek || pinned;
+
+function applyOpen() {
+  const open = isOpen() && !$("hub").hidden;
+  $("activity").hidden = !open;
+  $("hub-dim").hidden = !open;
+  document.body.classList.toggle("hub-open", open);
+  $("hub").setAttribute("aria-expanded", String(open));
+  if (open) renderList([...jobs.values()].reverse());
+}
+
+function closePanel(quiet = false) {
+  if (!peek && !pinned) return;
+  peek = pinned = false;
+  if (!quiet) scheduleRender();
+  applyOpen();
+}
+
+function setupPanel() {
+  const hub = $("hub");
+  const panel = $("activity");
+  const enter = () => {
+    clearTimeout(hoverTimer);
+    if (!isOpen()) hoverTimer = window.setTimeout(() => ((peek = true), applyOpen()), 300);
+  };
+  const leave = () => {
+    clearTimeout(hoverTimer);
+    if (pinned) return;
+    hoverTimer = window.setTimeout(() => {
+      peek = false;
+      applyOpen();
+    }, 220);
+  };
+  for (const el of [hub, panel]) {
+    el.addEventListener("mouseenter", enter);
+    el.addEventListener("mouseleave", leave);
+  }
+  hub.addEventListener("click", () => {
+    clearTimeout(hoverTimer);
+    pinned = !pinned;
+    peek = false;
+    applyOpen();
+  });
+  $("hub-dim").addEventListener("mousedown", (ev) => {
+    ev.preventDefault();
+    closePanel();
+  });
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.key === "Escape" && isOpen()) {
+        ev.stopPropagation();
+        closePanel();
+      }
+    },
+    true,
+  );
 }
 
 // ---------- transfer beam ----------
@@ -285,7 +425,7 @@ function under(dir: string, cwd: string) {
 
 /**
  * Where the beam goes for job `j`, or null when the panes have left its folders (then it gets a
- * lane instead, never both): the source pane must show the source folder, and the destination pane
+ * place in the ring's panel only): the source pane must show the source folder, and the destination pane
  * the destination folder or a folder above it (the beam then aims at the row leading into it).
  */
 function placement(j: JobView): { from: Pane; to: Pane; dir: string } | null {
@@ -357,111 +497,6 @@ function renderBeam() {
   if (e.exact) e.el.classList.add("target");
 }
 
-// ---------- transfer lanes ----------
-//
-// While a transfer runs and the panes have left its folders (`placement` is null), a lane above the
-// panes keeps showing it: two boxes lined up with the two panes, each with that side's full path,
-// and the transfer flowing between them over the gap. One lane per such transfer. Clicking a box
-// opens that folder in its pane; clicking the middle opens both (and the lane goes away).
-
-const SCHEME: Record<string, string> = {
-  s3: "s3://",
-  nextcloud: "nextcloud://",
-  webdav: "dav://",
-  iphone: "iphone://",
-};
-
-type Side = { icon: string; name: string; path: string; open: () => unknown };
-
-function localSide(dir: string | null): Side {
-  return { icon: "desktop", name: "", path: dir ?? "", open: () => dir && local.go(dir) };
-}
-
-function remoteSide(account: string | null, bucket: string | null, prefix: string | null): Side {
-  const p = profileOf(account);
-  return {
-    icon: "cloud",
-    name: p?.name ?? "Remote",
-    // The same form as the pane's path bar: scheme + container + folders.
-    path: `${SCHEME[p?.kind ?? "s3"] ?? ""}${bucket ?? ""}/${prefix ?? ""}`,
-    open: () => account && bucket != null && openRemote(account, bucket, prefix ?? ""),
-  };
-}
-
-/** Left box = over the left pane. Uploads and copies flow left → right, downloads right → left. */
-function sides(j: JobView): { left: Side; right: Side; rtl: boolean } {
-  const dst = remoteSide(j.account, j.bucket, j.prefix);
-  if (j.kind === "up") return { left: localSide(j.src_dir), right: dst, rtl: false };
-  if (j.kind === "down" || j.kind === "backup") return { left: localSide(j.local_dir), right: dst, rtl: true };
-  if (j.kind === "sync") return { left: localSide(j.local_dir), right: dst, rtl: false };
-  return { left: remoteSide(j.src_account, j.src_bucket, j.src_dir), right: dst, rtl: false };
-}
-
-/** The box's content; the path is clipped at its start, so the deepest folders stay visible. */
-const boxHtml = (s: Side) =>
-  `${icon(s.icon)}${s.name ? `<b>${esc(s.name)}</b>` : ""}<span class="lane-path"><bdi>${esc(s.path)}</bdi></span>`;
-
-const laneEls = new Map<string, HTMLElement>();
-
-function renderLanes() {
-  const box = $("lanes");
-  const show = [...jobs.values()].filter(
-    (j) => j.status === "running" && !isItemJob(j) && !isInPlace(j) && !placement(j),
-  );
-  const keep = new Set(show.map((j) => j.id));
-  for (const [id, el] of laneEls)
-    if (!keep.has(id)) {
-      // Slide out, so the panes glide back up instead of jumping.
-      laneEls.delete(id);
-      el.classList.add("out");
-      setTimeout(() => el.remove(), 220);
-    }
-  for (const j of show) {
-    const s = sides(j);
-    let el = laneEls.get(j.id);
-    if (!el) {
-      // Built once and updated in place, so a click isn't lost to a re-render mid-press.
-      el = document.createElement("div");
-      el.className = "lane";
-      el.innerHTML = `<button class="lane-box l"></button>
-        <button class="lane-mid" title="Show both folders">
-          <svg class="lane-flow" viewBox="0 0 48 12" preserveAspectRatio="none" aria-hidden="true">
-            <path class="track" d="M2 6 H46" /><path class="dash" d="M2 6 H46" /><path class="head" d="" />
-          </svg>
-          <span class="lane-num"></span>
-        </button>
-        <span class="lane-box r"><button class="lane-open"></button>
-          <button class="ib lane-x" title="Cancel" aria-label="Cancel transfer">${icon("x")}</button>
-          <i class="lane-bar"></i></span>`;
-      const id = j.id;
-      const cur = () => sides(jobs.get(id) ?? j);
-      el.querySelector<HTMLElement>(".lane-box.l")!.onclick = () => cur().left.open();
-      el.querySelector<HTMLElement>(".lane-open")!.onclick = () => cur().right.open();
-      el.querySelector<HTMLElement>(".lane-mid")!.onclick = () => (cur().left.open(), cur().right.open());
-      el.querySelector<HTMLElement>(".lane-x")!.onclick = () => invoke("cancel", { id });
-      box.append(el);
-      laneEls.set(j.id, el);
-    }
-    const l = el.querySelector<HTMLElement>(".lane-box.l")!;
-    const r = el.querySelector<HTMLElement>(".lane-open")!;
-    if (l.dataset.path !== s.left.path) {
-      l.innerHTML = boxHtml(s.left);
-      l.dataset.path = s.left.path;
-      l.title = `Show ${s.left.path}`;
-    }
-    if (r.dataset.path !== s.right.path) {
-      r.innerHTML = boxHtml(s.right);
-      r.dataset.path = s.right.path;
-      r.title = `Show ${s.right.path}`;
-    }
-    el.classList.toggle("rtl", s.rtl);
-    el.classList.toggle("paused", !!j.paused);
-    el.querySelector<SVGPathElement>(".head")!.setAttribute("d", s.rtl ? "M7 2 L2 6 L7 10" : "M41 2 L46 6 L41 10");
-    el.querySelector(".lane-num")!.textContent = j.files_total ? `${Math.floor(pct(j))}%` : "…";
-    el.querySelector<HTMLElement>(".lane-bar")!.style.width = `${pct(j).toFixed(1)}%`;
-  }
-}
-
 // ---------- events ----------
 
 let renderTimer = 0;
@@ -470,8 +505,7 @@ function scheduleRender() {
   if (!renderTimer)
     renderTimer = window.setTimeout(() => {
       renderTimer = 0;
-      renderCard();
-      renderLanes();
+      renderHub();
       renderBeam();
     }, 60);
 }
@@ -486,12 +520,15 @@ function onJob(ev: JobEvent) {
     speed = speed ? speed * 0.6 + inst * 0.4 : inst;
   }
   const keepTiming = prev && now - prev.lastAt <= 200;
+  const ended = ev.status !== "running";
   jobs.set(ev.id, {
     ...ev,
     speed,
     lastBytes: keepTiming ? prev!.lastBytes : ev.bytes_done,
     lastAt: keepTiming ? prev!.lastAt : now,
+    endedAt: ended ? (prev?.endedAt ?? Date.now()) : undefined,
   });
+  if (ended && prev?.status === "running") showUntil = Date.now() + HIDE_AFTER;
   if (ev.status !== "running") {
     // A finished delete un-dims only its own rows (the refresh below drops the deleted ones).
     if (ev.kind === "delete") for (const v of remotes) jobItems.get(ev.id)?.forEach((k) => v.pending.delete(k));
@@ -526,35 +563,38 @@ export function watchView(v: Pane) {
 }
 
 export async function setupJobs() {
+  setupPanel();
   $("activity").addEventListener("click", (ev) => {
     const t = (ev.target as HTMLElement).closest<HTMLElement>("button");
-    if (t?.dataset.cancel) return void invoke("cancel", { id: t.dataset.cancel });
-    if (t?.dataset.pause) return void invoke("pause", { id: t.dataset.pause, on: t.dataset.on === "true" });
-    if (t?.dataset.resumeAll) {
+    if (!t) return;
+    if (t.dataset.place) return openPlace(placeBtns[Number(t.dataset.place)]);
+    if (t.dataset.cancel) return void invoke("cancel", { id: t.dataset.cancel });
+    if (t.dataset.pause) return void invoke("pause", { id: t.dataset.pause, on: t.dataset.on === "true" });
+    if (t.dataset.resumeAll) {
       const all = interrupted;
       interrupted = [];
       scheduleRender();
       return void Promise.all(all.map((p) => invoke("resume_job", { id: p.id }))).catch(fail);
     }
-    if (t?.dataset.resumeDismiss) {
+    if (t.dataset.resumeDismiss) {
       const all = interrupted;
       interrupted = [];
       scheduleRender();
       return void all.forEach((p) => invoke("dismiss_interrupted", { id: p.id }));
     }
-    if (t?.dataset.reveal) return void invoke("reveal", { path: t.dataset.reveal }).catch(fail);
-    if (t?.dataset.dismiss) {
-      for (const [id, j] of jobs) if (j.status !== "running") jobs.delete(id);
-      $("act-list").hidden = true;
+    if (t.dataset.reveal) return void invoke("reveal", { path: t.dataset.reveal }).catch(fail);
+    if (t.dataset.forget) {
+      jobs.delete(t.dataset.forget);
       return scheduleRender();
     }
-    if (t?.id === "jobs-clear") {
+    if (t.id === "jobs-pause-all") {
+      for (const j of jobs.values())
+        if (j.status === "running" && !j.paused && pauseBtn(j)) invoke("pause", { id: j.id, on: true }).catch(fail);
+      return;
+    }
+    if (t.id === "jobs-clear") {
       for (const [id, j] of jobs) if (j.status !== "running") jobs.delete(id);
       return scheduleRender();
-    }
-    if ((ev.target as HTMLElement).closest("#act-top")) {
-      $("act-list").hidden = !$("act-list").hidden;
-      scheduleRender();
     }
   });
   window.addEventListener("resize", scheduleRender);

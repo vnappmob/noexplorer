@@ -14,13 +14,17 @@ import { $, esc, fmtDate, fmtSize } from "./util";
 const TEXT_MAX = 512 * 1024;
 const BAR_KEY = "pv-bar-off"; // per device: the toolbar stays hidden once you hide it
 
-/** Whether this preview put the window in full screen (so closing it leaves full screen again). */
-let ownFull = false;
+/** A picture is open: Z / ⋯ → Actual size apply. */
+let canFit = false;
 
 /** What's open in the preview, or null when closed. */
 export let pv: { pane: Pane; key: string } | null = null;
 
+/** Tells the backend whether quick look is open: the window's close button then closes it (windows.rs). */
+export const notePreview = (open: boolean) => void invoke("preview_open", { open }).catch(() => {});
+
 export async function openPreview(p: Pane, e: Item) {
+  if (!pv) notePreview(true);
   pv = { pane: p, key: e.key };
   const same = () => pv?.key === e.key; // a newer preview may have replaced this one
   $("preview").hidden = false;
@@ -33,13 +37,10 @@ export async function openPreview(p: Pane, e: Item) {
     .join("  ·  ");
   applyBar();
   void syncFull();
-  $("pv-fit").hidden = k !== "image";
+  canFit = k === "image";
   setActual(false);
   $("pv-prev").hidden = at <= 0;
   $("pv-next").hidden = at < 0 || at >= files.length - 1;
-  $("pv-transfer").innerHTML = p.isRemote
-    ? `${icon("arrowLeft")}<span>Download</span>`
-    : `<span>Upload</span>${icon("arrowRight")}`;
   const body = $("pv-body");
   body.classList.toggle("media", k === "image" || k === "video" || k === "audio");
   body.innerHTML = `<div class="note">Loading…</div>`;
@@ -99,13 +100,13 @@ export async function openPreview(p: Pane, e: Item) {
 
 function noPreview(e: Item, why: string) {
   return `<div class="note"><span class="note-ico">${icon(KIND_ICON[kindOf(e.name)])}</span>${why}<br/>
-    Click ${icon("external")} <b>Open</b> at the top to open it with the default app.<br/>
+    Choose ⋯ → <b>Open with default app</b> in the toolbar.<br/>
     <small>${esc(e.name)} · ${fmtSize(e.size)} · ${fmtDate(e.modified)}</small></div>`;
 }
 
 export function closePreview() {
+  if (pv) notePreview(false);
   pv = null;
-  if (ownFull) void setFull(false);
   $("preview").hidden = true;
   $("pv-body").innerHTML = ""; // stops media playback
   $("pv-body").classList.remove("media");
@@ -128,7 +129,7 @@ export function previewStep(d: number) {
   openPreview(p, next);
 }
 
-/** Show or hide the floating toolbar (H); remembered per device. */
+/** Show or hide the floating toolbar (F, or H as before); remembered per device. */
 export function toggleBar() {
   try {
     if (localStorage.getItem(BAR_KEY)) localStorage.removeItem(BAR_KEY);
@@ -159,50 +160,24 @@ function syncBar() {
   $("pv-show").hidden = !$("preview").querySelector(".preview-box")!.classList.contains("bar-off");
 }
 
-/** Full screen on and off (F). Only a full screen the preview started ends when it closes. */
-export async function toggleFull() {
-  const w = getCurrentWindow();
-  const full = await w.isFullscreen().catch(() => false);
-  ownFull = !full;
-  await setFull(!full);
-}
-
-async function setFull(on: boolean) {
-  if (!on) ownFull = false;
-  await getCurrentWindow()
-    .setFullscreen(on)
-    .catch(() => {});
-  showFull(on);
-}
-
-/** Follows full screen changed outside the preview too (the green button, ⌃⌘F). */
+/** The window's own full screen (green button, ⌃⌘F): the preview only follows it for its layout. */
 export async function syncFull() {
   if (!pv) return;
   const on = await getCurrentWindow()
     .isFullscreen()
     .catch(() => false);
-  if (!on) ownFull = false;
-  showFull(on);
-}
-
-function showFull(on: boolean) {
   $("preview").querySelector(".preview-box")!.classList.toggle("full", on);
-  const b = $("pv-full");
-  b.innerHTML = icon(on ? "shrink" : "expand");
-  b.title = on ? "Exit full screen (F)" : "Full screen (F)";
-  b.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
 }
 
 /** Pictures: fit the window, or actual size (Z). */
 export function toggleActual() {
-  if (!$("pv-fit").hidden) setActual(!$("pv-body").classList.contains("actual"));
+  if (canFit) setActual(!isActual());
 }
+
+/** For the ⋯ menu: whether Actual size applies, and whether it's on. */
+export const fitState = () => ({ canFit, actual: isActual() });
+const isActual = () => $("pv-body").classList.contains("actual");
 
 function setActual(on: boolean) {
   $("pv-body").classList.toggle("actual", on);
-  const b = $("pv-fit");
-  b.innerHTML = icon(on ? "zoomOut" : "zoomIn");
-  b.title = on ? "Fit to window (Z)" : "Actual size (Z)";
-  b.setAttribute("aria-label", on ? "Fit to window" : "Actual size");
-  b.classList.toggle("on", on);
 }

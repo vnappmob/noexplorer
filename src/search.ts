@@ -66,7 +66,7 @@ function drawBar(p: Pane) {
   if (!bar) {
     bar = document.createElement("div");
     bar.className = "search-bar";
-    p.q(".pathbar").after(bar);
+    p.q(".src").after(bar);
     bar.addEventListener("click", (ev) => {
       const a = (ev.target as HTMLElement).closest<HTMLElement>("[data-sa]")?.dataset.sa;
       if (a === "stop" && p.search) invoke("cancel_search", { id: p.search.id });

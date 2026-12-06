@@ -49,7 +49,7 @@ pub async fn drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Resul
 pub const DRAG_OUT_MAX: u64 = 200 * 1024 * 1024;
 
 /// Downloads remote files and folders (keys ending in `/`, with everything below them) into a fresh
-/// temp folder for `drag_out`; returns the local path of each item, in order. Folders are listed
+/// temp folder for `drag_out` and Share… (`share_local`); returns the local path of each item, in order. Folders are listed
 /// first, so going over [`DRAG_OUT_MAX`] is refused before anything downloads.
 #[tauri::command]
 pub async fn drag_out_prepare(
@@ -80,7 +80,7 @@ pub async fn drag_out_prepare(
     if total > DRAG_OUT_MAX {
         let _ = std::fs::remove_dir_all(&dir);
         return Err(format!(
-            "Over {} MB to drag out: download it first, then drag it from the left pane",
+            "Over {} MB: download it first, then drag or share it from the left pane",
             DRAG_OUT_MAX >> 20
         ));
     }
@@ -100,6 +100,34 @@ pub async fn drag_out_prepare(
     Ok(tops)
 }
 
+/// Share… on this computer's files: the system share sheet (AirDrop, Mail, Messages…) under the
+/// pointer. macOS only for now, like dragging out.
+#[tauri::command]
+pub async fn share_local(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {
+    let paths: Vec<String> = paths
+        .into_iter()
+        .filter(|p| std::path::Path::new(p).is_absolute() && std::path::Path::new(p).exists())
+        .collect();
+    if paths.is_empty() {
+        return Err("Nothing to share".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window
+            .with_webview(move |wv| {
+                let _ = tx.send(mac::share(wv.ns_window(), &paths));
+            })
+            .map_err(|e| e.to_string())?;
+        rx.await.map_err(|_| "The share sheet didn't open".to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        Err("Sharing files from this computer is only on macOS for now".into())
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::cell::RefCell;
@@ -110,9 +138,9 @@ mod mac {
     use objc2::{AllocAnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send};
     use objc2_app_kit::{
         NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession, NSDraggingSource, NSEvent,
-        NSEventModifierFlags, NSEventType, NSWindow, NSWorkspace,
+        NSEventModifierFlags, NSEventType, NSSharingServicePicker, NSWindow, NSWorkspace,
     };
-    use objc2_foundation::{NSArray, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, NSURL};
+    use objc2_foundation::{NSArray, NSPoint, NSProcessInfo, NSRect, NSRectEdge, NSSize, NSString, NSURL};
 
     define_class!(
         // Copy only, and only to other apps: dropping back on our own window does nothing (the
@@ -146,6 +174,28 @@ mod mac {
     thread_local! {
         /// The running session's source, kept alive until the next drag replaces it.
         static SOURCE: RefCell<Option<Retained<Source>>> = const { RefCell::new(None) };
+        /// The open share sheet's picker, kept alive while it shows.
+        static PICKER: RefCell<Option<Retained<NSSharingServicePicker>>> = const { RefCell::new(None) };
+    }
+
+    /// The share sheet for `paths`, at the pointer (where the menu item was clicked).
+    pub fn share(ns_window: *mut c_void, paths: &[String]) -> Result<(), String> {
+        MainThreadMarker::new().ok_or("Not on the main thread")?;
+        if ns_window.is_null() {
+            return Err("No window".into());
+        }
+        // SAFETY: Tauri hands out the webview's live NSWindow, and we're on the main thread.
+        let window: &NSWindow = unsafe { &*(ns_window as *const NSWindow) };
+        let view = window.contentView().ok_or("No window view")?;
+        let at = view.convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
+        let urls: Vec<Retained<NSURL>> = paths.iter().map(|p| NSURL::fileURLWithPath(&NSString::from_str(p))).collect();
+        // SAFETY: an NSArray<NSURL> is an NSArray of objects; file NSURLs conform to NSPasteboardWriting,
+        // which is what the picker takes.
+        let urls: Retained<NSArray> = unsafe { Retained::cast_unchecked(NSArray::from_retained_slice(&urls)) };
+        let picker = unsafe { NSSharingServicePicker::initWithItems(NSSharingServicePicker::alloc(), &urls) };
+        picker.showRelativeToRect_ofView_preferredEdge(NSRect::new(at, NSSize::new(1.0, 1.0)), &view, NSRectEdge::MinY);
+        PICKER.with(|p| *p.borrow_mut() = Some(picker));
+        Ok(())
     }
 
     const ICON: f64 = 48.0;

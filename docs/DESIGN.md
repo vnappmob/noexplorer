@@ -50,7 +50,6 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
 | `--folder-fill` | #dce5ff | #22325e | Folder icon fill |
 | `--bucket-soft` / `--bucket-ink` | #fff4de / #a15c00 | #3a2a12 / #ffb547 | Bucket identity only (chip tile, menu tile). Not a status color |
 | `--dock` / `--dock-fg` | #16181d / #e9ecf3 | #262b36 / #f1f3f7 | Dark floating surfaces: custom tooltips (`.sy-tip`) |
-| `--mark`, `--mark-remote`, `--mark-opacity` | | | Watermarks only |
 
 ### 2.2 Status set (one system for rows, path bar, tray, Sync window)
 
@@ -113,9 +112,9 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
 | Spinner | `spin` 1.2 s linear (one keyframe for the app; drop `sy-spin`, 0.8/1/1.4 s variants) | |
 
 - An endless animation is allowed only on an element that exists **because** work is running
-  (busy badge, loading bar, lane, beam) and is removed or stopped when it ends.
+  (busy badge, loading bar, transfer ring, beam) and is removed or stopped when it ends.
 - Every endless animation must be listed in the `prefers-reduced-motion` block and stop under
-  `html[data-asleep]` (ADR-057). Watermarks also stop under `html[data-unfocused]`.
+  `html[data-asleep]` (ADR-057).
 
 ## 3. Window anatomy
 
@@ -141,7 +140,7 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
 | Header row 2 (`.pathbar`) | Navigation: Back, folder tree, crumbs (sync state on the crumb), favorite | See §4: **3** `.ib` + crumbs | Copy path, Σ, scheme, chips: §4 |
 | Context strip (under row 2) | A temporary mode with an exit: search results (`.search-bar`) | **1** at a time, only while the mode is on | Persistent status: badges |
 | Column header (`.cols`) | Sort headers; count + total (`.count`), selection summary, loading bar | Text only + the count button | |
-| List / grid | Rows, tiles, notices (`Pane.notice`), empty state, watermark | | |
+| List / grid | Rows, tiles, notices (`Pane.notice`), empty state | | |
 | Footer | Local storage bar only | 1 | |
 | Activity card (bottom right, ≤ 460px) | Running and finished transfers, resume banner | | Never per-pane errors |
 | Lanes | One per transfer whose folders are off-screen (`placement()` rule) | | |
@@ -308,8 +307,7 @@ Order, separated by `<hr>`:
 - **Toast** (`#toast`): one at a time, bottom center, ≤ 1 line, for the result of an action the
   user just took ("Copied path"). `.err` for an action that failed with nowhere else to show it.
   Never for listing errors (those are `Pane.notice` with Try again).
-- **Empty state** (`.empty`): one bold line + one muted line + at most one action, over the
-  watermark.
+- **Empty state** (`.empty`): one bold line + one muted line + at most one action.
 - **Loading**: the 2px loading bar under `.cols` after 150 ms (`BUSY_AFTER`); inline 1em
   spinners only inside the thing being worked on; job progress only in card/lanes/beam.
 

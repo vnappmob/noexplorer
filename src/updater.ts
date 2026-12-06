@@ -1,6 +1,7 @@
 // Auto-update (OTA). Installed apps poll `latest.json` on GitHub Releases (see
 // tauri.conf.json → plugins.updater); bundles are verified against the embedded public key.
-// Flow: check at startup (+ every 6 h) when enabled → banner → "Install & restart".
+// Flow: check at startup (+ every 6 h) when enabled → a chip in the top bar's right corner ("↑ 0.6.0",
+// design ref M6) → its card: What's new · Later · "Install & restart". Later hides both until the next check.
 // Manual checks come from Settings (General/About) and the tray menu ("tray-check-updates").
 
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -36,7 +37,18 @@ function showBanner(u: Update) {
   $("upd-text").textContent = `NoExplorer ${u.version} is available (you have ${u.currentVersion}).`;
   $<HTMLButtonElement>("upd-install").disabled = false;
   $("upd-install").textContent = "Install & restart";
-  $("update-bar").hidden = false;
+  setChip(u.version);
+  $("upd-chip").hidden = false;
+}
+
+function setChip(text: string) {
+  $("upd-chip-text").textContent = text;
+  $("upd-chip").title = pending ? `NoExplorer ${pending.version} is available` : "";
+}
+
+function toggleCard(open = $("update-bar").hidden !== false) {
+  $("update-bar").hidden = !open;
+  $("upd-chip").setAttribute("aria-expanded", String(open));
 }
 
 async function install() {
@@ -64,8 +76,9 @@ async function install() {
       if (ev.event === "Progress") {
         got += ev.data.chunkLength;
         btn.textContent = total ? `Downloading… ${Math.floor((got / total) * 100)}%` : `Downloading… ${fmtSize(got)}`;
+        setChip(total ? `${Math.floor((got / total) * 100)}%` : fmtSize(got));
       }
-      if (ev.event === "Finished") btn.textContent = "Installing…";
+      if (ev.event === "Finished") ((btn.textContent = "Installing…"), setChip("Installing…"));
     });
     // Relaunch reuses this run's arguments; a login start (--hidden) would come back hidden (tray.rs).
     await invoke("show_after_relaunch").catch(() => {});
@@ -73,13 +86,21 @@ async function install() {
   } catch (e) {
     btn.disabled = false;
     btn.textContent = "Install & restart";
+    setChip(u.version);
     fail(`Update failed: ${e}`);
   }
 }
 
 export async function setupUpdater() {
   $("upd-install").onclick = install;
-  $("upd-later").onclick = () => ($("update-bar").hidden = true);
+  $("upd-chip").onclick = (ev) => (ev.stopPropagation(), toggleCard());
+  $("upd-later").onclick = () => (toggleCard(false), ($("upd-chip").hidden = true));
+  // The card closes like a menu: a click elsewhere or Esc (the chip stays).
+  document.addEventListener("mousedown", (ev) => {
+    const t = ev.target as HTMLElement;
+    if (!$("update-bar").hidden && !t.closest("#update-bar, #upd-chip")) toggleCard(false);
+  });
+  document.addEventListener("keydown", (ev) => ev.key === "Escape" && !$("update-bar").hidden && toggleCard(false));
   $("upd-notes").onclick = () =>
     pending && openUrl(`https://github.com/vnappmob/noexplorer/releases/tag/v${pending.version}`).catch(fail);
   await listenHere("tray-check-updates", () => checkForUpdates(true));

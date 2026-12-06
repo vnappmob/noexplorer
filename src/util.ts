@@ -108,7 +108,36 @@ function setupAsk(title: string, message: string, okLabel: string, cancelLabel: 
   ok.classList.toggle("danger-fill", danger);
   $("ask-cancel").textContent = cancelLabel;
   $("ask-cancel").onclick = () => d.close("cancel");
+  $("ask-choice").hidden = true;
   d.returnValue = "";
+}
+
+/** One choice from a few (segmented buttons) in the #ask dialog: the picked value, or null on Cancel. */
+export function askChoice(
+  message: string,
+  o: { title: string; okLabel: string; options: { label: string; value: string }[]; pick: string },
+): Promise<string | null> {
+  const d = $<HTMLDialogElement>("ask");
+  setupAsk(o.title, message, o.okLabel, "Cancel", false);
+  $("ask-input").hidden = true;
+  const box = $("ask-choice");
+  box.innerHTML = o.options
+    .map(
+      (c) =>
+        `<label><input type="radio" name="ask-choice" value="${esc(c.value)}"${c.value === o.pick ? " checked" : ""} />${esc(c.label)}</label>`,
+    )
+    .join("");
+  box.hidden = false;
+  d.showModal();
+  d.querySelector<HTMLButtonElement>("button[value=ok]")!.focus();
+  return new Promise((resolve) => {
+    d.addEventListener(
+      "close",
+      () =>
+        resolve(d.returnValue === "ok" ? (box.querySelector<HTMLInputElement>("input:checked")?.value ?? null) : null),
+      { once: true },
+    );
+  });
 }
 
 /** Yes/no question in the app's own #ask dialog (DESIGN.md: never the OS dialog or window.confirm).

@@ -446,8 +446,9 @@ async function onClick(ev: Event) {
     }
     if (a === "dir") return setDirection(t.dataset.dir as SyncPair["direction"]);
     if (a === "pick-local") return setBrowser(!(rb.open && rb.side === "local"), "local");
-    if (a === "from-left" || a === "rb-system") return pickLocal(a);
-    if (a === "pick-server") return serverMenu(t);
+    if (a === "rb-system") return pickLocal();
+    if (a === "pick-server") return setBrowser(!(rb.open && rb.side === "server"), "server");
+    if (a === "pick-account") return serverMenu(t);
     if (a === "rb-go") return browseTo(t.dataset.key ?? "");
     if (a === "rb-up") return browseUp();
     if (a === "rb-buckets") return showBuckets();
@@ -456,7 +457,6 @@ async function onClick(ev: Event) {
     if (a === "rb-edit") return editServerPath();
     if (a === "rb-new") return newServerFolder();
     if (a === "rb-reload") return void loadBrowser(true);
-    if (a === "rb-right") return fromRightPane();
     // Pairs
     if (!p) return;
     if (a === "toggle") {
@@ -625,16 +625,16 @@ function drawEnds() {
     <button type="button" class="sy-endpick${p.local ? "" : " empty"}" data-act="pick-local" data-tip="${esc(p.local || "Choose a folder")}" aria-expanded="${hereOpen}">
       <span class="sy-endico">${icon(p.local ? "folder" : "plus")}</span>
       <span class="sy-endname"><b>${esc(p.local ? baseName(p.local) : "Choose a folder")}</b><small>${esc(p.local || "on this computer")}</small></span>
-    </button>
-    <span class="sy-endtools">${ib("from-left", "arrowLeft", "Use the folder the left pane shows")}</span>`;
+    </button>`;
   const prof = profileOf(p.account);
   there.classList.toggle("open", thereOpen);
+  // The whole card opens the folder list, as on this computer; the small chip changes the account.
   there.innerHTML = `<span class="sy-endlabel">${icon("cloud")}Server</span>
-    <button type="button" class="sy-endpick${prof ? "" : " empty"}" data-act="pick-server" data-tip="${esc(prof ? "Change the server or its folder" : "Choose a server")}" aria-expanded="${thereOpen}">
+    <button type="button" class="sy-endpick${prof ? "" : " empty"}" data-act="${prof ? "pick-server" : "pick-account"}" data-tip="${esc(prof ? "Choose its folder" : "Choose a server")}" aria-expanded="${thereOpen}">
       <span class="sy-endico">${icon(!prof ? "plus" : p.prefix ? "folder" : hasContainers(prof) ? "bucket" : "cloud")}</span>
       <span class="sy-endname"><b>${esc(!prof ? "Choose a server" : p.prefix ? baseName(p.prefix) : hasContainers(prof) ? p.bucket || "Choose a bucket" : "Top folder")}</b><small>${esc(prof ? serverPath(p) : "an account from Settings")}</small></span>
     </button>
-    <span class="sy-endtools">${ib("rb-right", "arrowRight", "Use the folder the right pane shows")}</span>`;
+    ${prof ? `<span class="sy-endtools"><button type="button" class="sy-acct" data-act="pick-account" data-tip="Change the account" aria-haspopup="menu">${esc(prof.name)}${icon("chevDown")}</button></span>` : ""}`;
   const name = document.getElementById("sy-name") as HTMLInputElement | null;
   if (name) name.placeholder = defaultName(p);
 }
@@ -654,17 +654,14 @@ function setDirection(d: SyncPair["direction"]) {
   drawFirst();
 }
 
-/** The folder the left pane shows, or the system's folder picker (the panel's fallback, for places
- * the panel can't reach, like a network share that isn't mounted yet). */
-async function pickLocal(a: string) {
-  let dir: string | null = null;
-  if (a === "from-left") dir = local.cwd ?? null;
-  else
-    dir = (await pickDir({
-      directory: true,
-      defaultPath: formPair()?.local || local.cwd || undefined,
-      title: "Folder to sync",
-    })) as string | null;
+/** The system's folder picker (the panel's fallback, for places the panel can't reach, like a
+ * network share that isn't mounted yet). */
+async function pickLocal() {
+  const dir = (await pickDir({
+    directory: true,
+    defaultPath: formPair()?.local || local.cwd || undefined,
+    title: "Folder to sync",
+  })) as string | null;
   if (!dir) return;
   setField("local", dir);
   foldersChanged();
@@ -993,15 +990,6 @@ async function newLocalFolder() {
   }
 }
 
-function fromRightPane() {
-  const view = remote.profile() ? remote : remotes.find((v) => v.profile());
-  if (!view) return toast("Open a remote folder on the right first", true);
-  setField("account", view.account);
-  setField("prefix", view.cwd);
-  rb.atBuckets = false;
-  fillBuckets(view.bucket).then(foldersChanged);
-}
-
 /** The Server card: which server first; the panel then opens on its buckets or folders. */
 function serverMenu(anchor: HTMLElement) {
   const profiles = app.settings.profiles;
@@ -1289,12 +1277,6 @@ export function setupSync() {
   });
   // Tray menu → Open Sync Folders… (or a pair whose deletions wait for an answer).
   listenHere("tray-open-sync", () => openSync());
-  // Settings → Experimental → Sync folders → Open… (a button inside the row's label).
-  document.addEventListener("click", (ev) => {
-    if (!(ev.target as HTMLElement).closest("[data-open-sync]")) return;
-    ev.preventDefault(); // don't flip the label's switch
-    openSync();
-  });
   window.addEventListener("experimental", () => {
     invoke("sync_restart").catch(fail);
     show();

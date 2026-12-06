@@ -7,19 +7,11 @@ sidebar:
 
 New features arrive in **Settings → Experimental** first. They're off until you turn them on, and may still change.
 
-## More windows
-
-Open another window with <kbd>⌘ N</kbd> (<kbd>Ctrl N</kbd> on Windows and Linux), <kbd>⌘ K</kbd> → **New window**, the tray / menu-bar menu → **New Window**, or right-click a folder → **Open in new window** (that folder fills the new window's pane; right-click empty space to open the folder you're in). A new window starts on the same folders as the one it came from, and from then on keeps its own: this computer's folder, the remote views and the split.
-
-**Drag between windows** as between panes: drop on a remote view to upload or copy there, on the left pane to download; between two folders on this computer the files move. The window under the pointer shows where they'll land. Dragging past every NoExplorer window still drops into other apps (Finder, a browser…); the hand-over starts once the pointer is outside the window.
-
-**Closing.** Other windows close for real; the first window hides to the menu bar / tray as before, also while other windows are open. Windows still open when you quit come back at the next start. With more than one, the tray menu lists them by what they show: pick one to bring it to the front.
-
 ## Sync folders
 
-Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…**, or **Open…** next to it in Settings → Experimental, then **New sync pair…**; or right-click a folder in either pane (or a pane's empty space) → **New sync pair with this folder…**: that folder and the one the other pane shows start the pair. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
+Keep a folder on this computer and a folder on a server the same. Open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…** or the tray / menu-bar menu, then **New sync pair…**; or right-click a folder in either pane (or a pane's empty space) → **New sync pair with this folder…**: that folder and the one the other pane shows start the pair. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
 
-**Folders.** Click **This computer** and pick the folder from the list that opens (your places on top: Favorites, Home, Desktop, Documents, Downloads, disks, cloud folders; or type a path, or use the system's folder picker), or take the one the left pane shows. Then the account, bucket and folder on the server (or the one the right pane shows).
+**Folders.** Click **This computer** and pick the folder from the list that opens (your places on top: Favorites, Home, Desktop, Documents, Downloads, disks, cloud folders; or type a path, or use the system's folder picker). Then click **Server**: the first time you pick the account, then its bucket and folder in the same list. Later a click on the card opens that list again, and the small account chip in its corner changes the account. A pair started from a right-click starts on the folders the two panes show.
 
 **When** it runs (any mix):
 
@@ -69,7 +61,7 @@ Decide who can read an S3 bucket's files **without a key**. Open it from the buc
 - **Public read: some folders**: only files in the folders you list (one per line) are public. Right-click a folder to suggest it.
 - **Custom policy**: edit the policy JSON yourself, for listing, uploads, conditions or other users.
 
-Nobody can list a public bucket's files unless a custom policy allows it. **Copy public link** in the right-click menu copies a file's plain address, the one that opens once the file is public; unlike **Copy 7-day link**, it never expires.
+Nobody can list a public bucket's files unless a custom policy allows it. **Copy public link** in the right-click menu copies a file's plain address, the one that opens once the file is public; unlike **Share link…**, it never expires.
 
 Your access key needs permission to read and change bucket policies. Works with AWS S3, MinIO, Wasabi, DigitalOcean Spaces, Ceph, SeaweedFS and other servers that support S3 bucket policies. On AWS, **Block Public Access** (on by default for new buckets) refuses public policies: turn it off for the bucket in the AWS console first. Cloudflare R2, Google Cloud Storage and Oracle Cloud manage public access in their own consoles instead.
 

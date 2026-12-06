@@ -1,6 +1,6 @@
 // Zip and unzip (archive.rs, ADR-058): compress the selection to .zip or .tar.gz
 // beside it, extract an archive beside itself. Works on both panes; remote archives are processed
-// in a temp folder by the backend. Progress shows as a "zip" / "unzip" job in the activity card.
+// in a temp folder by the backend. Progress shows as a "zip" / "unzip" job in the transfer ring.
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Pane } from "./pane";

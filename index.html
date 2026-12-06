@@ -14,42 +14,76 @@
         <span data-icon="search"></span><span class="omni-text">Search files, buckets, commands…</span><kbd>⌘K</kbd>
       </button>
       <div class="top-right" data-tauri-drag-region>
+        <!-- A newer version: a small chip in this corner, across from the window's own buttons (design
+             ref M6, 2026-12-06); click it for the card below. -->
+        <button id="upd-chip" class="upd-chip" aria-haspopup="dialog" hidden>
+          <span data-icon="arrowUp"></span><span id="upd-chip-text"></span>
+        </button>
         <button class="ib" id="btn-sync" title="Sync folders" aria-label="Sync folders" hidden><span data-icon="syncFolder"></span></button>
         <button class="ib" id="btn-settings" title="Settings (⌘,)" aria-label="Settings"><span data-icon="sliders"></span></button>
       </div>
     </header>
 
-    <div id="update-bar" hidden>
-      <span data-icon="arrowUp"></span>
+    <div id="update-bar" role="dialog" aria-label="Update" hidden>
       <span id="upd-text"></span>
-      <button class="link" id="upd-notes">What's new</button>
-      <span class="spacer"></span>
-      <button id="upd-later">Later</button>
-      <button id="upd-install" class="primary">Install &amp; restart</button>
+      <div class="upd-row">
+        <button class="link" id="upd-notes">What's new</button>
+        <span class="spacer"></span>
+        <button id="upd-later">Later</button>
+        <button id="upd-install" class="primary">Install &amp; restart</button>
+      </div>
     </div>
 
+    <!-- Tab row (v2, V1): the first tab is this computer, the last the top remote view (lower views
+         carry their own tab on their top edge, W3). The middle holds the transfer ring (K7).
+         Click = work there, double-click = expand that side / back to both, right-click = menu. -->
+    <nav id="tabs" aria-label="Sides">
+      <div class="ltabs" id="ltabs">
+        <div class="side-tab" id="tab-local" data-side="local" role="tab" title="This computer · double-click to expand">
+          <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span><span class="tab-sub" id="places-sub"></span>
+          <button class="tab-chev" id="places-chip" aria-haspopup="menu" aria-label="Places" title="Places"><span data-icon="chevDown"></span></button>
+          <button class="tab-x" id="ltab-x" aria-label="Close tab" title="Close tab (⌘W)" hidden><span data-icon="x"></span></button>
+        </div>
+      </div>
+      <div class="tab-mid">
+        <button id="hub" class="hub" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+        <section id="activity" class="hub-panel" role="dialog" aria-label="Transfers" hidden>
+          <div id="act-resume" hidden></div>
+          <div class="jobs-head">
+            <b>Transfers</b><span id="jobs-sum"></span><span class="grow"></span>
+            <button id="jobs-pause-all">Pause all</button><button id="jobs-clear">Clear finished</button>
+          </div>
+          <div id="jobs-list"></div>
+          <div class="hub-foot">Click either end of a transfer to open that folder in its pane.</div>
+        </section>
+      </div>
+      <div class="side-tab" id="tab-remote" data-side="remote" role="tab" title="Double-click to expand"></div>
+    </nav>
+
     <div class="panes" id="panes">
-      <!-- Transfer lanes (jobs.ts): one per running transfer whose folders the panes have left. -->
-      <div id="lanes"></div>
       <!-- LOCAL -->
       <section class="pane" id="pane-local" data-pane="local" aria-label="This computer">
+        <!-- One line (v2): ← · tree + crumbs + ★ · filter · 3 tools + ⋯ (refresh, split, close are in ⋯).
+             Expanded, the folder tree's on/off button leads the tools. -->
         <header class="src">
-          <button class="chip" id="places-chip" aria-haspopup="menu"><span class="chip-ico" data-icon="drive"></span><span class="chip-label">This computer</span><span class="chip-sub" id="places-sub"></span><span class="chev" data-icon="chevDown"></span></button>
+          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
+          <nav class="pathbar" aria-label="Path">
+            <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
+            <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
+            <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
+            <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
+          </nav>
           <span class="grow"></span>
           <input class="filter" type="search" placeholder="Filter · ↵ search subfolders" spellcheck="false" aria-label="Filter this folder, or press Enter to search all subfolders" hidden />
-          <button class="ib view-btn" title="Grid view" aria-label="Switch between list and grid"><span data-icon="grid"></span></button>
-          <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter"><span data-icon="search"></span></button>
-          <button class="ib mkdir-btn" title="New folder" aria-label="New folder"><span data-icon="folderPlus"></span></button>
-          <button class="ib refresh" title="Refresh (⌘R)" aria-label="Refresh"><span data-icon="refresh"></span></button>
-          <button class="ib more-btn" title="More" aria-label="More actions"><span data-icon="more"></span></button>
+          <div class="tools">
+            <button class="ib tree-btn" title="Folder tree" aria-label="Show or hide the folder tree" aria-pressed="true"><span data-icon="tree"></span></button><span class="tools-div" aria-hidden="true"></span>
+            <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter"><span data-icon="search"></span></button>
+            <span class="vseg" role="group" aria-label="View"><button class="ib view-list" title="List view" aria-label="List view"><span data-icon="list"></span></button><button class="ib view-grid" title="Grid view" aria-label="Grid view"><span data-icon="grid"></span></button></span>
+            <button class="ib mkdir-btn" title="New folder" aria-label="New folder"><span data-icon="folderPlus"></span></button>
+            <button class="ib more-btn" title="More" aria-label="More actions"><span data-icon="more"></span></button>
+          </div>
         </header>
-        <nav class="pathbar" aria-label="Path">
-          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
-          <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
-          <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
-          <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
-          <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
-        </nav>
+        <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
           <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
         </div>
@@ -71,45 +105,35 @@
       <div class="remotes" id="remotes"></div>
 
       <svg id="beam" aria-hidden="true"><path class="beam-base" /><path class="beam-glow" /><path class="beam-core" /><path class="beam-spark" /></svg>
+      <!-- The transfer panel is open: the panes go grey (jobs.ts). -->
+      <div id="hub-dim" hidden></div>
     </div>
-
-    <section id="activity" role="region" aria-label="Transfers" hidden>
-      <div id="act-resume" hidden></div>
-      <div id="act-top"></div>
-      <div id="act-list" hidden>
-        <div class="jobs-head">
-          <span>Transfers</span>
-          <button id="jobs-clear" class="link">Clear finished</button>
-        </div>
-        <div id="jobs-list"></div>
-      </div>
-    </section>
 
     <div id="popover" class="menu" role="menu" hidden></div>
 
     <template id="remote-tpl">
       <section class="pane remote" data-pane="remote" aria-label="Remote storage">
+        <!-- One line (v2): ← · bucket · tree + crumbs + ★ · filter · 3 tools + ⋯ (refresh, split, close are in ⋯). -->
         <header class="src">
-          <button class="chip profile-chip" aria-haspopup="menu"><span class="chip-ico acct-ico" data-icon="cloud"></span><span class="chip-label profile-label">Add account</span><span class="chip-sub profile-sub"></span><span class="chev" data-icon="chevDown"></span></button>
-          <span class="sep-chev" data-icon="chevRight"></span>
+          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
           <button class="chip bucket-chip" aria-haspopup="menu"><span class="chip-ico bucket-ico" data-icon="bucket"></span><span class="chip-label bucket-label">—</span><span class="chev" data-icon="chevDown"></span></button>
+          <nav class="pathbar" aria-label="Path">
+            <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
+            <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
+            <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
+            <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
+          </nav>
           <span class="grow"></span>
           <input class="filter" type="search" placeholder="Filter · ↵ search subfolders" spellcheck="false" aria-label="Filter this folder, or press Enter to search all subfolders" hidden />
-          <button class="ib view-btn" title="Grid view" aria-label="Switch between list and grid"><span data-icon="grid"></span></button>
-          <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter"><span data-icon="search"></span></button>
-          <button class="ib mkdir-btn" title="New folder" aria-label="New folder"><span data-icon="folderPlus"></span></button>
-          <button class="ib refresh" title="Refresh (⌘R)" aria-label="Refresh"><span data-icon="refresh"></span></button>
-          <button class="ib more-btn" title="More" aria-label="More actions"><span data-icon="more"></span></button>
-          <button class="ib split-btn" title="Split view: another account below (⌘\)" aria-label="Split view"><span data-icon="split"></span></button>
-          <button class="ib close-view" title="Close this view (⌘W)" aria-label="Close this view" hidden><span data-icon="x"></span></button>
+          <div class="tools">
+            <button class="ib tree-btn" title="Folder tree" aria-label="Show or hide the folder tree" aria-pressed="true"><span data-icon="tree"></span></button><span class="tools-div" aria-hidden="true"></span>
+            <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter"><span data-icon="search"></span></button>
+            <span class="vseg" role="group" aria-label="View"><button class="ib view-list" title="List view" aria-label="List view"><span data-icon="list"></span></button><button class="ib view-grid" title="Grid view" aria-label="Grid view"><span data-icon="grid"></span></button></span>
+            <button class="ib mkdir-btn" title="New folder" aria-label="New folder"><span data-icon="folderPlus"></span></button>
+            <button class="ib more-btn" title="More" aria-label="More actions"><span data-icon="more"></span></button>
+          </div>
         </header>
-        <nav class="pathbar" aria-label="Path">
-          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
-          <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
-          <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
-          <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
-          <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
-        </nav>
+        <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
           <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
         </div>
@@ -143,15 +167,13 @@
             <span id="pv-meta"></span>
           </div>
           <span class="pv-sep"></span>
-          <button id="pv-fit" class="ib" title="Actual size (Z)" aria-label="Actual size"><span data-icon="zoomIn"></span></button>
-          <button id="pv-transfer" class="pv-tbtn"></button>
-          <button id="pv-open" class="ib" title="Open with default app" aria-label="Open with default app"><span data-icon="external"></span></button>
-          <button id="pv-full" class="ib" title="Full screen (F)" aria-label="Full screen"><span data-icon="expand"></span></button>
-          <button id="pv-hide" class="ib" title="Hide toolbar (H)" aria-label="Hide toolbar"><span data-icon="chevDown"></span></button>
+          <!-- Actual size and Open with default app live in ⋯; real full screen is the window's own green button. -->
+          <button id="pv-more" class="ib" title="More" aria-label="More actions" aria-haspopup="menu"><span data-icon="more"></span></button>
+          <button id="pv-hide" class="ib" title="Hide the toolbar (F)" aria-label="Hide the toolbar"><span data-icon="expand"></span></button>
           <span class="pv-sep"></span>
           <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview"><span data-icon="x"></span></button>
         </div>
-        <button id="pv-show" title="Show toolbar (H)" aria-label="Show toolbar" hidden><span data-icon="chevUp"></span></button>
+        <button id="pv-show" title="Show the toolbar (F)" aria-label="Show the toolbar" hidden><span data-icon="shrink"></span></button>
       </div>
     </div>
 
@@ -184,6 +206,7 @@
                     <input name="name" class="acct-name" placeholder="Account name" spellcheck="false" aria-label="Account name" />
                     <small id="acct-kind"></small>
                   </div>
+                  <span id="acct-swatches" role="radiogroup" aria-label="Account color" title="Account color: on its tab and in the account menu"></span>
                   <select id="acct-provider" class="vh" aria-label="Provider" tabindex="-1">
                     <option value="custom">MinIO / SeaweedFS / self-hosted</option>
                     <option value="aws">Amazon S3</option>
@@ -271,6 +294,12 @@
             <div class="set-card">
               <label class="set-row"><span><b>Keep running in the background</b><small>Closing the window hides NoExplorer to the menu bar / system tray. Transfers keep going, with their progress in the tray menu.</small></span><input type="checkbox" class="switch" name="run_in_background" /></label>
               <label class="set-row"><span><b>Launch at login</b><small>Starts quietly in the menu bar / system tray.</small></span><input type="checkbox" class="switch" name="launch_at_login" /></label>
+            </div>
+            <h4 class="set-h">Opening files</h4>
+            <div class="set-card">
+              <label class="set-row"><span><b>Open images in NoExplorer</b><small>Double-click or ↵ shows them in the app’s preview. Off: your default app opens them.</small></span><input type="checkbox" class="switch" name="open_image" /></label>
+              <label class="set-row"><span><b>Open videos in NoExplorer</b><small>Plays them in the preview, remote ones streamed without downloading first.</small></span><input type="checkbox" class="switch" name="open_video" /></label>
+              <label class="set-row"><span><b>Open PDFs in NoExplorer</b><small>Reads them in the preview. ⌘O always opens the default app.</small></span><input type="checkbox" class="switch" name="open_pdf" /></label>
             </div>
             <h4 class="set-h">Browsing</h4>
             <div class="set-card">
@@ -395,6 +424,7 @@
         <b id="ask-title"></b>
         <p id="ask-msg" hidden></p>
         <input id="ask-input" spellcheck="false" autocomplete="off" />
+        <span class="seg" id="ask-choice" role="radiogroup" hidden></span>
         <div class="buttons">
           <span class="spacer"></span>
           <!-- type="button": Enter submits with the first submit button, so Cancel must not be one. -->

@@ -1547,8 +1547,10 @@ the deletion before `settle` could pair it into a server move. Pairs whose folde
 stored and are retried at the next start. The `backup_pairs` setting is gone; old config files
 still load (unknown fields are ignored).
 
-## ADR-060: More windows, each with its own folders (experimental)
-Accepted · 2026-12-04
+## ADR-060: More windows, each with its own folders
+Accepted · 2026-12-04 · standard since 2026-12-06
+
+**Update 2026-12-06.** No longer experimental: the v2 rework (ADR-061) opens folders in new windows all the time (Open in new window on tabs, rows and empty space), so the `windows` flag, its Settings row and every `exp("windows")` gate are gone. ⌘N, the tray's New Window and restoring windows at launch are always on.
 
 **Context.** The maintainer asked for separate windows on different remotes or different local
 folders, with drag and drop between them. Until now the app had exactly one window (`main`), and
@@ -1589,3 +1591,77 @@ already carry ids, so their app-wide events reach only the window that asked. No
 real app with several windows; the drag relay relies on WebKit and WebView2 sending moves outside
 the window while the button is down.
 
+
+## ADR-061: Window layout v2: two end tabs, one line per pane, expand a side
+Accepted · 2026-12-05
+
+**Context.** With more windows (ADR-060), a window could show local, remote or both, but nothing
+said clearly which window was connected to what. Each pane also had two header rows (where: chips;
+then the path bar), and the remote side tinted nothing to tell two accounts apart.
+**Decision.** (Design reference "NoExplorer v2 Rework", V1–V5, W1–W3; maintainer, 2026-12-05.)
+- A tab row under `#topbar` (`tabs.ts`): the first tab is this computer, the last is the remote,
+  one segment per remote view in view order. The middle stays empty for now. The tabs replace the
+  This computer and account chips; their ▾ opens the same Places and account menus.
+- Click = work in that pane (no toggles: a click on an open tab changes nothing else).
+  Double-click = that side alone, double-click again = both. Right-click = Expand / Show both, Open
+  in new window (`newWindow(at, expand)`), Places / Switch account, Copy path. ⌃⌘← ⌃⌘→ ⌃⌘↓ and ⌘K too.
+  The state is per window (`wkey("expand")`) and goes into a new window's `__NX_INIT`.
+- An expanded side is a full browser: the folder tree on its outer edge (`tree.ts sideTree`, the
+  same cache as the ↑ popover), toggled by the tree button; with the tree on, the line drops the
+  path (the tree shows where you are).
+- One line per pane: ← · bucket box (accounts with buckets) · path bar (tree | crumbs ★) · filter ·
+  Filter, List / Grid, New folder, ⋯. Three fixed tools so hands learn the place; Refresh, Split,
+  Close view live in ⋯ and their shortcuts. A remote's top crumb is ⌂ (the bucket box names it).
+- Account colors (`colors.ts`, `Profile.color`): six names, light and dark values, never the accent
+  or a state color. Only the tab icon and menu dots use them. Without a saved color, an account gets
+  the least-used one in list order.
+- Drags held 600 ms on a collapsed tab show both sides (the same beat as the "…" crumb); a drop on a
+  tab goes into that side's open folder.
+**Consequences.** One header row less per pane. The ⋯ menu carries more. The tray's account
+dots and the expand/collapse slide (Q4) aren't done yet; the switch is instant.
+
+**Update (2026-12-06, part 2: v16 of the reference, approved).**
+- W3: each remote view has its own tab. The top view's ends the tab row; a lower view's sits in the
+  handle on its own top edge (`.hsplit.vhead`, `panes.ts applyLayout` moves the tabs), so a tab
+  always touches its view. × closes a view when there are several; the free part of the handle
+  still resizes. No segments inside one tab any more.
+- K7 / K1 #9: the activity card and the lanes are gone. One transfer ring (`#hub`, `jobs.ts`) sits
+  in the middle of the tab row while anything runs, failed or waits to resume: overall % by bytes,
+  the state colors (blue running, grey paused, red failed, green ✓ for 4 s), never an account
+  color. Hover ~300 ms peeks, a click pins; the panel (`#activity`) grows from the ring's center in
+  150 ms and `#hub-dim` greys the panes (look, don't touch). Each job shows its route; a click on
+  either end opens that folder (`openPlace`), the job the lanes did. Finished jobs leave after 10
+  minutes, failed ones stay until removed. The beam is unchanged.
+- Expanded: the crumbs stay next to the tree (the tree no longer replaces them); the tree button
+  leads the tools; the tree's grip resizes it 180–400 px (`treeW.<side>` per window, double-click
+  = 236). On accounts with buckets the tree's top level is the buckets: the open one unfolds in
+  place, another one's row switches bucket (folding the old), New bucket… ends the list; the bucket
+  box hides and the bucket leads the crumbs.
+- Q4: expanding grows the side from its old edge (a clip-path that opens) and coming back slides
+  the returning side in, 150 ms, Web Animations on transform / clip-path / opacity only; none with
+  reduced motion. Q5: the watermarks are removed (and with them the `data-unfocused` pause).
+- Opening files: double-click / Enter opens pictures, videos and PDFs in the preview, local ones
+  too, unless Settings → General → Opening files (`General.open_in_app`, per kind, on by default)
+  hands that kind to the default app. Other kinds keep their way (remote: preview, local: default
+  app); ⌘O always opens the default app. Kinds join the list as the preview handles them well.
+- V3 (maintainer, 2026-12-06): a click on the collapsed tab now shows both sides again (it used to
+  expand that side); a double-click expands the side it's on. Closer to the habit of a click that
+  "brings back" and a double-click that "maximizes".
+- Not done: Windows / Linux keep ⌃ + Win + arrows for expanding, which Windows takes for virtual
+  desktops (proposal: Ctrl+Alt + arrows there); Retry on a failed job. The tray's accounts use their color since 2026-12-06 (a cloud on the color, ✓ on it for the open one: native menu rows can't carry both an icon and a check).
+
+**Update (2026-12-06, part 3: W4, approved).** This computer's side has tabs; the remote side keeps
+split views. The two sides look different on purpose: tabs = this computer, stacked views = remote.
+ADR-038 removed tabs in 0.4.17 because they were one more layer on both sides at once; these are
+narrower: one local Pane, and a tab is only a folder plus how it was left (selection, scroll).
+- `localtabs.ts`: the open tab is the big `#tab-local` (with two or more tabs it takes the folder's
+  name and ×); the others are `.ltab`s inside `#ltabs`, same height and baseline, transparent, a
+  hairline between two, × on hover. Opening a tab lists its folder in the one pane, so only the
+  open tab lists, scans sizes and watches (ADR-057).
+- No + button (maintainer): tabs open from the right-click menu (Open in new tab on a folder, Open
+  this folder in a new tab on empty space) and ⌘K. ⌃Tab / ⌃⇧Tab and ⌘1…⌘9 switch; ×, middle-click
+  and ⌘W (when this computer's pane is the one you're in) close, never the last; ⌘⇧T reopens.
+  A tab's Open in new window moves it into a new window.
+- Drags: held 600 ms over a tab, it opens; a drop on it goes into its folder.
+- Per window (`wkey("localTabs")`: paths, names, the open index); `localPath` stays the open tab's
+  folder. A new window starts with one tab (`applyInit` clears the list).

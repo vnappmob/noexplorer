@@ -60,7 +60,8 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023) |
 | `autostart.rs` | Launch at login | `launcher()` via `auto-launch` (bundle id on macOS, AppImage path on Linux), `refresh()` rewrites an enabled entry at startup (ADR-018) |
-| `windows.rs` | More windows (experimental, ADR-060) | `open_window` / `restore_windows` (`windows.json`), `set_title`, `window_at` + `xdrag` for drags between windows, the tray's window list |
+| `windows.rs` | More windows (ADR-060) | `open_window` / `restore_windows` (`windows.json`), `set_title`, `window_at` + `xdrag` for drags between windows, the tray's window list |
+| `winstate.rs` | Window size and place | `window-state.json` by window label: recorded on move / resize (written 0.5 s after the last change), restored when a window is made; maximized and full screen too; places on no screen are skipped |
 | `tray.rs` | Tray / menu-bar icon | Menu (status line, up to 5 transfer rows, the S3 accounts (✓ = active) or "Add S3 Account…", Check for Updates / Quit), macOS % title, `show_main`/`hide_main` (Dock icon toggles via activation policy), `on_job` fed by `jobs.rs`, `set_accounts` fed by `config.rs` |
 | `util.rs` | Pure helpers | `err`/`humanize` (S3 code + message + hint for common mistakes), `safe_rel` (traversal guard), `unique_path`, `job_label`, `file_name`, `is_text_like` |
 
@@ -147,6 +148,7 @@ means the active account (ADR-025).
 | `sync_verify` | `id` | `Check` | sync | Compares both sides in full without changing anything (checksums where the server has them); shows as a job |
 | `sync_repair` | `id, rels` | – | sync | Forgets those files' base so the next run compares them afresh, then starts it |
 | `drag_out` | `paths` | – | dragout | Starts a native drag of local files from under the pointer (macOS; errors elsewhere, or when the button is already up) |
+| `share_local` | `paths` | — | dragout | Share…: the system share sheet for local paths at the pointer (macOS; elsewhere an error). Remote items go through `drag_out_prepare` first |
 | `drag_out_prepare` | `bucket, keys` | `string[]` | dragout | Downloads remote files to `$TMP/noexplorer/drag-<uuid>/` for `drag_out`; returns their paths |
 | `cancel` | `id` | – | jobs | Sets the job's cancel flag. In-flight multipart uploads are aborted |
 | `list_local` | `path?, hidden` | `LocalListing` | local | No `path` means the home folder. Includes `crumbs`, `roots` (Places, with "☁ " cloud places), `cloud` (mount points of online-only cloud folders → service) and `online` (online-only placeholders) |
@@ -157,7 +159,8 @@ means the active account (ADR-025).
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
 | `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
-| `open_window` | `label?, init?` | `string` | windows | Opens another window (experimental `windows`, ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT` |
+| `open_window` | `label?, init?` | `string` | windows | Opens another window (ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT` |
+| `preview_open` | `open` | — | windows | The page's quick look opened or closed: while it's open, the window's close button closes the preview (emits `"close-preview"` to that window) instead of the window |
 | `restore_windows` | – | `string[]` | windows | The extra windows open at the last quit (`windows.json`), reopened |
 | `set_title` | `title` | – | windows | The calling window's title; the tray lists windows by it |
 | `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows) |
@@ -173,7 +176,7 @@ The TS mirror is `JobEvent` in `src/types.ts`.
   "id": "uuid", "kind": "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup", "label": "a.txt, b.txt +3 more",
   "account": "profile-id", "bucket": "demo", "prefix": "backups/",   // remote side (copy: the destination)
   "src_account": null, "src_bucket": null,         // copy: the source view (for the beam)
-  "src_dir": "/Users/me/Projects",                 // upload: local folder; copy: source prefix (lanes)
+  "src_dir": "/Users/me/Projects",                 // upload: local folder; copy: source prefix (route in the ring's panel)
   "paused": false,                                 // experimental resume: paused from the UI
   "files_done": 3, "files_total": 5, "bytes_done": 123, "bytes_total": 456,
   "status": "running" | "done" | "error" | "cancelled",
@@ -307,11 +310,9 @@ space or ⌘L switches to typing a path) and ★. Long paths fold into "…" (`P
 ResizeObserver); a sync pair's folder is a tinted crumb (`paneHooks.crumbs` → `sync.ts markCrumbs`).
 The column header's `.count` button shows the item count and the folder's total (`Pane.setTotal`,
 fed by sizes.ts, remotesizes.ts and Σ), or the selection's; a click is Σ. Copy path: ⌥⌘C, right-click, ⌘K.
-Transfers show in the activity card, plus the beam: an SVG arc over `#panes`, computed from the
+Transfers show in the ring in the middle of the tab row (`#hub`, its panel `#activity`), plus the beam: an SVG arc over `#panes`, computed from the
 real element rects on every job tick and resize. Lists are virtualized (ADR-021): `.list > .rows`
-is as tall as all rows, and `Pane.drawRows` keeps only the rows near the viewport in the DOM. The watermark (`.mark`) is added once by the `Pane` constructor
-as an absolutely positioned background at the bottom of the pane; the transparent `.list` scrolls
-over it.
+is as tall as all rows, and `Pane.drawRows` keeps only the rows near the viewport in the DOM.
 
 **Split remote views (v0.4.4, ADR-029)**
 `#remotes` stacks 1–3 remote `Pane`s cloned from `<template id="remote-tpl">`, separated by
@@ -334,16 +335,17 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | `main.ts` | Boot sequence and per-pane DOM bindings (row selection, dblclick, crumbs, sort headers, footer buttons) |
 | `pane.ts` | `Pane` class: `cwd`, `entries` → `view` (filter + sort), `selected`, `load/go/up/render/repaintRows/paint/selectIndex`, virtualized rows (ADR-021), size bars, loading bar (`setBusy`) and remote notices (`showConnecting`, `showError` with Try again → `paneHooks.retry`). Calls `paneHooks.openFile` for files and `paneHooks.listed` after each listing |
 | `panes.ts` | `local`, the remote views `remotes[]` (cloned from `#remote-tpl`), `remote` (live binding to the last-focused view), `active`, `addView/closeView`, the `.hsplit` handles, saved layout (`"views"` in localStorage), `setActive`, `switchTo`, `cyclePane` |
+| `localtabs.ts` | This computer's tabs (W4): the tab list (`wkey("localTabs")`), `openTab/selectTab/closeTab/reopenTab`, the `.ltab` row beside `#tab-local`, tab menus; `ltabAt` for drops |
 | `actions.ts` | `transfer`, `openItem`, `copyLink`, `deleteRemote`, `trashLocal`, `mkdir`, `calcSize`, `paneAction(pane, name)` |
 | `sizes.ts` | Local folder sizes: `requestSizes`, `stopSizes`, the `"dir-sizes"` listener (rows, path-bar total, live re-list), and the storage bar (`drawDisk`) |
 | `dnd.ts` | Mouse-event drag between panes (`armDrag` on mousedown, threshold 5 px, ghost label, drop-target highlight), OS drops, drag-out, and drags between windows (`window_at` + `xdrag`) |
-| `windows.ts` | More windows (experimental): `applyInit` (a new window's folders), `newWindow`, window titles, `restoreWindows` |
+| `windows.ts` | More windows: `applyInit` (a new window's folders), `newWindow`, window titles, `restoreWindows` |
 | `preview.ts` | Modal state `pv`, `openPreview`, `previewStep`, `closePreview` |
-| `jobs.ts` | `"job"` listener, speed smoothing, the activity card (#activity) with the expandable transfer list, the transfer beam (#beam, only between panes that show the job's folders, gliding ends) and the transfer lanes (#lanes, one per running job whose folders the panes have left) |
+| `jobs.ts` | `"job"` listener, speed smoothing, the transfer ring (#hub, middle of the tab row) and its panel (#activity: each job with its route, a click on either end opens that folder; #hub-dim greys the panes), the transfer beam (#beam, only between panes that show the job's folders, gliding ends) |
 | `settings.ts` | Settings dialog (Accounts / General / Appearance / About tabs), account picker and bucket picker, `applySettings()`, autostart toggle |
 | `appearance.ts` | Theme, text size, pane splitter (per-device prefs) |
 | `providers.ts` | Provider presets (AWS, R2, B2, Wasabi, DO, self-hosted) for the account form; `describeAccount()` |
-| `icons.ts` | Stroke icon set (`icon()`, `hydrateIcons()` for `data-icon` placeholders) + the pane watermarks |
+| `icons.ts` | Stroke icon set (`icon()`, `hydrateIcons()` for `data-icon` placeholders) |
 | `popover.ts` | Anchored dropdown menus (account, bucket, this computer): search box, ↑/↓/Enter/Esc |
 | `palette.ts` | ⌘K command palette (commands, accounts, buckets, places, files) and path editing (⌘L, `editPath`) |
 | `updater.ts` | Update check (startup + every 6 h, tray, Settings), banner, download progress, relaunch |

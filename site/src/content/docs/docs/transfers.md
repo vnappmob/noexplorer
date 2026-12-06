@@ -20,15 +20,13 @@ Folders keep their structure. Six files move at a time, and big files go up in p
 
 ## Progress
 
-A card at the bottom of the window shows what's moving, the speed and what's left. Click it for the full list, or ✕ to cancel. When a transfer finishes, the pane showing that folder refreshes on its own. Deleting on a remote works the same way: the card counts the items deleted so far, and the rows stay dimmed until it's done.
+While anything moves, a ring in the middle of the tab row shows the overall progress: one transfer as a percentage, several as "3 · 42%". It turns red with "1 failed" when a transfer fails and shows ✓ for a few seconds when everything is done. Hover over it, or click to keep it open, for the list: each transfer with its speed, what's left, ✕ to cancel, and where it goes from and to. Click either end to open that folder in its pane. While the list is open the panes go grey; click outside it or press Esc to close it. When a transfer finishes, the pane showing that folder refreshes on its own. Deleting on a remote works the same way: the ring counts the items deleted so far, and the rows stay dimmed until it's done.
 
 Close the window and NoExplorer keeps going from the menu bar (macOS) or system tray (Windows, Linux). Its menu shows each transfer, your accounts (choose one to open it) and, with Sync folders on, each pair with its state. Quit from the tray menu. You can turn this off in **Settings → General**.
 
-If you open other folders while files are moving, a strip above the panes keeps showing each transfer: the full path on each side, lined up with its pane, and the files flowing between them (one strip per transfer). Click a side to open that folder, or the middle to open both.
-
 ## Pause, resume and speed limit
 
-Each running transfer has a pause button in the transfer card. Failed files retry on their own when the network drops. If NoExplorer is closed (or crashes) in the middle of a transfer, the card offers **Resume** the next time you open it: files already transferred are skipped, unfinished downloads continue where they stopped, and big S3 uploads continue from the parts already on the server. To cap the bandwidth, set a speed limit in **Settings → General**.
+Each running transfer has a pause button in the transfer list (and **Pause all** at its top). Failed files retry on their own when the network drops. If NoExplorer is closed (or crashes) in the middle of a transfer, the transfer list opens with **Resume** the next time you open it: files already transferred are skipped, unfinished downloads continue where they stopped, and big S3 uploads continue from the parts already on the server. To cap the bandwidth, set a speed limit in **Settings → General**.
 
 ## Rename, move and duplicate
 

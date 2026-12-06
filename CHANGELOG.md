@@ -5,6 +5,69 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-06
+
+### Added
+- **Tabs on this computer's side.** Right-click a folder → **Open in new tab** (or empty space → Open this
+  folder in a new tab, or ⌘K). Each tab keeps its folder, selection and scroll. ⌃Tab / ⌃⇧Tab and ⌘1…⌘9
+  switch, ⌘W closes, ⌘⇧T reopens; drag files onto a tab to drop them in its folder (hold to open it).
+  The remote side keeps its split views.
+- **Share…** in the right-click menu and quick look's ⋯ (macOS): the system share sheet (AirDrop, Mail,
+  Messages…) for the selected files and folders, on both sides; remote ones (up to 200 MB) are fetched
+  to a temp folder first. **Share link…** on a remote file: choose how long the link lasts (1 hour,
+  1 day, 7 days; 30 days on Azure, Nextcloud and OneDrive), then copy it. It replaces **Copy 7-day link** (the dialog remembers your last choice). In the same menu, Download / Upload now sits right below Copy path.
+- **Account colors**: six colors, one per account (chosen automatically, changeable in Settings →
+  Accounts), shown on the remote tab, in the account menu and in the tray (✓ marks the open account).
+  A color never means a state.
+
+### Fixed
+- Windows open at the size and place they had last time, maximized or full screen too (they used to
+  start at the default size).
+- The app opens where you left it again: this computer's folder (the window's focus at launch listed
+  Home and saved it over the last folder), and the remote view's bucket and folder when the key can't
+  list every bucket.
+
+### Changed
+- **More windows** is a standard feature, no longer in Settings → Experimental: ⌘N, the tray's New Window,
+  Open in new window and dragging between windows are always there.
+- **Speed test** redesigned: From / To cards with the account and one bucket / folder field, size and
+  direction in one card, the Run button in a footer, results in aligned rows (with a bar against the
+  fastest route), and History as a table with column headings.
+- New sync pair, step 1: click the **Server** card to open its folder list, as on This computer; a small
+  chip in its corner changes the account. The “use the folder the pane shows” buttons are gone.
+- Settings → Experimental → **Sync folders** is just a switch now (open it from the Sync button, the tray or ⌘K).
+- **Updates** show as a small chip (↑ 0.6.0) in the top bar's right corner instead of a bar across
+  the window; click it for What's new, Later and Install & restart.
+- **Quick look toolbar** is shorter: Actual size, Open with default app, Share…, the 7-day link and Copy path are in ⋯, Download /
+  Upload is gone, and the expand button (F) now hides the toolbar instead of going full screen. For a
+  real full screen use the window's own green button. While quick look is open, the window's close
+  button closes the preview instead of the window.
+- **New window layout (v2 rework, part 1)**: two tabs under the search box, **This computer** on
+  the left and the remote account on the right. When the remote side is split, each lower view has
+  its own tab on its top edge, with × to close it.
+  They replace the This computer and account chips. Click a tab to work there (a click on the small tab of the
+  hidden side shows both again), double-click to give that side the whole window (with a folder tree on its outer edge), double-click again for both.
+  Right-click a tab for Open in new window, Places / Switch account and Copy path; ⌃⌘← ⌃⌘→ ⌃⌘↓ and
+  ⌘K do the same. Dragging files onto the other side's tab while one side is expanded opens both
+  after 600 ms.
+- **One line per pane**: ←, the bucket box (S3, Azure, GCS), the path, then Filter, a List / Grid
+  switch, New folder and ⋯. Refresh, Split view and Close view moved into ⋯ (and keep their
+  shortcuts). A remote's top folder shows as ⌂.
+- **Expanded side**: the path stays in the line next to the folder tree, the tree's on/off button
+  leads the tools, and the tree's width can be dragged (180–400 px, double-click resets). On S3,
+  Azure and GCS the tree starts with the buckets: the open bucket unfolds in place, picking another
+  folds the old one, and the bucket box gives way to the bucket's name at the start of the path.
+- **Transfers live in one ring** in the middle of the tab row instead of the activity card and the
+  lanes above the panes. It shows overall progress (red when a transfer failed); hover or click it
+  for the list, which grows out of the ring and greys the panes. Each transfer shows where it goes
+  from and to, and a click on either end opens that folder.
+- **Expanding a side, and coming back to both, slides** (150 ms; instant with reduced motion).
+- **Double-click opens pictures, videos and PDFs in NoExplorer's preview**, on this computer too.
+  Settings → General → Opening files turns that off per kind; ⌘O still opens the default app.
+
+### Removed
+- The faint computer and cloud watermarks in the panes.
+
 ## [0.5.2] - 2026-12-05
 
 ### Changed

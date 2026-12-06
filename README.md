@@ -77,7 +77,7 @@ and you're done.
 - **Search** every folder below the current one (↵ in the filter box): results stream in, words,
   `*`/`?` wildcards and `ext:pdf`, on this computer (parallel, ~5× faster than `find`) or a remote.
 - **Σ Size** for any folder, local or remote, beside the item count in the column header. A path bar always shows where you are; long paths fold into **…**.
-- Copy a 7-day share link, create folders, delete remote files (in the background, with
+- Share a link that expires (1 hour to 7 days, 30 on some providers), create folders, delete remote files (in the background, with
   progress), follow and cancel every transfer. Theme and text size settings, resizable panes.
   About a 15 MB download on macOS.
 
@@ -152,17 +152,20 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `Tab` / `←` `→` | Switch pane (Tab also cycles through split remote views) |
 | `↑` `↓` (+`Shift`) | Move or extend the selection |
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
-| `Enter` | Open a folder. Remote file: preview. Local file: open in its default app |
-| `Space` | Quick look (inside it, `←` `→` go to the previous or next file, `H` hides the toolbar, `F` full screen, `Z` actual size) |
+| `Enter` | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
+| `⌘/Ctrl + O` | Open the file in its default app |
+| `Space` | Quick look (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |
 | `⌘K` | Command palette: commands, accounts, buckets, places, files |
 | `⌘L` | Type a path |
 | `⌥⌘C` | Copy the current folder's path |
-| `⌘\` · `⌘W` | Split the remote side (another account below) · close the focused remote view |
+| `⌃⌘←` · `⌃⌘→` · `⌃⌘↓` | This computer alone · the remote alone · both side by side (or double-click a tab) |
+| `⌘\` · `⌘W` | Split the remote side (another account below) · close this computer's tab, or the focused remote view |
+| `⌃Tab` · `⌃⇧Tab` · `⌘1`…`⌘9` · `⌘⇧T` | This computer's tabs: next · previous · that tab · reopen the last closed one |
 | `⌘[` | Up a level, back to the folder as you left it |
-| `⌘N` | New window (experimental: Settings → Experimental → More windows) |
+| `⌘N` | New window |
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |
 | `F2` · `⌘Z` | Rename · undo the last rename / move / duplicate |
 | `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close |

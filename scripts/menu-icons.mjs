@@ -5,7 +5,7 @@
 //
 // Like the macOS Battery / Control Center menus: a white glyph on a filled circle. Native menus
 // don't recolor images for light/dark, and a filled circle reads on both. Gray = plain, blue =
-// running or in use, green = done, amber = needs you, red = failed.
+// running or in use, green = done, amber = needs you, red = failed. Accounts: their own color.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -34,8 +34,6 @@ const WANT = {
   cancelled: ["x", GRAY],
   transfers: ["swap", GRAY],
   "transfers-on": ["swap", BLUE],
-  account: ["cloud", GRAY],
-  "account-on": ["cloud", BLUE],
   add: ["plus", GRAY],
   "sync-run": ["refresh", BLUE],
   "sync-ok": ["check", GREEN],
@@ -50,6 +48,13 @@ const WANT = {
   updates: ["update", GRAY],
   quit: ['<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>', GRAY],
 };
+
+// Accounts (v2, M5): each account's own color (src/colors.ts, light values); the open one shows ✓.
+const ACCOUNT_COLORS = { violet: "#7c5cd6", cyan: "#0e9bb5", pink: "#cf4f93", teal: "#14907a", olive: "#7f8a1c", slate: "#5f6b7d" };
+for (const [key, color] of Object.entries(ACCOUNT_COLORS)) {
+  WANT[`account-${key}`] = ["cloud", color];
+  WANT[`account-${key}-on`] = ["check", color];
+}
 
 const src = readFileSync(new URL("../src/icons.ts", import.meta.url), "utf8");
 /** The SVG body of `name: svg('…')` (one or more lines). */

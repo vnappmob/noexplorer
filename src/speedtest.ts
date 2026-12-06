@@ -1,7 +1,8 @@
 // Speed test (ADR-050): moves test data between this computer and a remote, or two
-// remotes, the way NoExplorer transfers files (speedtest.rs). Two tabs: Run (pick each end's
-// account, bucket and folder explicitly, a size, both directions) and History (the runs kept on
-// this device, one line each, expanding to the full numbers and what the cleanup did).
+// remotes, the way NoExplorer transfers files (speedtest.rs). Two tabs: Run (a From and a To card,
+// each an account with its bucket / folder on one line; a size; both directions; results as one row
+// per route) and History (one aligned row per run, expanding to the same result rows and what the
+// cleanup did). Design ref H4, 2026-12-06.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -80,38 +81,47 @@ function dlg() {
   d.setAttribute("aria-label", "Speed test");
   const end = (k: "a" | "b", label: string) => `<div class="st-end" data-end="${k}">
       <span class="st-label">${label}</span>
-      <div class="st-acct"><span class="st-badge"></span><select aria-label="${label}: account"></select></div>
-      <select class="st-bucket" aria-label="${label}: bucket"></select>
-      <input class="st-folder" placeholder="Folder (optional)" spellcheck="false" aria-label="${label}: folder" />
+      <div class="st-acct"><span class="st-badge"></span><span class="st-select"><select aria-label="${label}: account"></select>${icon("chevDown")}</span></div>
+      <div class="st-path"><span class="st-select st-bsel"><select class="st-bucket" aria-label="${label}: bucket"></select>${icon("chevDown")}</span><span class="st-slash">/</span><input class="st-folder" placeholder="folder (optional)" spellcheck="false" aria-label="${label}: folder" /></div>
+      <small class="st-tmp">A temporary folder, removed afterwards</small>
     </div>`;
   d.innerHTML = `<div class="st">
     <header class="st-head">
-      <b class="st-title">${icon("gauge")} Speed test</b>
+      <span class="st-logo">${icon("gauge")}</span>
+      <b class="st-title">Speed test</b>
       <nav class="st-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="run" aria-selected="true">Run</button>
-        <button type="button" role="tab" data-tab="history" aria-selected="false">History <span class="st-count"></span></button>
+        <button type="button" role="tab" data-tab="run" aria-selected="true">${icon("play")}Run</button>
+        <button type="button" role="tab" data-tab="history" aria-selected="false">${icon("history")}History<span class="st-count"></span></button>
       </nav>
+      <span class="spacer"></span>
       <button type="button" class="ib" data-close aria-label="Close">${icon("x")}</button>
     </header>
     <section class="st-pane" data-pane="run">
-      <div class="st-ends">${end("a", "From")}<button type="button" class="st-swap" title="Swap" aria-label="Swap">⇄</button>${end("b", "To")}</div>
-      <p class="st-where"></p>
-      <div class="st-sizes" role="radiogroup" aria-label="Size">${Object.entries(SIZES)
-        .map(
-          ([k, s]) =>
-            `<button type="button" role="radio" data-size="${k}"><b>${s.title}</b><small>${s.sub}</small></button>`,
-        )
-        .join("")}</div>
-      <label class="set-row st-both"><span>Both directions<small>Also measure the way back</small></span><input type="checkbox" class="switch" id="st-both" checked /></label>
-      <p class="st-msg" id="st-msg"></p>
-      <div class="st-go"><button type="button" class="primary" id="st-run">${icon("play")} Run test</button></div>
+      <div class="st-ends">${end("a", "From")}<button type="button" class="st-swap" title="Swap From and To" aria-label="Swap">${icon("swap")}</button>${end("b", "To")}</div>
+      <p class="st-where">${icon("info")}<span></span></p>
+      <div class="st-card">
+        <div class="st-row"><span class="st-row-t">Size<small>One large file, then many small ones</small></span>
+          <div class="st-sizes" role="radiogroup" aria-label="Size">${Object.entries(SIZES)
+            .map(
+              ([k, sz]) =>
+                `<button type="button" role="radio" data-size="${k}"><b>${sz.title}</b><small>${sz.sub}</small></button>`,
+            )
+            .join("")}</div></div>
+        <label class="st-row"><span class="st-row-t">Both directions<small>Also measure the way back</small></span><input type="checkbox" class="switch" id="st-both" checked /></label>
+      </div>
       <div class="st-live" id="st-live" hidden>
         <div class="st-phase"><span id="st-phase"></span><span id="st-pct"></span></div>
         <div class="st-track"><i id="st-bar"></i></div>
         <div id="st-now"></div>
       </div>
     </section>
-    <section class="st-pane" data-pane="history" hidden><ul class="st-list" id="st-list"></ul></section>
+    <section class="st-pane" data-pane="history" hidden><div class="st-list" id="st-list"></div></section>
+    <footer class="st-foot">
+      <p class="st-msg" id="st-msg"></p>
+      <span class="spacer"></span>
+      <button type="button" class="ep-link" data-clear hidden>Clear history</button>
+      <button type="button" class="primary" id="st-run">${icon("play")}Run test</button>
+    </footer>
   </div>`;
   document.body.append(d);
   d.querySelector("[data-close]")!.addEventListener("click", () => d!.close());
@@ -142,6 +152,11 @@ function dlg() {
     running ? invoke("cancel", { id: running.id }) : start(),
   );
   d.querySelector("#st-list")!.addEventListener("click", onHistoryClick);
+  d.querySelector("[data-clear]")!.addEventListener("click", () => {
+    saveHistory([]);
+    drawCount();
+    drawHistory();
+  });
   return d;
 }
 
@@ -152,6 +167,10 @@ function showTab(t: "run" | "history") {
   for (const b of dlg().querySelectorAll<HTMLElement>("[data-tab]"))
     b.setAttribute("aria-selected", String(b.dataset.tab === t));
   for (const p of dlg().querySelectorAll<HTMLElement>("[data-pane]")) p.hidden = p.dataset.pane !== t;
+  // The footer: Run test on Run, Clear history on History.
+  q("#st-run").hidden = t !== "run";
+  q("[data-clear]").hidden = t !== "history" || !history().length;
+  q("#st-msg").hidden = t !== "run";
   if (t === "history") drawHistory();
 }
 
@@ -182,12 +201,17 @@ async function setEnd(k: "a" | "b", e: End) {
     `<option value="">This computer</option>` +
     app.settings.profiles.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
   acct.value = p?.id ?? "";
-  box.querySelector(".st-badge")!.innerHTML = p ? badge(guessProvider(p), true) : icon("desktop");
+  box.querySelector(".st-badge")!.innerHTML = p ? badge(guessProvider(p)) : icon("laptop");
+  box.classList.toggle("here", !p);
   const sel = box.querySelector<HTMLSelectElement>(".st-bucket")!;
   const folder = box.querySelector<HTMLInputElement>(".st-folder")!;
   folder.value = e.prefix;
-  folder.hidden = !p;
-  sel.hidden = !p || !hasContainers(p);
+  // This computer: a temp folder, nothing to pick. One-root accounts: only the folder.
+  box.querySelector<HTMLElement>(".st-path")!.hidden = !p;
+  box.querySelector<HTMLElement>(".st-tmp")!.hidden = !!p;
+  const multi = !!p && hasContainers(p);
+  box.querySelector<HTMLElement>(".st-bsel")!.hidden = !multi;
+  box.querySelector<HTMLElement>(".st-slash")!.hidden = !multi;
   sel.innerHTML = e.bucket ? `<option>${esc(e.bucket)}</option>` : "";
   drawWhere();
   if (!p || !hasContainers(p)) return;
@@ -220,8 +244,8 @@ function readEnd(k: "a" | "b"): End {
 /** Says exactly where test data goes: no surprises in a bucket. */
 function drawWhere() {
   const places = [readEnd("a"), readEnd("b")].filter((e) => e.account);
-  q(".st-where").innerHTML = places.length
-    ? `Test data goes in ${places.map((e) => `<code>${esc(endName(e))}/.noexplorer-speedtest-…</code>`).join(" and ")}, and is deleted afterwards.`
+  q(".st-where span").innerHTML = places.length
+    ? `Test files go in ${places.map((e) => `<code>${esc(endName(e))}/.noexplorer-speedtest-…</code>`).join(" and ")} and are deleted afterwards.`
     : "Pick a remote on at least one side.";
 }
 
@@ -275,6 +299,7 @@ async function start() {
   running = run;
   setRunning(true);
   drawLive(null);
+  q("#st-live").scrollIntoView({ block: "nearest", behavior: "smooth" });
   try {
     await invoke("speed_test", {
       id: run.id,
@@ -291,7 +316,9 @@ async function start() {
 }
 
 function setRunning(on: boolean) {
-  q("#st-run").innerHTML = on ? `${icon("x")} Cancel` : `${icon("play")} Run test`;
+  q("#st-run").innerHTML = on ? `${icon("x")}Cancel` : `${icon("play")}Run test`;
+  q("#st-run").classList.toggle("primary", !on);
+  q("#st-live").classList.toggle("busy", on);
   for (const el of dlg().querySelectorAll<HTMLInputElement>(
     ".st-end select, .st-end input, .st-swap, [data-size], #st-both",
   ))
@@ -313,19 +340,26 @@ const speed = (m?: Measure) => (m && m.secs > 0 ? m.bytes / m.secs : 0);
 const fmtSpeed = (bps: number) => `${fmtSize(bps)}/s`;
 const secs = (s: number) => (s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`);
 
+/** One row per route: the large file's speed (with a bar against the run's fastest route), then the
+ * small files; response times last, one per remote. */
 function table(results: Measure[]) {
   const routes = [...new Set(results.filter((m) => m.test !== "latency").map((m) => m.route))];
+  const top = Math.max(0, ...results.filter((m) => m.test === "large").map(speed));
   const rows = routes.map((r) => {
     const large = results.find((m) => m.route === r && m.test === "large");
     const small = results.find((m) => m.route === r && m.test === "small");
-    return `<tr><th scope="row">${esc(r)}</th>
-      <td>${large ? `<b>${fmtSpeed(speed(large))}</b><small>${fmtSize(large.bytes)} in ${secs(large.secs)}</small>` : "…"}</td>
-      <td>${small ? `<b>${(small.files / small.secs).toFixed(1)} files/s</b><small>${small.files} files · ${fmtSpeed(speed(small))}</small>` : "…"}</td></tr>`;
+    const [from, to] = r.split(" → ");
+    const pct = large && top > 0 ? Math.max(3, (speed(large) / top) * 100) : 0;
+    return `<div class="st-res">
+      <span class="st-route" title="${esc(r)}"><span>${esc(from)}</span>${icon("arrowRight")}<span>${esc(to ?? "")}</span></span>
+      <span class="st-num">${large ? `<b>${fmtSpeed(speed(large))}</b><small>${fmtSize(large.bytes)} in ${secs(large.secs)}</small><i class="st-meter"><i style="width:${pct.toFixed(1)}%"></i></i>` : `<small>…</small>`}</span>
+      <span class="st-num">${small ? `<b>${(small.files / small.secs).toFixed(1)} files/s</b><small>${small.files} files · ${fmtSpeed(speed(small))}</small>` : `<small>…</small>`}</span>
+    </div>`;
   });
   const lat = results.filter((m) => m.test === "latency");
-  return `<table class="st-table"><thead><tr><th>Route</th><th>One large file</th><th>Many small files</th></tr></thead><tbody>${rows.join("")}</tbody></table>${
+  return `<div class="st-results"><div class="st-res st-reshead"><span>Route</span><span>One large file</span><span>Many small files</span></div>${rows.join("")}</div>${
     lat.length
-      ? `<p class="st-lat">Response time ${lat.map((m) => `<span class="chip">${esc(m.route)} <b>${Math.round(m.secs * 1000)} ms</b></span>`).join("")}</p>`
+      ? `<p class="st-lat">${icon("clock")}Response time ${lat.map((m) => `<span class="chip">${esc(m.route)} <b>${Math.round(m.secs * 1000)} ms</b></span>`).join("")}</p>`
       : ""
   }`;
 }
@@ -342,48 +376,49 @@ const failedCleanup = (r: Run) => r.notes.some((n) => n.startsWith("Couldn't"));
 function drawHistory() {
   const runs = history();
   const list = q("#st-list");
+  q("[data-clear]").hidden = !runs.length || q('[data-pane="history"]').hidden;
   if (!runs.length) {
-    list.innerHTML = `<li class="st-empty">No runs yet. Each run is kept here, on this computer, so you can compare services.</li>`;
+    list.innerHTML = `<div class="st-empty">${icon("history")}<b>No runs yet</b><small>Each run is kept here, on this computer, so you can compare services.</small></div>`;
     return;
   }
   const best = Math.max(0, ...runs.flatMap((r) => r.results.filter((m) => m.test === "large").map(speed)));
   const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  const chip = (arrow: string, m?: Measure) => (m ? `<span class="chip">${arrow} ${fmtSpeed(speed(m))}</span>` : "");
+  const cell = (m?: Measure) =>
+    m
+      ? `<span class="st-hnum${best > 0 && speed(m) >= best ? " best" : ""}">${best > 0 && speed(m) >= best ? icon("star") : ""}${fmtSpeed(speed(m))}</span>`
+      : `<span class="st-hnum none">–</span>`;
+  const head = `<div class="st-hrow st-hhead"><span>Route</span><span>There</span><span>Back</span><span>Response</span><span></span></div>`;
   list.innerHTML =
+    head +
     runs
       .map((r) => {
         const there = r.results.find((m) => m.test === "large" && m.route === `${r.aName} → ${r.bName}`);
         const back = r.results.find((m) => m.test === "large" && m.route === `${r.bName} → ${r.aName}`);
         const lat = r.results.filter((m) => m.test === "latency");
-        const top = [there, back].some((m) => m && best > 0 && speed(m) >= best);
         const warn = !!r.error || failedCleanup(r);
         const expanded = open.has(r.id);
         const detail = expanded
           ? `<div class="st-detail">${r.results.length ? table(r.results) : ""}${
-              r.error ? `<p class="st-note warn">${esc(r.error === "cancelled" ? "Cancelled." : r.error)}</p>` : ""
-            }${r.notes.map((n) => `<p class="st-note${n.startsWith("Couldn't") ? " warn" : ""}">${esc(n)}</p>`).join("")}
-            <p class="st-meta">${esc(SIZES[r.size] ? `${SIZES[r.size].title}: ${SIZES[r.size].sub}` : "")}${r.both ? " · both directions" : ""} · ${failedCleanup(r) ? "some test data is left (see above)" : "test data removed"}</p>
-            <div class="st-actions"><button type="button" data-again>${icon("refresh")} Run again</button><button type="button" data-remove>${icon("trash")} Remove from history</button></div></div>`
+              r.error
+                ? `<p class="st-note warn">${icon("alert")}${esc(r.error === "cancelled" ? "Cancelled." : r.error)}</p>`
+                : ""
+            }${r.notes.map((n) => `<p class="st-note${n.startsWith("Couldn't") ? " warn" : ""}">${icon(n.startsWith("Couldn't") ? "alert" : "check")}${esc(n)}</p>`).join("")}
+            <div class="st-actions"><small class="st-meta">${esc(SIZES[r.size] ? `${SIZES[r.size].title} · ${SIZES[r.size].sub}` : "")}${r.both ? " · both directions" : ""}</small><span class="spacer"></span><button type="button" data-remove>${icon("trash")}Remove</button><button type="button" data-again>${icon("refresh")}Run again</button></div></div>`
           : "";
-        return `<li class="st-item${expanded ? " open" : ""}" data-id="${esc(r.id)}">
-        <button type="button" class="st-sum" aria-expanded="${expanded}">
-          <span class="st-sum-main"><b>${esc(r.aName)} ${r.both ? "⇄" : "→"} ${esc(r.bName)}</b><small>${esc(when(r.at))} · ${SIZES[r.size]?.title ?? ""}</small></span>
-          <span class="st-chips">${chip("→", there)}${chip("←", back)}${lat.length ? `<span class="chip">${Math.round(Math.max(...lat.map((m) => m.secs)) * 1000)} ms</span>` : ""}${top ? `<span class="chip best">★ fastest</span>` : ""}</span>
-          <span class="st-flag ${warn ? "warn" : "ok"}" title="${warn ? "Something went wrong: see details" : "Test data removed"}">${warn ? "!" : "✓"}</span>
-          ${icon(expanded ? "chevDown" : "chevRight")}
+        return `<div class="st-item${expanded ? " open" : ""}" data-id="${esc(r.id)}">
+        <button type="button" class="st-hrow st-sum" aria-expanded="${expanded}">
+          <span class="st-hroute"><b>${esc(r.aName)} <em>${r.both ? "⇄" : "→"}</em> ${esc(r.bName)}</b><small>${esc(when(r.at))} · ${SIZES[r.size]?.title ?? ""}</small></span>
+          ${cell(there)}${r.both ? cell(back) : `<span class="st-hnum none">–</span>`}
+          <span class="st-hnum">${lat.length ? `${Math.round(Math.max(...lat.map((m) => m.secs)) * 1000)} ms` : "–"}</span>
+          <span class="st-flag ${warn ? "warn" : "ok"}" title="${warn ? "Something went wrong: open for details" : "Test files removed"}">${icon(warn ? "alert" : "check")}</span>
         </button>${detail}
-      </li>`;
+      </div>`;
       })
-      .join("") + `<li class="st-foot"><button type="button" class="ep-link" data-clear>Clear history</button></li>`;
+      .join("");
 }
 
 function onHistoryClick(ev: Event) {
   const t = ev.target as HTMLElement;
-  if (t.closest("[data-clear]")) {
-    saveHistory([]);
-    drawCount();
-    return drawHistory();
-  }
   const item = t.closest<HTMLElement>(".st-item");
   if (!item) return;
   const id = item.dataset.id!;
@@ -419,7 +454,7 @@ export function setupSpeedTest() {
     running = null;
     setRunning(false);
     q("#st-phase").textContent =
-      e.error === "cancelled" ? "Cancelled; test data removed." : e.error ? `✗ ${e.error}` : "Done · saved to History";
+      e.error === "cancelled" ? "Cancelled; test files removed." : e.error ? `✗ ${e.error}` : "Done · saved to History";
     q("#st-pct").textContent = "";
     if (e.results.length || (e.error && e.error !== "cancelled")) {
       saveHistory([run, ...history()]);

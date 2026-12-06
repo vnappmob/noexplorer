@@ -161,6 +161,8 @@ export class Pane {
   /** Bumped on every account switch, so a slow answer for the previous account is dropped. */
   token = 0;
   notice: Notice | null = null;
+  /** Remote views: this view's segment of the remote tab (panes.ts addView). */
+  tab: HTMLElement | null = null;
   private busyTimer = 0;
 
   constructor(
@@ -176,13 +178,6 @@ export class Pane {
     this.mode = store.get(`${kind}.view`) === "grid" ? "grid" : "list";
     this.sortBy = (store.get(`${kind}.sortBy`) as SortBy) || "name";
     this.sortDir = store.get(`${kind}.sortDir`) === "desc" ? -1 : 1;
-    // Watermark: a fixed background behind the rows (the list is transparent and sits above it),
-    // so it stays visible however long the list is or wherever it's scrolled.
-    const mark = this.isRemote ? "markCloud" : "markComputer";
-    this.el.insertAdjacentHTML(
-      "beforeend",
-      `<div class="mark mark-${kind}" aria-hidden="true"><span>${icon(mark)}</span></div>`,
-    );
     // Called straight from the events (no rAF: it pauses in covered windows); drawRows returns
     // early while the visible rows are already in the DOM.
     const redraw = () => this.drawRows();
@@ -219,9 +214,10 @@ export class Pane {
 
   /** Header button and list class follow the mode. */
   applyMode() {
-    const b = this.q<HTMLButtonElement>(".view-btn");
-    b.innerHTML = icon(this.isGrid ? "list" : "grid");
-    b.title = this.isGrid ? "List view" : "Grid view";
+    this.q(".view-list").classList.toggle("on", !this.isGrid);
+    this.q(".view-grid").classList.toggle("on", this.isGrid);
+    this.q(".view-list").setAttribute("aria-pressed", String(!this.isGrid));
+    this.q(".view-grid").setAttribute("aria-pressed", String(this.isGrid));
     this.list.classList.toggle("grid", this.isGrid);
     this.el.classList.toggle("grid-mode", this.isGrid);
   }
@@ -444,10 +440,15 @@ export class Pane {
       .map((c, i) => {
         const last = i === this.crumbs.length - 1 ? " last" : "";
         // The filesystem root ("/", "C:\\", or unnamed) reads better as a disk icon.
+        // A remote's top is ⌂: the bucket box before the path bar (or the account's tab) names it (v2).
+        // Expanded with the side tree (which lists the buckets), the bucket box goes and its name
+        // leads the crumbs instead (styles.css .has-buckets.with-tree).
         const label =
-          !this.isRemote && i === 0 && (!c.name.trim() || /^([/\\]|[A-Za-z]:[\\/]?)$/.test(c.name))
-            ? icon("drive")
-            : `${cloud(c.path) ? `<span class="cl">${icon("cloud")}</span>` : ""}<span class="ct">${esc(c.name)}</span>`;
+          this.isRemote && i === 0
+            ? `<span class="c-home">${icon("home")}</span><span class="c-bucket"><span class="c-bi">${icon("bucket")}</span><span class="ct">${esc(c.name)}</span></span>`
+            : !this.isRemote && i === 0 && (!c.name.trim() || /^([/\\]|[A-Za-z]:[\\/]?)$/.test(c.name))
+              ? icon("drive")
+              : `${cloud(c.path) ? `<span class="cl">${icon("cloud")}</span>` : ""}<span class="ct">${esc(c.name)}</span>`;
         const tip = cloud(c.path) ? `${c.path} · ${cloud(c.path)}: online-only cloud folder` : c.path || c.name;
         return `${i ? sep : ""}<button class="crumb${last}" data-p="${esc(c.path)}" title="${esc(tip)}">${label}</button>`;
       })
@@ -500,7 +501,7 @@ export class Pane {
     };
     // Steps 1 and 3: everything between the root and the parent, then the parent too.
     for (let k = 1; over() && k <= n - 3; k++) fold(k);
-    if (over() && this.isRemote && root && n > 1 && !root.dataset.label) {
+    if (over() && this.isRemote && root && n > 1 && !root.dataset.label && root.querySelector(".ct")) {
       root.dataset.label = root.innerHTML; // step 2
       root.innerHTML = icon("bucket");
     }

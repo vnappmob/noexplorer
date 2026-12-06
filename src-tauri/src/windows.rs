@@ -1,4 +1,4 @@
-//! More windows (experimental "windows", ADR-060): every window is the whole UI (this computer on
+//! More windows (ADR-060): every window is the whole UI (this computer on
 //! the left, 1–3 remote views on the right) with its own folders. The first window, `main`, is the
 //! one the tray shows and hides; the others are `w2`, `w3`… and close for real.
 //!
@@ -13,6 +13,25 @@
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+/// Windows whose quick look is open: the window's close button closes the preview instead (people
+/// press it to "go back"; design ref M4, 2026-12-06). Set by the page through [`preview_open`].
+static PREVIEWS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The page opened or closed its quick look.
+#[tauri::command]
+pub fn preview_open(window: tauri::Window, open: bool) {
+    let mut p = PREVIEWS.lock().unwrap_or_else(|e| e.into_inner());
+    p.retain(|l| l != window.label());
+    if open {
+        p.push(window.label().to_string());
+    }
+}
+
+/// Whether `label`'s close button should close its quick look rather than the window.
+pub fn has_preview(label: &str) -> bool {
+    PREVIEWS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l == label)
+}
 
 /// Offset of a new window from the one it was opened from.
 const CASCADE: f64 = 28.0;
@@ -91,6 +110,8 @@ fn open(
     label: Option<String>,
     init: Option<String>,
 ) -> Result<String, String> {
+    // Coming back at launch: where it was (winstate.rs). New windows cascade instead.
+    let restoring = label.is_some();
     let label = match label {
         Some(l) if is_extra(&l) => {
             if let Some(w) = app.get_webview_window(&l) {
@@ -121,6 +142,9 @@ fn open(
         b = b.position(p.x + CASCADE, p.y + CASCADE);
     }
     let w = b.build().map_err(|e| e.to_string())?;
+    if restoring {
+        crate::winstate::restore(&w);
+    }
     let _ = w.set_focus();
     let mut list = saved(app);
     if !list.contains(&label) {

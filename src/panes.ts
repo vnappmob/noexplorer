@@ -4,6 +4,9 @@
 // #remote-tpl with its own account, bucket and folder. `remote` is the view that last had focus:
 // local → remote actions (F5, palette, Compare) target it. The layout (accounts, buckets, folders,
 // heights) is saved per device in localStorage ("views").
+//
+// Each view has its own tab (v2, W3): the top view's sits at the end of the tab row, a lower view's
+// sits in the handle on its own top edge (`.hsplit.vhead`), so a tab always touches its view.
 
 import { hydrateIcons } from "./icons";
 import { Pane, paneHooks } from "./pane";
@@ -42,7 +45,7 @@ export function addView(state: ViewState, after?: Pane): Pane {
   const box = $("remotes");
   const handle = () => {
     const h = document.createElement("div");
-    h.className = "hsplit";
+    h.className = "hsplit vhead";
     h.title = "Drag to resize · double-click to even out";
     return h;
   };
@@ -53,6 +56,16 @@ export function addView(state: ViewState, after?: Pane): Pane {
     remotes[at - 1].el.after(handle(), el);
   }
   remotes.splice(at, 0, p);
+  // Its own tab (W3): placed by applyLayout, on the tab row or on the view's top edge.
+  const seg = document.createElement("div");
+  seg.className = "tab-seg";
+  seg.innerHTML = `<span class="tab-ico acct-ico" data-icon="cloud"></span><span class="tab-name profile-label">Add account</span><span class="tab-sub profile-sub"></span><button class="tab-chev profile-chip" aria-haspopup="menu" aria-label="Switch account" title="Switch account"><span data-icon="chevDown"></span></button><button class="tab-x" aria-label="Close this view" title="Close this view (⌘W)"><span data-icon="x"></span></button>`;
+  seg.querySelector<HTMLElement>(".tab-x")!.onclick = (ev) => {
+    ev.stopPropagation();
+    closeView(p);
+  };
+  p.tab = seg;
+  hydrateIcons(seg);
   hydrateIcons(el);
   paneHooks.created(p);
   if (!remote) remote = p;
@@ -69,6 +82,7 @@ export function closeView(p: Pane) {
   const h = (p.el.previousElementSibling ?? p.el.nextElementSibling) as HTMLElement | null;
   if (h?.classList.contains("hsplit")) h.remove();
   p.el.remove();
+  p.tab?.remove();
   remotes.splice(i, 1);
   if (remote === p) remote = remotes[Math.min(i, remotes.length - 1)];
   if (active === p) switchTo(remote);
@@ -83,11 +97,16 @@ function applyLayout() {
   // with grow < 1 (after split, resize, close) would leave a gap under it.
   const sum = remotes.reduce((n, v) => n + (grow.get(v) ?? 1), 0) || 1;
   for (const v of remotes) grow.set(v, ((grow.get(v) ?? 1) * remotes.length) / sum);
+  remotes.forEach((v, i) => {
+    // The top view's tab ends the tab row; the others sit in the handle right above their view.
+    const home = i === 0 ? $("tab-remote") : (v.el.previousElementSibling as HTMLElement);
+    if (v.tab && v.tab.parentElement !== home) home.append(v.tab);
+    v.tab?.querySelector<HTMLElement>(".tab-x")?.toggleAttribute("hidden", !many);
+  });
   for (const v of remotes) {
     v.el.style.flexGrow = String(grow.get(v) ?? 1);
     v.el.classList.toggle("current", many && v === remote);
-    v.q<HTMLButtonElement>(".close-view").hidden = !many;
-    v.q<HTMLButtonElement>(".split-btn").disabled = remotes.length >= MAX_VIEWS;
+    v.tab?.classList.toggle("current", many && v === remote);
   }
   local.other = remote;
 }
@@ -121,6 +140,9 @@ export function setActive(p: Pane) {
     applyLayout();
   }
   for (const q of [local, ...remotes]) q.el.classList.toggle("active", q === p);
+  $("tab-local").classList.toggle("active", p === local);
+  $("tab-remote").classList.toggle("active", p === remotes[0]);
+  for (const v of remotes) v.tab?.classList.toggle("active", v === p);
 }
 
 /** Moves keyboard focus to `p`, selecting the first row if nothing is selected. */
@@ -141,7 +163,7 @@ export function cyclePane(back = false) {
 function setupHandles() {
   $("remotes").addEventListener("mousedown", (ev) => {
     const h = (ev.target as HTMLElement).closest<HTMLElement>(".hsplit");
-    if (!h) return;
+    if (!h || (ev.target as HTMLElement).closest(".tab-seg")) return;
     ev.preventDefault();
     const above = remotes.find((v) => v.el === h.previousElementSibling);
     const below = remotes.find((v) => v.el === h.nextElementSibling);
@@ -167,7 +189,8 @@ function setupHandles() {
     document.addEventListener("mouseup", up);
   });
   $("remotes").addEventListener("dblclick", (ev) => {
-    if (!(ev.target as HTMLElement).closest(".hsplit")) return;
+    const t = ev.target as HTMLElement;
+    if (!t.closest(".hsplit") || t.closest(".tab-seg")) return;
     for (const v of remotes) grow.set(v, 1);
     applyLayout();
     saveViews();
