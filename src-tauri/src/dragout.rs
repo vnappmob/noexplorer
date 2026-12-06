@@ -20,6 +20,29 @@ use crate::state::AppState;
 use crate::transfer::{FILE_CONCURRENCY, temp_root};
 use crate::util::{file_name, safe_rel};
 
+/// Is the window under screen point `(x, y)` (logical, top-left origin, as `MouseEvent.screenX/Y`)
+/// another app's? While the button is held the webview keeps getting the moves even where another
+/// app's window covers ours (Mail's New Message over this window), so leaving our frame isn't the
+/// only way into another app: `dnd.ts` asks this and hands the drag to the system there too.
+/// Sync on purpose: Tauri runs sync commands on the main thread, which AppKit wants.
+#[tauri::command]
+pub fn drag_foreign(x: f64, y: f64) -> bool {
+    foreign_at(x, y)
+}
+
+/// See [`drag_foreign`]. False where it can't be known (other systems, off the main thread).
+pub fn foreign_at(x: f64, y: f64) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::foreign_at(x, y)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (x, y);
+        false
+    }
+}
+
 /// Starts a native drag of `paths` (absolute, existing) from under the pointer.
 #[tauri::command]
 pub async fn drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {
@@ -30,13 +53,17 @@ pub async fn drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Resul
     #[cfg(target_os = "macos")]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let n = paths.len();
         // AppKit wants the main thread; `with_webview` runs there.
         window
             .with_webview(move |wv| {
                 let _ = tx.send(mac::start(wv.ns_window(), &paths));
             })
             .map_err(|e| e.to_string())?;
-        rx.await.map_err(|_| "The drag didn't start".to_string())?
+        let r = rx.await.map_err(|_| "The drag didn't start".to_string())?;
+        // Counts only, never paths: enough to tell "never called" from "refused" from "dropped".
+        crate::diag::log("drag-out", &format!("start {n} item(s): {}", r.as_ref().err().map_or("ok", |e| e)));
+        r
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -137,14 +164,14 @@ mod mac {
     use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
     use objc2::{AllocAnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send};
     use objc2_app_kit::{
-        NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession, NSDraggingSource, NSEvent,
-        NSEventModifierFlags, NSEventType, NSSharingServicePicker, NSWindow, NSWorkspace,
+        NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession, NSDraggingSource,
+        NSEvent, NSEventModifierFlags, NSEventType, NSScreen, NSSharingServicePicker, NSWindow, NSWorkspace,
     };
     use objc2_foundation::{NSArray, NSPoint, NSProcessInfo, NSRect, NSRectEdge, NSSize, NSString, NSURL};
 
     define_class!(
         // Copy only, and only to other apps: dropping back on our own window does nothing (the
-        // in-app drag already handles that).
+        // in-app drag already handles that). Generic too: some apps only accept that one.
         #[unsafe(super(NSObject))]
         #[thread_kind = MainThreadOnly]
         #[name = "NoExplorerDragSource"]
@@ -156,10 +183,16 @@ mod mac {
             #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
             fn mask(&self, _session: &NSDraggingSession, context: NSDraggingContext) -> NSDragOperation {
                 if context == NSDraggingContext::OutsideApplication {
-                    NSDragOperation::Copy
+                    NSDragOperation::Copy | NSDragOperation::Generic
                 } else {
                     NSDragOperation::None
                 }
+            }
+
+            // What the other app did with it ("none" = it refused, or the drop was cancelled).
+            #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+            fn ended(&self, _session: &NSDraggingSession, _at: NSPoint, op: NSDragOperation) {
+                crate::diag::log("drag-out", &format!("ended, operation {:#x}", op.0));
             }
         }
     );
@@ -199,6 +232,17 @@ mod mac {
     }
 
     const ICON: f64 = 48.0;
+
+    /// The frontmost window that a click at `(x, y)` would hit, and whether it belongs to another app.
+    pub fn foreign_at(x: f64, y: f64) -> bool {
+        let Some(mtm) = MainThreadMarker::new() else { return false };
+        // AppKit's screen space starts at the bottom left of the first screen (the menu bar's).
+        let screens = NSScreen::screens(mtm);
+        let Some(first) = screens.firstObject() else { return false };
+        let point = NSPoint::new(x, first.frame().size.height - y);
+        let n = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(point, 0, mtm);
+        n > 0 && NSApplication::sharedApplication(mtm).windowWithWindowNumber(n).is_none()
+    }
 
     pub fn start(ns_window: *mut c_void, paths: &[String]) -> Result<(), String> {
         let mtm = MainThreadMarker::new().ok_or("Not on the main thread")?;

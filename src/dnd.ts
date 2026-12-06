@@ -18,7 +18,7 @@
 // Drop targets: a folder row, a breadcrumb, or anywhere else in the pane (= its current folder).
 // "…" in the path bar opens its list of folded levels after 600 ms; its rows are drop targets too.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { transfer } from "./actions";
 import { moveItems } from "./fileops";
@@ -155,34 +155,39 @@ const CAN_DRAG_OUT = navigator.userAgent.includes("Mac");
  *  Same limit as `dragout.rs` `DRAG_OUT_MAX`, which also counts what's inside folders. */
 const DRAG_OUT_MAX = 200 * 1024 * 1024;
 
-/**
- * The native session starts this close to the window edge, still inside it. Started after the
- * pointer had left, it began over the other app, which only noticed the drag on the next mouse
- * move (the "nudge it a bit" lag). Started here, crossing into the other app is that move.
- */
-const OUT_EDGE = 8;
-/** Remote items start downloading this close to the edge, so they're ready by the time it's crossed. */
-const PREP_EDGE = 64;
-
 /** Distance from the pointer to the nearest window edge (negative outside). */
 const edgeDistance = (ev: MouseEvent) =>
   Math.min(ev.clientX, ev.clientY, window.innerWidth - 1 - ev.clientX, window.innerHeight - 1 - ev.clientY);
+
+/** The last remote items downloaded for a drag-out: dragging the same ones again starts at once
+ *  (the button came up while they were downloading). Temp copies, wiped at the next launch. */
+let lastPrep: { sig: string; paths: Promise<string[]> } | null = null;
 
 /** Starts downloading a remote drag's items in the background; errors wait for the drag-out. */
 function prepare(d: NonNullable<typeof drag>) {
   if (d.prep || !d.from.isRemote) return;
   // Folder sizes are usually unknown here; the backend checks the real total after listing them.
   if (d.items.reduce((s, e) => s + (e.dir ? 0 : e.size), 0) > DRAG_OUT_MAX) return;
-  d.prep = invoke<string[]>("drag_out_prepare", { ...d.from.where(), keys: d.items.map((e) => e.key) });
+  const where = d.from.where();
+  const keys = d.items.map((e) => e.key);
+  const sig = JSON.stringify([where, keys]);
+  if (lastPrep?.sig !== sig) {
+    const paths = invoke<string[]>("drag_out_prepare", { ...where, keys });
+    lastPrep = { sig, paths };
+    paths.catch(() => lastPrep?.paths === paths && (lastPrep = null));
+  }
+  d.prep = lastPrep!.paths;
   d.prep.catch(() => {}); // reported by dragOut, if the drag gets there
 }
+
+const RELEASED = "Let go before the drag could start: drag again, holding the button until it's over the other app";
 
 async function startDragOut(paths: string[]) {
   try {
     await invoke("drag_out", { paths });
   } catch (e) {
-    // Released before the files were ready: simply no drag.
-    if (!/released/i.test(String(e))) fail(e);
+    if (/released/i.test(String(e))) toast(RELEASED, true);
+    else fail(e);
   }
 }
 
@@ -205,13 +210,37 @@ async function dragOut() {
   $("ghost").textContent = `Preparing ${d.items.length === 1 ? d.items[0].name : plural(d.items.length, "item")}…`;
   try {
     const paths = await d.prep;
-    if (drag !== d) return; // the button came up while downloading
+    // The button came up while downloading: nothing to drag now, but the files are ready next time.
+    if (drag !== d) return toast("Downloaded: drag it out again, it starts at once now", true);
     endDrag();
     await startDragOut(paths);
   } catch (e) {
     if (drag === d) endDrag();
     fail(e);
   }
+}
+
+let foreignAsking = false;
+let foreignNext: MouseEvent | null = null;
+
+/** Is another app's window under the pointer? One question at a time; the latest move is asked next.
+ *  Yes → hand the drag to the system right there, as if the pointer had left the window. */
+function askForeign(ev: MouseEvent) {
+  foreignNext = ev;
+  if (foreignAsking) return;
+  const d = drag!;
+  foreignNext = null;
+  foreignAsking = true;
+  invoke<boolean>("drag_foreign", { x: ev.screenX, y: ev.screenY })
+    .then((yes) => {
+      if (yes && drag === d && d.active && !d.out) void dragOut();
+    })
+    .catch(() => {})
+    .finally(() => {
+      foreignAsking = false;
+      const next = foreignNext;
+      if (next && drag === d && d.active && !d.out) askForeign(next);
+    });
 }
 
 function endDrag() {
@@ -226,14 +255,12 @@ function setupInternalDrag() {
     if (!drag || drag.out) return;
     if (drag.active) {
       // Other windows first: past the edge, ask which window is there (4); none → drag-out (3).
-      const edge = edgeDistance(ev);
-      if (edge < 0) return crossMove(ev);
-      // Remote files aren't downloaded ahead here: the drag may well end in another window.
+      // Remote files aren't downloaded ahead: the drag may well end in another NoExplorer window.
+      if (edgeDistance(ev) < 0) return crossMove(ev);
       if (drag.over) crossLeave(drag);
-    } else if (drag.active && CAN_DRAG_OUT) {
-      const edge = edgeDistance(ev);
-      if (edge < OUT_EDGE) return void dragOut();
-      if (edge < PREP_EDGE) prepare(drag);
+      // Still inside our frame, but another app's window may cover it there (a mail composer
+      // over this window): the webview keeps getting these moves, so ask what's on top.
+      if (CAN_DRAG_OUT) askForeign(ev);
     }
     if (!drag.active) {
       if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_THRESHOLD) return;

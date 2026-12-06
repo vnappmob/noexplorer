@@ -212,6 +212,10 @@ pub fn window_at(app: AppHandle, window: WebviewWindow, x: f64, y: f64) -> Optio
     if contains(&window, x, y).is_some() {
         return None;
     }
+    // Another app's window in front of ours there: the drag goes to it, not to the window behind.
+    if crate::dragout::foreign_at(x, y) {
+        return None;
+    }
     all.into_iter().find_map(|w| contains(&w, x, y).map(|(px, py)| Hit { label: w.label().to_string(), x: px, y: py }))
 }
 

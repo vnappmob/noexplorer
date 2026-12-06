@@ -226,6 +226,7 @@ pub fn run() {
             transfer::download,
             transfer::open_object,
             dragout::drag_out,
+            dragout::drag_foreign,
             dragout::drag_out_prepare,
             local::list_local,
             local::local_size,
