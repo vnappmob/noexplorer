@@ -26,6 +26,7 @@ import { closeFolded, folded, foldedOpen, openFolded, type Pane } from "./pane";
 import { local, paneOf } from "./panes";
 import { collapsedTab, expand, paneOfTab } from "./tabs";
 import { ltabAt, selectTab } from "./localtabs";
+import { treeDropAt, unfoldHeld } from "./tree";
 import { activeProfile, profileOf } from "./state";
 import type { Item } from "./types";
 import { icon } from "./icons";
@@ -51,6 +52,9 @@ function dropTargetAt(x: number, y: number): DropTarget | null {
   if (!paneEl) return null;
   const pane = paneOf(paneEl);
   if (!pane) return null;
+  // A folder in the side tree.
+  const tr = treeDropAt(el, paneOf);
+  if (tr) return tr;
   const row = el!.closest<HTMLElement>(".row[data-dir]");
   if (row) return { pane, dir: row.dataset.dir!, el: row };
   const crumb = el!.closest<HTMLElement>(".crumb[data-p]");
@@ -71,6 +75,8 @@ let tabTimer = 0;
 let tabAt: Element | null = null;
 let ltabTimer = 0;
 let ltabHeld: Element | null = null;
+let treeTimer = 0;
+let treeHeld: HTMLElement | null = null;
 function highlight(t: DropTarget | null) {
   highlighted.forEach((e) => e.classList.remove("drop-target", "drop-pane"));
   highlighted = [];
@@ -97,6 +103,13 @@ function highlight(t: DropTarget | null) {
     clearTimeout(ltabTimer);
     ltabHeld = onLtab;
     if (onLtab) ltabTimer = window.setTimeout(() => ((ltabHeld = null), selectTab(Number(onLtab.dataset.i))), 600);
+  }
+  // Held over a folded folder in the side tree for 600 ms: it unfolds, to drop deeper.
+  const onTree = t?.el?.closest<HTMLElement>(".side-tree .tree-row") ?? null;
+  if (onTree !== treeHeld) {
+    clearTimeout(treeTimer);
+    treeHeld = onTree;
+    if (onTree) treeTimer = window.setTimeout(() => ((treeHeld = null), unfoldHeld(onTree, paneOf)), 600);
   }
   if (!t) return;
   t.pane.el.classList.add("drop-pane");

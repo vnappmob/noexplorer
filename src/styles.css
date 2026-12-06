@@ -2411,6 +2411,7 @@ body.hub-open #tabs {
   .cols .count .spin .i,
   .ico-sync.k-busy .i,
   .mv-spin .i,
+  .tree-spin .i,
   .s-busy .sy-ring .i,
   .sy-spin .i,
   .spin:empty {
@@ -4525,26 +4526,65 @@ button.danger.subtle:hover:not(:disabled) {
   flex-direction: column;
 }
 .tree-row {
+  /* One level = 12 px: a child's chevron sits under its parent's folder icon, like Finder and Explorer. */
+  --step: 12px;
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
   min-width: 0;
-  padding: 4px 8px 4px calc(6px + var(--d, 0) * 16px);
+  min-height: calc(var(--fs-sm) + 12px);
+  padding: 3px 8px 3px calc(4px + var(--d, 0) * var(--step));
   border: none;
   border-radius: var(--r-sm);
   background: none;
   text-align: left;
   font-size: var(--fs-sm);
+  cursor: default;
 }
-.tree-row:hover,
+/* Indent guides: a hairline under each parent's chevron, shown while the pointer or focus is in the tree. */
+.tree-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: calc(var(--d, 0) * var(--step));
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 6.5px,
+    var(--line) 6.5px 7.5px,
+    transparent 7.5px var(--step)
+  );
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+.side-tree:hover .tree-row::before,
+.side-tree:focus-within .tree-row::before,
+#tree-rows:hover .tree-row::before,
+.mv-tree:hover .tree-row::before {
+  opacity: 1;
+}
+.tree-row:hover {
+  background: var(--hover);
+}
+.tree-row:focus {
+  outline: none;
+}
 .tree-row:focus-visible {
   background: var(--hover);
-  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .tree-row.here {
   background: var(--sel);
   font-weight: 600;
+}
+.side-tree .tree-row.drop-target {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .tree-row .i {
   flex: none;
@@ -4556,8 +4596,8 @@ button.danger.subtle:hover:not(:disabled) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 18px;
   border-radius: var(--r-sm);
   color: var(--muted);
 }
@@ -4566,8 +4606,11 @@ button.danger.subtle:hover:not(:disabled) {
   height: 12px;
   color: var(--muted);
 }
-.tree-row .tw:hover {
-  background: var(--line);
+.tree-row .tw[data-toggle]:hover .i {
+  color: var(--fg);
+}
+.tree-row .tw.tree-spin .i {
+  animation: spin 1s linear infinite;
 }
 .tree-row .tn {
   display: flex;
@@ -4637,7 +4680,7 @@ button.danger.subtle:hover:not(:disabled) {
 }
 .mv-note {
   margin: 2px 0;
-  padding-left: calc(28px + var(--d, 0) * 16px);
+  padding-left: calc(22px + var(--d, 0) * 12px);
   color: var(--muted);
   font-size: var(--fs-xs);
 }

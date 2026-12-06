@@ -5,6 +5,13 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The folder tree works like the ones you know.** Tighter indent (12 px a level) with faint guide
+  lines, a ▸ on every folder that may have subfolders (unfolding one you haven't opened lists it
+  right there), one Tab stop with ↑ ↓ Home End, → / ← to unfold, fold or move between levels, ↵ to
+  open and type-to-jump. Drop files on a folder in the side tree; hold them over a folded one to
+  unfold it.
+
 ## [0.5.4] - 2026-12-06
 
 ### Changed

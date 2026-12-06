@@ -56,7 +56,7 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   favorites.ts       Favorites: the path-bar star, places/account menus and ⌘K (per device, localStorage)
   history.ts         Back (←, ⌘[, ⌘↑): up a level, restoring the parent's remembered scroll + selection; ⌘[ / ← / mouse back
   search.ts          Search below the current folder (↵ in the filter box): results in the pane, progress bar, Show in its folder
-  tree.ts            Folder tree: ↑ opens a tree built from the folders listed so far (folders only, in memory)
+  tree.ts            Folder tree (side tree + ↑ dropdown): folders listed so far (in memory), unlisted ones lazy-loaded on unfold, WAI-ARIA tree keys, drops on rows
   movepick.ts        Move to… on a remote: folder-picker dialog on tree.ts's cache, lists unseen folders on open/pick
   iphonebackup.ts    iPhone backups (experimental): Back up / Delete backup in the right-click menu (device top, Backup/) and ⌘K
   archives.ts        Zip / unzip: Compress to .zip/.tar.gz, Extract here (menu, ⌘K)

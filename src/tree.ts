@@ -1,12 +1,19 @@
-// Folder tree: the ↑ button opens a tree of the folders this pane has
-// seen, to jump anywhere in one click. Every listing records the folder's subfolders (folders only,
-// in memory, per local disk or remote account + bucket), so the tree grows as you browse.
+// Folder tree: the side tree of an expanded side (tabs.ts) and the ↑ button's dropdown. Every listing
+// records the folder's subfolders (folders only, in memory, per local disk or remote account +
+// bucket), so the tree grows as you browse; a folder that hasn't been listed yet still shows a ▸,
+// and opening it lists it right there (a spinner while it loads, no ▸ once it turns out empty).
 //
-// The tree shows the path you're on, expanded, with the siblings seen at each level; other folders
-// that were listed get a ▸ to open them in place. The box at the top filters every known folder.
+// It behaves like the folder trees people know (Finder's column of folders, Explorer's navigation
+// pane, WAI-ARIA's tree pattern): one Tab stop, ↑ ↓ Home End move, → opens or goes to the first
+// subfolder, ← closes or goes to the parent, ↵ / Space open the folder, typing jumps by name.
+// Clicking a name opens the folder (which unfolds it); clicking its chevron only folds or unfolds it. Files dragged
+// onto a row drop into that folder, and holding there for 600 ms unfolds it (dnd.ts).
 
+import { invoke } from "@tauri-apps/api/core";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
+import { app } from "./state";
+import type { Item, LocalListing } from "./types";
 import { esc } from "./util";
 
 export type Folder = { name: string; path: string };
@@ -14,6 +21,8 @@ export type Folder = { name: string; path: string };
 /** Folders recorded per root, at most this many listings (oldest forgotten first). */
 const MAX = 5000;
 const cache = new Map<string, Map<string, Folder[]>>();
+/** Bumped whenever something the tree shows changes (a listing, a fold, a load), so it redraws. */
+let ver = 0;
 
 const trim = (s: string) => s.replace(/[\\/]+$/, "");
 /** The cache a pane's folders live in: the local disk, or one remote account + bucket. */
@@ -40,33 +49,49 @@ export function remember(root: string, path: string, entries: { key: string; nam
     entries.filter((e) => e.dir).map((e) => ({ name: e.name, path: trim(e.key) })),
   );
   if (m.size > MAX) m.delete(m.keys().next().value!);
+  ver++;
 }
 
 /** After every listing: remember this folder's subfolders. */
 export const record = (p: Pane) => remember(rootOf(p), p.cwd, p.entries);
 
-// ---------- the dropdown ----------
+// ---------- folding and loading (shared by both trees) ----------
 
-let pane: Pane | null = null;
-let anchor: HTMLElement | null = null;
-/** Folders the user opened (▸) or closed (▾) in the tree; the current path starts open. */
+/** Folders opened (▸) or closed (▾) by hand, per root; the path you're on starts open. */
 const open = new Set<string>();
 const closed = new Set<string>();
+const loading = new Set<string>();
+const failed = new Map<string, string>();
+const id = (p: Pane, path: string) => `${rootOf(p)}\u0000${path}`;
 
-function pop() {
-  let el = document.getElementById("tree-pop");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "tree-pop";
-    el.className = "tree-pop";
-    el.hidden = true;
-    el.innerHTML = `<label class="menu-search">${icon("search")}<input id="tree-q" placeholder="Find a folder you've opened…" spellcheck="false" autocomplete="off" /></label><div id="tree-rows" role="tree"></div>`;
-    document.body.append(el);
-    el.querySelector("#tree-q")!.addEventListener("input", draw);
-    el.addEventListener("click", onClick);
-    el.addEventListener("keydown", onKey);
+function setOpen(p: Pane, path: string, on: boolean) {
+  const k = id(p, path);
+  if (on) (open.add(k), closed.delete(k));
+  else (open.delete(k), closed.add(k));
+  ver++;
+  if (on && !folders(p).has(path)) void load(p, path);
+}
+
+/** Lists `path` without going there (only its folders are kept), then redraws. */
+async function load(p: Pane, path: string) {
+  const k = id(p, path);
+  if (loading.has(k)) return;
+  loading.add(k);
+  failed.delete(k);
+  ver++;
+  redraw(p);
+  const root = rootOf(p);
+  try {
+    const list = p.isRemote
+      ? await invoke<Item[]>("list", { ...p.where(), prefix: target(p, path) })
+      : (await invoke<LocalListing>("list_local", { path, hidden: app.showHidden })).entries;
+    remember(root, path, list);
+  } catch (e) {
+    failed.set(k, String(e));
   }
-  return el;
+  loading.delete(k);
+  ver++;
+  if (rootOf(p) === root) redraw(p);
 }
 
 /** The chain from the top of the path to the current folder: the pane's breadcrumbs. */
@@ -77,22 +102,36 @@ const chainOf = (p: Pane): Folder[] => {
   return chain;
 };
 
-function children(p: Pane, path: string, chainNext?: Folder): Folder[] {
-  const kids = [...(folders(p).get(path) ?? [])];
+/** Subfolders of `path` (undefined: not listed yet), with the next folder of the chain even when
+ * the listing missed it. */
+function children(p: Pane, path: string, chainNext?: Folder): Folder[] | undefined {
+  const listed = folders(p).get(path);
+  if (!listed && !chainNext) return undefined;
+  const kids = [...(listed ?? [])];
   if (chainNext && !kids.some((k) => k.path === chainNext.path)) kids.push(chainNext);
   return kids.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
 
+// ---------- drawing ----------
+
 /** While drawing a side tree that lists buckets: the bucket's root row gets the bucket icon. */
 let bucketTop = false;
 
-function row(p: Pane, n: Folder, depth: number, expanded: boolean, expandable: boolean) {
+function row(p: Pane, n: Folder, depth: number, kids: Folder[] | undefined, expanded: boolean) {
   const here = n.path === trim(p.cwd);
-  const tog = expandable
-    ? `<span class="tw" data-toggle="${esc(n.path)}">${icon(expanded ? "chevDown" : "chevRight")}</span>`
-    : `<span class="tw"></span>`;
+  const k = id(p, n.path);
+  const err = failed.get(k);
+  // Not listed yet: it may have subfolders, so it gets a ▸ (unless listing it failed).
+  const expandable = kids ? kids.length > 0 : !err;
+  const tog = loading.has(k)
+    ? `<span class="tw tree-spin">${icon("refresh")}</span>`
+    : expandable
+      ? `<span class="tw" data-toggle="${esc(n.path)}">${icon(expanded ? "chevDown" : "chevRight")}</span>`
+      : `<span class="tw"></span>`;
   const top = bucketTop && n.path === "";
-  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" role="treeitem" aria-expanded="${expanded}" data-go="${esc(n.path)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon("folder")}<span class="tn">${esc(n.name || n.path || "/")}</span></button>`;
+  const name = n.name || n.path || "/";
+  const aria = `role="treeitem" aria-level="${depth + 1}" aria-selected="${here}"${expandable ? ` aria-expanded="${expanded}"` : ""}`;
+  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}" title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon("folder")}<span class="tn">${esc(name)}</span></button>`;
 }
 
 function drawTree(p: Pane): string {
@@ -102,16 +141,17 @@ function drawTree(p: Pane): string {
   const out: string[] = [];
   const walk = (n: Folder, depth: number) => {
     const i = onChain.get(n.path);
-    const next = i !== undefined ? chain[i + 1] : undefined;
-    const kids = children(p, n.path, next);
-    const expanded = !closed.has(n.path) && (i !== undefined || open.has(n.path));
-    out.push(row(p, n, depth, expanded && kids.length > 0, kids.length > 0));
-    if (expanded) for (const k of kids) walk(k, depth + 1);
+    const kids = children(p, n.path, i !== undefined ? chain[i + 1] : undefined);
+    const k = id(p, n.path);
+    const want = !closed.has(k) && (i !== undefined || open.has(k));
+    const expanded = want && (kids === undefined ? loading.has(k) : kids.length > 0);
+    out.push(row(p, n, depth, kids, expanded));
+    if (want && kids) for (const c of kids) walk(c, depth + 1);
   };
   // The top of the chain, with its siblings when its parent was listed too.
   const top = chain[0];
   const parentPath = p.isRemote ? null : trim(top.path.slice(0, top.path.length - top.name.length)) || "/";
-  const tops = parentPath && folders(p).has(parentPath) ? children(p, parentPath, top) : [top];
+  const tops = (parentPath && folders(p).has(parentPath) && children(p, parentPath, top)) || [top];
   for (const t of tops) walk(t, 0);
   return out.join("");
 }
@@ -126,15 +166,140 @@ function drawFound(p: Pane, q: string): string {
   return hits
     .map(
       (n) =>
-        `<button type="button" class="tree-row found" data-go="${esc(n.path)}"><span class="tw"></span>${icon("folder")}<span class="tn">${esc(n.name)}<small>${esc(n.path)}</small></span></button>`,
+        `<button type="button" class="tree-row found" role="treeitem" aria-level="1" tabindex="-1" data-go="${esc(n.path)}"><span class="tw"></span>${icon("folder")}<span class="tn">${esc(n.name)}<small>${esc(n.path)}</small></span></button>`,
     )
     .join("");
 }
 
+// ---------- keyboard (both trees) ----------
+
+const rowsIn = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>(".tree-row:not(.add)")];
+let typed = "";
+let typedAt = 0;
+
+/** One Tab stop: the focused row, else the current folder, else the first row. */
+function rove(box: HTMLElement, focus?: HTMLElement | null) {
+  const rows = rowsIn(box);
+  const to = focus ?? rows.find((r) => r.classList.contains("here")) ?? rows[0];
+  for (const r of rows) r.tabIndex = r === to ? 0 : -1;
+  return to;
+}
+function focusRow(box: HTMLElement, r: HTMLElement | undefined) {
+  if (!r) return;
+  rove(box, r);
+  r.focus({ preventScroll: true });
+  r.scrollIntoView({ block: "nearest" });
+}
+
+/** The tree keys on a focused row. `act` opens a folder or a bucket; returns whether the key was used. */
+function treeKey(ev: KeyboardEvent, box: HTMLElement, p: Pane, act: (r: HTMLElement) => void): boolean {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return false;
+  const rows = rowsIn(box);
+  const r = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".tree-row");
+  const i = r ? rows.indexOf(r) : -1;
+  if (i < 0) return false;
+  const level = (x: HTMLElement) => Number(x.getAttribute("aria-level") || 1);
+  const exp = r!.getAttribute("aria-expanded");
+  switch (ev.key) {
+    case "ArrowDown":
+      focusRow(box, rows[i + 1]);
+      return true;
+    case "ArrowUp":
+      focusRow(box, rows[i - 1]);
+      return true;
+    case "Home":
+      focusRow(box, rows[0]);
+      return true;
+    case "End":
+      focusRow(box, rows[rows.length - 1]);
+      return true;
+    case "ArrowRight":
+      if (exp === "false") toggle(p, r!, true);
+      else if (exp === "true" && rows[i + 1] && level(rows[i + 1]) > level(r!)) focusRow(box, rows[i + 1]);
+      return true;
+    case "ArrowLeft": {
+      if (exp === "true") return (toggle(p, r!, false), true);
+      const up = rows
+        .slice(0, i)
+        .reverse()
+        .find((x) => level(x) < level(r!));
+      focusRow(box, up);
+      return true;
+    }
+    case "Enter":
+    case " ":
+      act(r!);
+      return true;
+  }
+  // Type to jump: the next row whose name starts with what was typed (letters within 0.8 s add up).
+  if (ev.key.length === 1 && ev.key !== " ") {
+    const now = Date.now();
+    typed = now - typedAt < 800 ? typed + ev.key.toLowerCase() : ev.key.toLowerCase();
+    typedAt = now;
+    const name = (x: HTMLElement) => (x.querySelector(".tn")?.textContent ?? "").toLowerCase();
+    const order = [...rows.slice(i + (typed.length > 1 ? 0 : 1)), ...rows.slice(0, i)];
+    focusRow(
+      box,
+      order.find((x) => name(x).startsWith(typed)),
+    );
+    return true;
+  }
+  return false;
+}
+
+/** Folds or unfolds the row's folder (a bucket row: opens that bucket). */
+function toggle(p: Pane, r: HTMLElement, on: boolean) {
+  const bucket = r.dataset.bucket;
+  if (bucket !== undefined) return void (on && treeHooks.selectBucket(p, bucket));
+  const path = r.dataset.go;
+  if (path === undefined) return;
+  setOpen(p, path, on);
+  redraw(p);
+}
+
+/** The tree is redrawn from scratch: which row had the focus (its folder or bucket), to focus it again. */
+function focusedRow(box: HTMLElement) {
+  const r = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".tree-row");
+  if (!r || !box.contains(r)) return null;
+  return r.dataset.go !== undefined
+    ? `[data-go="${CSS.escape(r.dataset.go)}"]`
+    : r.dataset.bucket !== undefined
+      ? `[data-bucket="${CSS.escape(r.dataset.bucket)}"]`
+      : null;
+}
+function restoreFocus(box: HTMLElement, sel: string | null) {
+  const r = rove(box, sel ? box.querySelector<HTMLElement>(`.tree-row${sel}`) : null);
+  if (sel) r?.focus({ preventScroll: true });
+}
+
+// ---------- the dropdown (↑) ----------
+
+let pane: Pane | null = null;
+let anchor: HTMLElement | null = null;
+
+function pop() {
+  let el = document.getElementById("tree-pop");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "tree-pop";
+    el.className = "tree-pop";
+    el.hidden = true;
+    el.innerHTML = `<label class="menu-search">${icon("search")}<input id="tree-q" placeholder="Find a folder you've opened…" spellcheck="false" autocomplete="off" /></label><div id="tree-rows" role="tree" aria-label="Folders"></div>`;
+    document.body.append(el);
+    el.querySelector("#tree-q")!.addEventListener("input", draw);
+    el.addEventListener("click", onPopClick);
+    el.addEventListener("keydown", onPopKey);
+  }
+  return el;
+}
+
 function draw() {
   if (!pane) return;
+  const box = document.getElementById("tree-rows")!;
+  const had = focusedRow(box);
   const q = (document.getElementById("tree-q") as HTMLInputElement).value.trim();
-  document.getElementById("tree-rows")!.innerHTML = q ? drawFound(pane, q) : drawTree(pane);
+  box.innerHTML = q ? drawFound(pane, q) : drawTree(pane);
+  restoreFocus(box, had);
 }
 
 export function closeTree() {
@@ -148,7 +313,7 @@ export function openTree(p: Pane, button: HTMLElement) {
   if (pane === p && !pop().hidden) return closeTree();
   pane = p;
   anchor = button;
-  for (const c of chainOf(p)) closed.delete(c.path); // where you are is always shown on opening
+  for (const c of chainOf(p)) closed.delete(id(p, c.path)); // where you are is always shown on opening
   const el = pop();
   (el.querySelector("#tree-q") as HTMLInputElement).value = "";
   draw();
@@ -164,45 +329,40 @@ export function openTree(p: Pane, button: HTMLElement) {
   (el.querySelector("#tree-q") as HTMLElement).focus({ preventScroll: true });
 }
 
-function setOpen(path: string, on: boolean) {
-  if (on) (open.add(path), closed.delete(path));
-  else (open.delete(path), closed.add(path));
+function goTo(p: Pane, path: string) {
+  if (path !== trim(p.cwd)) p.go(target(p, path));
 }
 
-function onClick(ev: MouseEvent) {
+function onPopClick(ev: MouseEvent) {
   if (!pane) return;
   const t = ev.target as HTMLElement;
-  const tog = t.closest<HTMLElement>("[data-toggle]");
-  if (tog) {
-    const k = tog.dataset.toggle!;
-    setOpen(k, tog.closest(".tree-row")?.getAttribute("aria-expanded") !== "true");
-    return draw();
-  }
-  const go = t.closest<HTMLElement>("[data-go]")?.dataset.go;
+  const r = t.closest<HTMLElement>(".tree-row");
+  if (t.closest("[data-toggle]") && r) return toggle(pane, r, r.getAttribute("aria-expanded") !== "true");
+  const go = r?.dataset.go;
   if (go === undefined) return;
   const p = pane;
   closeTree();
-  if (go !== trim(p.cwd)) p.go(target(p, go));
+  goTo(p, go);
 }
 
-function onKey(ev: KeyboardEvent) {
-  const rows = [...document.querySelectorAll<HTMLElement>("#tree-rows .tree-row")];
-  const i = rows.indexOf(document.activeElement as HTMLElement);
+function onPopKey(ev: KeyboardEvent) {
+  if (!pane) return;
+  const box = document.getElementById("tree-rows")!;
+  const rows = rowsIn(box);
   if (ev.key === "Escape") return (ev.preventDefault(), anchor?.focus(), closeTree());
-  if (ev.key === "Enter" && i < 0) return (ev.preventDefault(), rows[0]?.click());
-  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-    ev.preventDefault();
-    // From the filter box, ↓ starts at the current folder (or the first match).
-    const from = i < 0 ? rows.findIndex((r) => r.classList.contains("here")) : i;
-    const to = i < 0 && from >= 0 ? from : from + (ev.key === "ArrowDown" ? 1 : -1);
-    rows[Math.max(0, Math.min(rows.length - 1, to))]?.focus();
-  } else if ((ev.key === "ArrowRight" || ev.key === "ArrowLeft") && i >= 0) {
-    const k = rows[i].dataset.go!;
-    setOpen(k, ev.key === "ArrowRight");
-    ev.preventDefault();
-    draw();
-    document.querySelector<HTMLElement>(`#tree-rows [data-go="${CSS.escape(k)}"]`)?.focus();
+  // From the filter box: ↓ goes to the current folder (or the first match), ↵ opens the first match.
+  // The panes' own keys (arrows, type-to-select) stay out of the dropdown.
+  const used = () => (ev.preventDefault(), ev.stopPropagation());
+  if (!box.contains(document.activeElement)) {
+    if (ev.key === "Enter") return (used(), rows[0]?.click());
+    if (ev.key === "ArrowDown") {
+      used();
+      focusRow(box, rows.find((r) => r.classList.contains("here")) ?? rows[0]);
+    }
+    return;
   }
+  const p = pane;
+  if (treeKey(ev, box, p, (r) => (closeTree(), goTo(p, r.dataset.go!)))) used();
 }
 
 // ---------- the side tree (an expanded side, tabs.ts) ----------
@@ -211,6 +371,7 @@ function onKey(ev: KeyboardEvent) {
 // bucket unfolds in place, the others stay folded; picking another bucket folds the one before.
 
 const sideSig = new WeakMap<HTMLElement, string>();
+const sideEl = new WeakMap<Pane, HTMLElement>();
 
 /** What the side tree asks of the bucket picker (settings.ts fills these in, main.ts). */
 export const treeHooks = {
@@ -224,48 +385,90 @@ const listsBuckets = (p: Pane) => p.isRemote && p.el.classList.contains("has-buc
 
 function bucketRows(p: Pane): string {
   const azure = p.profile()?.kind === "azure";
-  const head = `<div class="tree-head">${azure ? "Containers" : "Buckets"}<span>${p.buckets.length}</span></div>`;
+  const head = `<div class="tree-head" aria-hidden="true">${azure ? "Containers" : "Buckets"}<span>${p.buckets.length}</span></div>`;
   bucketTop = true;
   const rows = p.buckets
     .map((b) =>
       b.name === p.bucket
         ? drawTree(p)
-        : `<button type="button" class="tree-row bucket" role="treeitem" aria-expanded="false" data-bucket="${esc(b.name)}" style="--d:0"><span class="tw">${icon("chevRight")}</span><span class="bucket-ico">${icon("bucket")}</span><span class="tn">${esc(b.name)}</span></button>`,
+        : `<button type="button" class="tree-row bucket" role="treeitem" aria-level="1" aria-selected="false" aria-expanded="false" tabindex="-1" data-bucket="${esc(b.name)}" title="${esc(b.name)}" style="--d:0"><span class="tw" data-toggle>${icon("chevRight")}</span><span class="bucket-ico">${icon("bucket")}</span><span class="tn">${esc(b.name)}</span></button>`,
     )
     .join("");
   bucketTop = false;
   const add = treeHooks.canNewBucket(p)
-    ? `<button type="button" class="tree-row add" data-new-bucket="1" style="--d:0"><span class="tw"></span>${icon("plus")}<span class="tn">${azure ? "New container…" : "New bucket…"}</span></button>`
+    ? `<button type="button" class="tree-row add" data-new-bucket="1" tabindex="-1" style="--d:0"><span class="tw"></span>${icon("plus")}<span class="tn">${azure ? "New container…" : "New bucket…"}</span></button>`
     : "";
   return head + rows + add;
+}
+
+/** Redraws whichever trees show `p`'s folders (after a load or a fold). */
+function redraw(p: Pane) {
+  const el = sideEl.get(p);
+  if (el?.isConnected && p.el.classList.contains("with-tree")) sideTree(p, el);
+  if (pane === p) draw();
+}
+
+function bindSide(p: Pane, el: HTMLElement) {
+  el.setAttribute("role", "tree");
+  el.setAttribute("aria-label", p.isRemote ? "Folders on this account" : "Folders on this computer");
+  const act = (r: HTMLElement) => {
+    const bucket = r.dataset.bucket;
+    if (bucket !== undefined) return void treeHooks.selectBucket(p, bucket);
+    if (r.dataset.newBucket) return void treeHooks.newBucket(p);
+    if (r.dataset.go !== undefined) goTo(p, r.dataset.go);
+  };
+  el.addEventListener("click", (ev) => {
+    const t = ev.target as HTMLElement;
+    const r = t.closest<HTMLElement>(".tree-row");
+    if (!r) return;
+    // WebKit doesn't focus a clicked button: do it, so the arrow keys work in the tree from here.
+    focusRow(el, r);
+    if (t.closest("[data-toggle]")) return toggle(p, r, r.getAttribute("aria-expanded") !== "true");
+    act(r);
+  });
+  el.addEventListener("keydown", (ev) => {
+    if (treeKey(ev, el, p, act)) {
+      ev.preventDefault();
+      ev.stopPropagation(); // the panes' own arrows and type-to-select stay out of it
+    }
+  });
 }
 
 /** Draws `p`'s folder tree into `el` (the pane's aside), when something it shows changed. */
 export function sideTree(p: Pane, el: HTMLElement) {
   const withBuckets = listsBuckets(p);
-  const sig = `${rootOf(p)}|${p.cwd}|${folders(p).size}|${open.size}|${closed.size}|${withBuckets ? p.buckets.map((b) => b.name).join("/") : ""}`;
+  const sig = `${rootOf(p)}|${p.cwd}|${ver}|${withBuckets ? p.buckets.map((b) => b.name).join("/") : ""}`;
   if (sideSig.get(el) === sig) return;
   sideSig.set(el, sig);
   if (!el.dataset.bound) {
     el.dataset.bound = "1";
-    el.addEventListener("click", (ev) => {
-      const t = ev.target as HTMLElement;
-      const bucket = t.closest<HTMLElement>("[data-bucket]")?.dataset.bucket;
-      if (bucket !== undefined) return void treeHooks.selectBucket(p, bucket);
-      if (t.closest("[data-new-bucket]")) return void treeHooks.newBucket(p);
-      const tog = t.closest<HTMLElement>("[data-toggle]");
-      if (tog) {
-        setOpen(tog.dataset.toggle!, tog.closest(".tree-row")?.getAttribute("aria-expanded") !== "true");
-        sideSig.delete(el);
-        return sideTree(p, el);
-      }
-      const go = t.closest<HTMLElement>("[data-go]")?.dataset.go;
-      if (go !== undefined && go !== trim(p.cwd)) p.go(target(p, go));
-    });
+    sideEl.set(p, el);
+    bindSide(p, el);
   }
-  for (const c of chainOf(p)) closed.delete(c.path);
+  const had = focusedRow(el);
+  const where = `${rootOf(p)}|${p.cwd}`;
+  const moved = el.dataset.cwd !== where;
+  el.dataset.cwd = where;
+  // Going somewhere unfolds the way there; folding a folder on the way stays folded until then.
+  if (moved) for (const c of chainOf(p)) closed.delete(id(p, c.path));
   el.innerHTML = withBuckets ? bucketRows(p) : drawTree(p) || `<p class="tree-empty">Folders you open show here.</p>`;
-  el.querySelector<HTMLElement>(".tree-row.here")?.scrollIntoView({ block: "nearest" });
+  restoreFocus(el, had);
+  if (moved) el.querySelector<HTMLElement>(".tree-row.here")?.scrollIntoView({ block: "nearest" });
+}
+
+// ---------- drops (dnd.ts) ----------
+
+/** The folder a side-tree row stands for, as a drop target: its pane and the path to drop into. */
+export function treeDropAt(el: Element | null, paneOf: (el: Element | null) => Pane | null) {
+  const r = el?.closest<HTMLElement>(".side-tree .tree-row[data-go]");
+  const p = r && paneOf(r.closest(".pane"));
+  return r && p ? { pane: p, dir: target(p, r.dataset.go!), el: r } : null;
+}
+
+/** Holding a drag over a folded row unfolds it (the same 600 ms as the path bar's "…"). */
+export function unfoldHeld(r: HTMLElement, paneOf: (el: Element | null) => Pane | null) {
+  const p = paneOf(r.closest(".pane"));
+  if (p && r.getAttribute("aria-expanded") === "false") toggle(p, r, true);
 }
 
 /** ↑ opens the tree (⌘↑, Backspace and the ← button go up). */
