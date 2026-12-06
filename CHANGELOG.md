@@ -5,8 +5,11 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-06
+
 ### Changed
 - **Quick look is now called Preview** in the right-click menu and ⌘K (Space still opens it).
+- New website: a home page with real screenshots, sync docs on their own page, and a Trademarks page.
 
 ## [0.5.3] - 2026-12-06
 
