@@ -11,6 +11,30 @@ versions: [SemVer](https://semver.org/).
   right there), one Tab stop with ↑ ↓ Home End, → / ← to unfold, fold or move between levels, ↵ to
   open and type-to-jump. Drop files on a folder in the side tree; hold them over a folded one to
   unfold it.
+- **Right-click a folder in the folder tree** (or ⇧F10): open it, in a new tab or window, show it in
+  Finder / Explorer, copy its path, upload or download it, or delete it (not the folder you're in or
+  one above it).
+- **Settings → Appearance → Folder tree → Indent guides**: on hover (the default), always, or off.
+- The icon inside the transfer ring is centered and upright again (it was turned on its side).
+- **Speed test, redone**: its own gauge button in the top bar; set up by picture (two ends with a live
+  track, → or ⇄, three size tiles, a round Start) instead of a form; a needle gauge and step chips while
+  it runs; one result card per direction; History filters by route. Right-click → **Speed test from
+  here…** fills in that folder. The last setup is remembered.
+- Speed test History scrolls again when it has more runs than fit.
+
+### Added
+- **A tour on the first launch**: seven steps over the real window, each lighting up one part and
+  asking you to try it (double-click a tab, drag a file, right-click, the transfer ring, ⌘K, Speed
+  test and Sync). New users take it with **Sample storage**, a made-up account that only pretends
+  (nothing is read or sent) and is gone afterwards; then **Add account…** or **Not now** to use
+  NoExplorer for this computer only. People coming from an earlier version get a "What's new" card
+  once. ⌘K → **Take the tour** or Settings → About shows it again.
+
+### Fixed
+- **Dragging files out onto another app's window that covers NoExplorer** (a mail composer over
+  this window) works: the drag used to wait for the pointer to leave NoExplorer's frame, so the
+  other app never got it. Letting go while remote files are still downloading now says so, and
+  dragging the same files again starts at once.
 
 ## [0.5.4] - 2026-12-06
 

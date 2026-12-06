@@ -8,7 +8,7 @@
 // Look: icons first, few words. Every explanation lives in a [?] (`help()`) or an icon's tooltip
 // (`data-tip`), shown by one tooltip element (`tipOn`), never as paragraphs in the window.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { open as pickDir } from "@tauri-apps/plugin-dialog";
 import { icon } from "./icons";

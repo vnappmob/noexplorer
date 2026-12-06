@@ -25,7 +25,11 @@ After that, NoExplorer updates itself: when a new version is out, a small ↑ ch
 
 ## 2. Add your storage
 
-The first time you open the app, **Settings → Accounts** opens. Pick your service, fill in the form and click **Save & use**. Each service is explained in [Connect your storage](/docs/accounts/).
+The first time you open the app, a welcome card offers a one-minute **tour**: seven steps over the real window, each asking you to try one thing (double-click a tab, drag a file, right-click, ⌘K…). It uses **Sample storage**, a made-up account marked SAMPLE that lives only in memory: dropping files on it only pretends, nothing is read or sent anywhere, and it's gone when the tour ends. **Esc** or **Skip tour** stops it at any time.
+
+Then choose **Add account…** (Settings → Accounts): pick your service, fill in the form and click **Save & use**. Each service is explained in [Connect your storage](/docs/accounts/). Or choose **Not now** and use NoExplorer for this computer only; **Add account** stays on the right-hand tab.
+
+To see the tour again: <kbd>⌘ K</kbd> → **Take the tour**, or Settings → About → **Take the tour**. Coming from an earlier version, you get a short "What's new" card once, with the same tour on your own accounts (where dropping a file really copies it).
 
 ## 3. Move files
 

@@ -2,7 +2,7 @@
 // beside it, extract an archive beside itself. Works on both panes; remote archives are processed
 // in a temp folder by the backend. Progress shows as a "zip" / "unzip" job in the transfer ring.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import type { Pane } from "./pane";
 import type { Item } from "./types";
 import { fail } from "./util";

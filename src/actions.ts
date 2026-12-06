@@ -9,7 +9,7 @@ import { backUp, deleteBackup } from "./iphonebackup";
 import { openSpeedTest } from "./speedtest";
 import { rememberRemote } from "./remotesizes";
 import { copyPublicLink, openPolicy } from "./policy";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { openCompare } from "./compare";
 import { duplicateItems, moveItems, renameItem } from "./fileops";
 import { noteJobItems } from "./jobs";

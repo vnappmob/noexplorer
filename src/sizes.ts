@@ -4,7 +4,7 @@
 // skips, like Documents before you've opened it). Also draws the storage bar under the pane:
 // this folder vs the rest of the disk, like macOS System Settings → Storage.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { local } from "./panes";
 import { app } from "./state";

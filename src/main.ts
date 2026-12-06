@@ -50,11 +50,12 @@ import {
   setupSettings,
 } from "./settings";
 import { app } from "./state";
+import { maybeWelcome, setupTour } from "./tour";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
 import { $, fail, listenHere, store, toast, wkey } from "./util";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 
 // Hidden to the tray (or the page otherwise not visible): `data-asleep` stops every CSS animation
 // so WebKit's display link stops too (ADR-057). The backend holds size events meanwhile.
@@ -297,6 +298,7 @@ async function main() {
   setupExperimental();
   setupSearch();
   setupSpeedTest();
+  void setupTour();
   setupFileOps();
   setupSync();
   setupKeyboard();
@@ -320,6 +322,7 @@ async function main() {
     checkInterrupted();
   }
   local.list.focus();
+  if (isMain) maybeWelcome(); // first run: the tour; after an upgrade: what's new
   await restoreWindows();
 }
 

@@ -2,7 +2,7 @@
 // Local operations return at once (fileops.rs); remote ones run as a background job ("move" /
 // "dup") whose end refreshes the views (jobs.ts) and arms the undo.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { trashLocal } from "./actions";

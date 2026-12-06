@@ -4,7 +4,7 @@
 // before the page loads; after that (reloads, restarts) it restores what it showed last.
 // Drags between windows live in dnd.ts; the tray lists the windows by the titles set here.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import type { Pane } from "./pane";
 import { local, remote, viewStates, type ViewState } from "./panes";
 import { fail, listenHere, store, WIN, wkey } from "./util";

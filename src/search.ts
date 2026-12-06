@@ -3,7 +3,7 @@
 // which folder it's in), a bar above the list shows progress, and Stop / ✕ / Esc / opening a
 // folder end it. The pane's own listing comes back on any normal load (Pane.load ends a search).
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { icon } from "./icons";
 import type { Pane } from "./pane";

@@ -5,7 +5,7 @@
 // Manual checks come from Settings (General/About) and the tray menu ("tray-check-updates").
 
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { activeJobCount } from "./jobs";

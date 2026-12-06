@@ -2,7 +2,7 @@
 // (state.ts) where it hooks in, and listens for the "experimental" window event to react when the
 // user flips it. The backend mirror is `Experimental` in config.rs.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { app } from "./state";
 import type { Experimental, Settings } from "./types";
 import { $, esc, fail } from "./util";

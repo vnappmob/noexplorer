@@ -10,7 +10,7 @@ import { canArchive, isArchive } from "./archives";
 import { openSync, syncNow, syncPairs } from "./sync";
 import { canManagePolicy, openPolicy } from "./policy";
 import { favorites, openFavorite } from "./favorites";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { calcSize, deleteRemote, mkdir, paneAction, remoteName, transfer, trashLocal, TRASH_LABEL } from "./actions";
 import { describeAccount } from "./providers";
 import { accountColorVars, providerIcon } from "./colors";
@@ -31,6 +31,7 @@ import {
   switchProfile,
 } from "./settings";
 import { app, exp } from "./state";
+import { startTour } from "./tour";
 import { checkForUpdates } from "./updater";
 import { $, esc, fail, toast } from "./util";
 
@@ -78,6 +79,7 @@ function build(): Entry[] {
     for (const p of syncPairs()) cmd(`Sync now: ${p.name}`, "refresh", () => syncNow(p.id));
   }
   cmd("New window", "window", () => newWindow(), "⌘N");
+  cmd("Take the tour", "play", startTour);
   // This computer's tabs (W4): open the folder in another tab, close, reopen, and each tab to switch to.
   if (local.cwd) cmd("Open this computer's folder in a new tab", "tabs", () => openTab(local.cwd));
   if (tabCount() > 1) cmd("Close tab", "x", () => closeTab(), "⌘W");

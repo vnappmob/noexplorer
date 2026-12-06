@@ -4,7 +4,7 @@
 // The backend (`bucket_policy` / `set_bucket_policy`, s3.rs) only stores and fetches it, so the
 // server's own rules (AWS Block Public Access, unsupported providers) come back as its errors.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import type { Pane } from "./pane";
 import { isS3 } from "./providers";
 import { exp } from "./state";

@@ -5,7 +5,7 @@
 // Which folders: a folder selected in one pane is compared with the same-named folder inside the
 // other pane's current folder; otherwise the two current folders.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { icon } from "./icons";
 import { local, remote } from "./panes";

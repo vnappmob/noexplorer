@@ -36,10 +36,28 @@ export function activeProfile(): Profile | null {
 export const DEVICE_PREFIX = "iphone:";
 export const isDevice = (account: string | null | undefined) => !!account?.startsWith(DEVICE_PREFIX);
 
+/** The tour's Sample storage (sample.ts): an account that lives only in memory, while `on`. */
+export const SAMPLE_ID = "sample:storage";
+export const sampleMode = { on: false };
+export const isSample = (account: string | null | undefined) => account === SAMPLE_ID;
+const SAMPLE_PROFILE: Profile = {
+  id: SAMPLE_ID,
+  kind: "s3",
+  name: "Sample storage",
+  endpoint: "sample",
+  region: "",
+  access_key: "",
+  secret_key: "",
+  bucket: "",
+  path_style: true,
+  color: "teal",
+};
+
 /** A saved account, or a device's (no saved profile: built from the Devices list). Null when it's
  * gone, or a device while the iPhone experiment is off. */
 export function profileOf(id: string | null | undefined): Profile | null {
   if (!id) return null;
+  if (isSample(id)) return sampleMode.on ? SAMPLE_PROFILE : null;
   if (!isDevice(id)) return app.settings.profiles.find((p) => p.id === id) ?? null;
   if (!exp("iphone")) return null;
   const udid = id.slice(DEVICE_PREFIX.length);

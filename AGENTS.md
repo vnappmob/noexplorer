@@ -63,6 +63,9 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   sync.ts            Sync folders (experimental): state badges on pairs' folders + path-bar chip in the panes, pairs dialog with per-pair status, detail view (Overview/Problems/Activity/Versions, Verify, Fix), form + "Choose what syncs" tree, right-click items and ☁ rows
   windows.ts         More windows: a new window's folders (__NX_INIT), ⌘N / Open in new window, titles, restore at launch
   speedtest.ts       Speed test dialog: From/To places, presets, results history
+  tour.ts            The tour (design K11): welcome / What's new cards, 7 steps with a lit hole + bubble, auto-advance when tried
+  sample.ts          Sample storage: the tour's in-memory remote account (seeded files, pretend uploads), routed by ipc.ts
+  ipc.ts             The one `invoke` every module imports: lets sample.ts answer commands that name Sample storage
   policy.ts          Bucket access policies (experimental): presets ↔ policy JSON dialog, Copy public link
   types.ts           Types mirrored from Rust     util.ts / files.ts / state.ts  helpers and global state
 index.html           All markup (panes, dialogs, preview)      src/styles.css  All styles (light and dark)
@@ -243,6 +246,7 @@ from `experimental.md` into the regular pages (as ADR-038 did).
 
 ## Gotchas (each of these has cost time before)
 
+- **Import `invoke` from `./ipc`, never from `@tauri-apps/api/core`.** `ipc.ts` is where the tour's Sample storage (`sample.ts`) answers commands for its made-up account; a direct import would send them to the backend, which doesn't know it.
 - **TypeScript 7's DOM types make `el.hidden` `boolean | "until-found"`.** Compare explicitly (`el.hidden !== false`) when you need a boolean.
 - **The `hidden` attribute loses to CSS `display: flex`.** `styles.css` has `[hidden]{display:none!important}`. Keep that rule.
 - **`requestAnimationFrame` pauses when the window is hidden or covered.** Progress rendering uses `setTimeout` for that reason.

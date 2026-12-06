@@ -9,9 +9,10 @@
 // Clicking a name opens the folder (which unfolds it); clicking its chevron only folds or unfolds it. Files dragged
 // onto a row drop into that folder, and holding there for 600 ms unfolds it (dnd.ts).
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
+import { showFolderMenu } from "./menu";
 import { app } from "./state";
 import type { Item, LocalListing } from "./types";
 import { esc } from "./util";
@@ -230,6 +231,13 @@ function treeKey(ev: KeyboardEvent, box: HTMLElement, p: Pane, act: (r: HTMLElem
     case " ":
       act(r!);
       return true;
+    case "ContextMenu":
+    case "F10": {
+      if (ev.key === "F10" && !ev.shiftKey) return false;
+      const b = r!.getBoundingClientRect();
+      folderMenu(p, r!, b.left + 24, b.bottom);
+      return true;
+    }
   }
   // Type to jump: the next row whose name starts with what was typed (letters within 0.8 s add up).
   if (ev.key.length === 1 && ev.key !== " ") {
@@ -272,6 +280,46 @@ function restoreFocus(box: HTMLElement, sel: string | null) {
   if (sel) r?.focus({ preventScroll: true });
 }
 
+// ---------- right-click (both trees) ----------
+
+const parentOf = (p: Pane, path: string) =>
+  p.isRemote
+    ? path.includes("/")
+      ? path.slice(0, path.lastIndexOf("/"))
+      : ""
+    : trim(path.replace(/[\\/][^\\/]*$/, "")) || "/";
+
+/** The folder menu for a row (menu.ts), with the row marked while it's open. The folder you're in, the
+ * ones above it and a disk's or bucket's top can't be deleted from the tree. */
+function folderMenu(p: Pane, r: HTMLElement, x: number, y: number) {
+  const path = r.dataset.go;
+  if (path === undefined) return;
+  const cwd = trim(p.cwd);
+  const sep = p.isRemote ? "/" : cwd.includes("\\") ? "\\" : "/";
+  const above = path === cwd || cwd.startsWith(path.endsWith(sep) ? path : path + sep);
+  const top = path === "" || parentOf(p, path) === path || r.getAttribute("aria-level") === "1";
+  const name = r.querySelector(".tn")?.textContent ?? path;
+  const item: Item = { key: target(p, path), name, size: 0, modified: null, dir: true };
+  showFolderMenu(p, item, x, y, above || top, (act) => {
+    if (act === "delete") void load(p, parentOf(p, path));
+  });
+  r.classList.add("ctx");
+  const m = document.getElementById("ctx")!;
+  const watch = new MutationObserver(() => {
+    if (m.hidden) (r.classList.remove("ctx"), watch.disconnect());
+  });
+  watch.observe(m, { attributes: true, attributeFilter: ["hidden"] });
+}
+
+function onContext(ev: MouseEvent, p: Pane, box: HTMLElement) {
+  const r = (ev.target as HTMLElement).closest<HTMLElement>(".tree-row[data-go]");
+  if (!r) return;
+  ev.preventDefault();
+  ev.stopPropagation(); // not the pane's own menu
+  focusRow(box, r);
+  folderMenu(p, r, ev.clientX, ev.clientY);
+}
+
 // ---------- the dropdown (↑) ----------
 
 let pane: Pane | null = null;
@@ -288,6 +336,7 @@ function pop() {
     document.body.append(el);
     el.querySelector("#tree-q")!.addEventListener("input", draw);
     el.addEventListener("click", onPopClick);
+    el.addEventListener("contextmenu", (ev) => pane && onContext(ev, pane, document.getElementById("tree-rows")!));
     el.addEventListener("keydown", onPopKey);
   }
   return el;
@@ -417,6 +466,7 @@ function bindSide(p: Pane, el: HTMLElement) {
     if (r.dataset.newBucket) return void treeHooks.newBucket(p);
     if (r.dataset.go !== undefined) goTo(p, r.dataset.go);
   };
+  el.addEventListener("contextmenu", (ev) => onContext(ev, p, el));
   el.addEventListener("click", (ev) => {
     const t = ev.target as HTMLElement;
     const r = t.closest<HTMLElement>(".tree-row");

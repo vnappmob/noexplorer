@@ -6,7 +6,7 @@
 // - the transfer beam (#beam): an animated arc from the source pane to the destination's path bar
 //   while the panes show both folders, and a pulsing ring on the destination crumb.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { icon } from "./icons";
 import { local, remotes } from "./panes";
@@ -509,6 +509,9 @@ function scheduleRender() {
       renderBeam();
     }, 60);
 }
+
+/** A job that isn't the backend's: the tour's Sample storage pretends to upload (sample.ts). */
+export const fakeJob = (ev: JobEvent) => onJob(ev);
 
 function onJob(ev: JobEvent) {
   const now = performance.now();

@@ -5,7 +5,7 @@
 // billed requests on AWS, Azure, GCS…) it also counts the folders of each listing in the background (S3 and Azure, whose flat listings make it one request per 1000 objects), at most
 // CAP objects per folder, so one huge folder can't keep the app busy for minutes.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import type { Pane } from "./pane";
 import { ago } from "./pane";
 import { app } from "./state";

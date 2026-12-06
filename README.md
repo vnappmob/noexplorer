@@ -162,7 +162,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |
 | `F2` · `⌘Z` | Rename · undo the last rename / move / duplicate |
 | `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close |
-| `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it) |
+| `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; `⇧F10` opens its menu) |
 
 ## Limitations
 

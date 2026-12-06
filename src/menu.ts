@@ -1,6 +1,18 @@
 // Right-click / "⋯" menu. Items are action names handled by `paneAction` (actions.ts).
 
-import { canShare, canShareLink, paneAction, remoteName, TRASH_LABEL } from "./actions";
+import { invoke } from "./ipc";
+import {
+  canShare,
+  canShareLink,
+  deleteRemote,
+  paneAction,
+  remoteName,
+  transfer,
+  trashLocal,
+  TRASH_LABEL,
+} from "./actions";
+import { openTab } from "./localtabs";
+import { newWindow } from "./windows";
 import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
@@ -10,12 +22,15 @@ import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { local, remote } from "./panes";
 import { app } from "./state";
-import { $, esc } from "./util";
+import type { Item as Entry } from "./types";
+import { $, esc, fail, toast } from "./util";
 
 type Item = [action: string, label: string, iconName: string];
 
 /** The pane the open menu belongs to (any of the remote views, or local). */
 let menuPane: Pane = local;
+/** A folder tree's row was right-clicked: the menu acts on that folder, not on the pane's selection. */
+let folder: { item: Entry; done?: (act: string) => void } | null = null;
 
 /** Opens the menu at (x, y); `above` = grow upward from y (used by the bottom selection bar). */
 export function showMenu(p: Pane, x: number, y: number, above = false) {
@@ -81,7 +96,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (backupHere(p)) items.push("-", ["iphone-backup", "Back up iPhone to read app files…", "archive"]);
     if (p.isRemote) {
       // Split view / Close this view are on the remote tab's right-click menu (tabs.ts), not here.
-      if (canSpeedTest() && p.bucket) items.push("-", ["speed-test", "Speed test…", "gauge"]);
+      if (canSpeedTest() && p.bucket) items.push("-", ["speed-test", "Speed test from here…", "gauge"]);
     }
   }
   draw(p, items, x, y, above);
@@ -90,8 +105,51 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
 /** At most this many rows (separators don't count); anything past it is in ⌘K. */
 const MAX_ROWS = 16;
 
+/** Right-click on a folder in a folder tree (tree.ts): what you can do with it without opening it first.
+ * `keep`: the folder you're in or one above it (or a disk / bucket top), so it can't be deleted from here.
+ * `done` runs after an action (the tree re-lists the parent after a delete). */
+export function showFolderMenu(
+  p: Pane,
+  item: Entry,
+  x: number,
+  y: number,
+  keep: boolean,
+  done?: (act: string) => void,
+) {
+  const items: (Item | "-")[] = [["open-dir", "Open folder", "folder"]];
+  if (!p.isRemote) items.push(["new-tab", "Open in new tab", "tabs"]);
+  if (!p.isRemote || p.bucket) items.push(["new-window", "Open in new window", "window"]);
+  if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
+  items.push(["copy-path", "Copy path", "copy"]);
+  items.push([
+    "transfer",
+    p.isRemote ? "Download to this computer" : `Upload to ${remoteName()}`,
+    p.isRemote ? "arrowLeft" : "arrowRight",
+  ]);
+  if (!keep) items.push("-", ["delete", p.isRemote ? `Delete from ${remoteName(p)}` : TRASH_LABEL, "trash"]);
+  draw(p, items, x, y, false);
+  folder = { item, done };
+}
+
+async function folderAction(p: Pane, f: NonNullable<typeof folder>, act: string) {
+  const key = f.item.key;
+  const run: Record<string, () => unknown> = {
+    "open-dir": () => p.go(key),
+    "new-tab": () => openTab(key),
+    "new-window": () => newWindow({ pane: p, dir: key }),
+    reveal: () => invoke("reveal", { path: key }).catch(fail),
+    "copy-path": () =>
+      navigator.clipboard.writeText(p.isRemote ? `${p.bucket}/${key}` : key).then(() => toast("Copied")),
+    transfer: () => transfer(p, [f.item]),
+    delete: () => (p.isRemote ? deleteRemote(p, [f.item]) : trashLocal([f.item])),
+  };
+  await run[act]?.();
+  f.done?.(act);
+}
+
 function draw(p: Pane, all: (Item | "-")[], x: number, y: number, above: boolean) {
   const m = $("ctx");
+  folder = null;
   // Too many rows: drop from the end (the least used: sync, folder tools) but keep Delete. Dropping from
   // the top used to cut Share… and the links on panes with sync items.
   let extra = all.filter((it) => it !== "-").length - MAX_ROWS;
@@ -130,7 +188,10 @@ function paintHl() {
 }
 function choose(row: HTMLElement | undefined) {
   $("ctx").hidden = true;
-  if (row?.dataset.a) paneAction(menuPane, row.dataset.a);
+  const act = row?.dataset.a;
+  if (!act) return;
+  if (folder) void folderAction(menuPane, folder, act);
+  else paneAction(menuPane, act);
 }
 
 export function setupMenu() {

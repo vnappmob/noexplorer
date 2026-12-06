@@ -6,7 +6,7 @@
 //   the grid redraws, so scrolling never blanks a picture that was already showing;
 // - the next screen's thumbnails are requested ahead (`prefetch`), so they're cached when it comes.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { kindOf, localSrc } from "./files";
 import type { Pane } from "./pane";
 import type { Item } from "./types";

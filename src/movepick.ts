@@ -5,7 +5,7 @@
 // cache, so the ↑ tree and the next Move to see them too. Folders you open again are re-listed
 // quietly in the background (the cached rows show at once).
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { remotes } from "./panes";

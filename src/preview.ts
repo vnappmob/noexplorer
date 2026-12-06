@@ -2,7 +2,7 @@
 // providers without one, the app's loopback stream, stream.rs); local media via the nxr:// scheme
 // (`localSrc`, proxy.rs); text is read (first 512 KB) through a backend command.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ext, KIND_ICON, kindOf, localSrc } from "./files";
 import { icon } from "./icons";

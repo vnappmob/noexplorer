@@ -5,11 +5,11 @@ import { canManagePolicy, openPolicy } from "./policy";
 import { favoritesMenuItems, openFavorite } from "./favorites";
 import { getVersion } from "@tauri-apps/api/app";
 import { homeDir, join } from "@tauri-apps/api/path";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { appearance, setTextSize, setTheme, setUnits, type Theme } from "./appearance";
+import { appearance, setGuides, setTextSize, setTheme, setUnits, type Guides, type Theme } from "./appearance";
 import { addView, MAX_VIEWS, remote, remotes, savedViews, saveViews, switchTo } from "./panes";
 import { type Pane, paneHooks } from "./pane";
 import {
@@ -26,7 +26,7 @@ import {
   SETUP,
   type ProviderId,
 } from "./providers";
-import { activeProfile, app, DEVICE_PREFIX, exp, isDevice, profileOf, rememberDevices } from "./state";
+import { activeProfile, app, DEVICE_PREFIX, exp, isDevice, isSample, profileOf, rememberDevices } from "./state";
 import { icon } from "./icons";
 import { accountColor, accountColorVars, kindName, providerIcon, swatchesHtml } from "./colors";
 import { openMenu, type MenuItem } from "./popover";
@@ -36,7 +36,6 @@ import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
 import { remoteListed } from "./remotesizes";
 import { $, askText, confirmAsk, esc, fail, listenHere, plural, toast } from "./util";
-import { isMain } from "./windows";
 
 const dialog = () => $<HTMLDialogElement>("settings");
 const form = () => $<HTMLFormElement>("acct-form");
@@ -699,6 +698,7 @@ function syncAppearanceControls() {
   check("theme", appearance.theme);
   check("size", appearance.size);
   check("units", appearance.units);
+  check("guides", appearance.guides);
 }
 
 // ---------- account + bucket pickers (each remote view's header) ----------
@@ -708,7 +708,10 @@ export function renderPickers(v: Pane) {
   const p = v.profile();
   const seg = v.tab!;
   seg.querySelector(".profile-label")!.textContent = p ? p.name : "Add account";
-  seg.querySelector(".profile-sub")!.textContent = p ? kindName(p) : "";
+  // The tour's Sample storage says so on its tab, in place of the provider (tour.ts).
+  const sub = seg.querySelector<HTMLElement>(".profile-sub")!;
+  sub.textContent = p ? (isSample(p.id) ? "SAMPLE" : kindName(p)) : "";
+  sub.classList.toggle("sample-badge", !!p && isSample(p.id));
   seg.title = p ? `${p.name} · ${describeAccount(p)} · double-click to expand` : "Add a remote account";
   // The account's own color, on the tab's icon only (v2, W2): never a state.
   seg.style.cssText = p ? accountColorVars(p) : "";
@@ -976,8 +979,8 @@ export async function initSettings() {
   for (const v of views) addView(v);
   if (app.settings.profiles.length) await Promise.all(remotes.map((v) => loadBuckets(v)));
   else {
+    // First run: the tour's welcome card comes next (main.ts → tour.ts), not Settings.
     remotes.forEach((v) => (renderPickers(v), v.render()));
-    if (isMain) openSettings(); // first run
   }
 }
 
@@ -1082,6 +1085,7 @@ export function setupSettings() {
   $("ap-units").addEventListener("change", (ev) =>
     setUnits((ev.target as HTMLInputElement).value as "system" | "decimal" | "binary"),
   );
+  $("ap-guides").addEventListener("change", (ev) => setGuides((ev.target as HTMLInputElement).value as Guides));
 
   $("btn-settings").onclick = () => openSettings();
 }

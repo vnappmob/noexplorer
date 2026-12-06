@@ -19,8 +19,15 @@
         <button id="upd-chip" class="upd-chip" aria-haspopup="dialog" hidden>
           <span data-icon="arrowUp"></span><span id="upd-chip-text"></span>
         </button>
-        <button class="ib" id="btn-sync" title="Sync folders" aria-label="Sync folders" hidden><span data-icon="syncFolder"></span></button>
-        <button class="ib" id="btn-settings" title="Settings (⌘,)" aria-label="Settings"><span data-icon="sliders"></span></button>
+        <button class="ib" id="btn-speed" title="Speed test" aria-label="Speed test" hidden>
+          <span data-icon="gauge"></span>
+        </button>
+        <button class="ib" id="btn-sync" title="Sync folders" aria-label="Sync folders" hidden>
+          <span data-icon="syncFolder"></span>
+        </button>
+        <button class="ib" id="btn-settings" title="Settings (⌘,)" aria-label="Settings">
+          <span data-icon="sliders"></span>
+        </button>
       </div>
     </header>
 
@@ -39,10 +46,21 @@
          Click = work there, double-click = expand that side / back to both, right-click = menu. -->
     <nav id="tabs" aria-label="Sides">
       <div class="ltabs" id="ltabs">
-        <div class="side-tab" id="tab-local" data-side="local" role="tab" title="This computer · double-click to expand">
-          <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span><span class="tab-sub" id="places-sub"></span>
-          <button class="tab-chev" id="places-chip" aria-haspopup="menu" aria-label="Places" title="Places"><span data-icon="chevDown"></span></button>
-          <button class="tab-x" id="ltab-x" aria-label="Close tab" title="Close tab (⌘W)" hidden><span data-icon="x"></span></button>
+        <div
+          class="side-tab"
+          id="tab-local"
+          data-side="local"
+          role="tab"
+          title="This computer · double-click to expand"
+        >
+          <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span
+          ><span class="tab-sub" id="places-sub"></span>
+          <button class="tab-chev" id="places-chip" aria-haspopup="menu" aria-label="Places" title="Places">
+            <span data-icon="chevDown"></span>
+          </button>
+          <button class="tab-x" id="ltab-x" aria-label="Close tab" title="Close tab (⌘W)" hidden>
+            <span data-icon="x"></span>
+          </button>
         </div>
       </div>
       <div class="tab-mid">
@@ -66,26 +84,61 @@
         <!-- One line (v2): ← · tree + crumbs + ★ · filter · 3 tools + ⋯ (refresh, split, close are in ⋯).
              Expanded, the folder tree's on/off button leads the tools. -->
         <header class="src">
-          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
+          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level">
+            <span data-icon="arrowLeft"></span>
+          </button>
           <nav class="pathbar" aria-label="Path">
-            <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
+            <button
+              class="ib up tree-on"
+              title="Folders: jump to one you've opened"
+              aria-label="Folder tree"
+              aria-haspopup="tree"
+            >
+              <span data-icon="tree"></span>
+            </button>
             <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
             <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
-            <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
+            <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite">
+              <span data-icon="star"></span>
+            </button>
           </nav>
           <span class="grow"></span>
-          <input class="filter" type="search" placeholder="Filter · ↵ search subfolders" spellcheck="false" aria-label="Filter this folder, or press Enter to search all subfolders" hidden />
+          <input
+            class="filter"
+            type="search"
+            placeholder="Filter · ↵ search subfolders"
+            spellcheck="false"
+            aria-label="Filter this folder, or press Enter to search all subfolders"
+            hidden
+          />
           <div class="tools">
-            <button class="ib tree-btn" title="Folder tree" aria-label="Show or hide the folder tree" aria-pressed="true"><span data-icon="tree"></span></button><span class="tools-div" aria-hidden="true"></span>
-            <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter"><span data-icon="search"></span></button>
-            <span class="vseg" role="group" aria-label="View"><button class="ib view-list" title="List view" aria-label="List view"><span data-icon="list"></span></button><button class="ib view-grid" title="Grid view" aria-label="Grid view"><span data-icon="grid"></span></button></span>
-            <button class="ib mkdir-btn" title="New folder" aria-label="New folder"><span data-icon="folderPlus"></span></button>
+            <button
+              class="ib tree-btn"
+              title="Folder tree"
+              aria-label="Show or hide the folder tree"
+              aria-pressed="true"
+            >
+              <span data-icon="tree"></span></button
+            ><span class="tools-div" aria-hidden="true"></span>
+            <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter">
+              <span data-icon="search"></span>
+            </button>
+            <span class="vseg" role="group" aria-label="View"
+              ><button class="ib view-list" title="List view" aria-label="List view">
+                <span data-icon="list"></span></button
+              ><button class="ib view-grid" title="Grid view" aria-label="Grid view">
+                <span data-icon="grid"></span></button
+            ></span>
+            <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
+              <span data-icon="folderPlus"></span>
+            </button>
             <button class="ib more-btn" title="More" aria-label="More actions"><span data-icon="more"></span></button>
           </div>
         </header>
         <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
-          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
+          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div>
+          <span data-sort="size">Size</span><span data-sort="modified">Modified</span>
         </div>
         <div class="list" tabindex="0"></div>
         <footer class="disk" hidden>
@@ -104,7 +157,12 @@
       <!-- REMOTE VIEWS: 1–3 panes stacked top/bottom, cloned from #remote-tpl (panes.ts) -->
       <div class="remotes" id="remotes"></div>
 
-      <svg id="beam" aria-hidden="true"><path class="beam-base" /><path class="beam-glow" /><path class="beam-core" /><path class="beam-spark" /></svg>
+      <svg id="beam" aria-hidden="true">
+        <path class="beam-base" />
+        <path class="beam-glow" />
+        <path class="beam-core" />
+        <path class="beam-spark" />
+      </svg>
       <!-- The transfer panel is open: the panes go grey (jobs.ts). -->
       <div id="hub-dim" hidden></div>
     </div>
@@ -115,34 +173,77 @@
       <section class="pane remote" data-pane="remote" aria-label="Remote storage">
         <!-- One line (v2): ← · bucket · tree + crumbs + ★ · filter · 3 tools + ⋯ (refresh, split, close are in ⋯). -->
         <header class="src">
-          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level"><span data-icon="arrowLeft"></span></button>
-          <button class="chip bucket-chip" aria-haspopup="menu"><span class="chip-ico bucket-ico" data-icon="bucket"></span><span class="chip-label bucket-label">—</span><span class="chev" data-icon="chevDown"></span></button>
+          <button class="ib back" title="Up a level, as you left it (⌘[)" aria-label="Back up a level">
+            <span data-icon="arrowLeft"></span>
+          </button>
+          <button class="chip bucket-chip" aria-haspopup="menu">
+            <span class="chip-ico bucket-ico" data-icon="bucket"></span><span class="chip-label bucket-label">—</span
+            ><span class="chev" data-icon="chevDown"></span>
+          </button>
           <nav class="pathbar" aria-label="Path">
-            <button class="ib up tree-on" title="Folders: jump to one you've opened" aria-label="Folder tree" aria-haspopup="tree"><span data-icon="tree"></span></button>
+            <button
+              class="ib up tree-on"
+              title="Folders: jump to one you've opened"
+              aria-label="Folder tree"
+              aria-haspopup="tree"
+            >
+              <span data-icon="tree"></span>
+            </button>
             <div class="crumbs" title="Click empty space to type a path (⌘L)"></div>
             <input class="path-input" spellcheck="false" autocomplete="off" aria-label="Go to path" hidden />
-            <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite"><span data-icon="star"></span></button>
+            <button class="ib fav-btn" title="Add to favorites" aria-label="Favorite">
+              <span data-icon="star"></span>
+            </button>
           </nav>
           <span class="grow"></span>
-          <input class="filter" type="search" placeholder="Filter · ↵ search subfolders" spellcheck="false" aria-label="Filter this folder, or press Enter to search all subfolders" hidden />
+          <input
+            class="filter"
+            type="search"
+            placeholder="Filter · ↵ search subfolders"
+            spellcheck="false"
+            aria-label="Filter this folder, or press Enter to search all subfolders"
+            hidden
+          />
           <div class="tools">
-            <button class="ib tree-btn" title="Folder tree" aria-label="Show or hide the folder tree" aria-pressed="true"><span data-icon="tree"></span></button><span class="tools-div" aria-hidden="true"></span>
-            <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter"><span data-icon="search"></span></button>
-            <span class="vseg" role="group" aria-label="View"><button class="ib view-list" title="List view" aria-label="List view"><span data-icon="list"></span></button><button class="ib view-grid" title="Grid view" aria-label="Grid view"><span data-icon="grid"></span></button></span>
-            <button class="ib mkdir-btn" title="New folder" aria-label="New folder"><span data-icon="folderPlus"></span></button>
+            <button
+              class="ib tree-btn"
+              title="Folder tree"
+              aria-label="Show or hide the folder tree"
+              aria-pressed="true"
+            >
+              <span data-icon="tree"></span></button
+            ><span class="tools-div" aria-hidden="true"></span>
+            <button class="ib filter-btn" title="Filter (⌘F)" aria-label="Filter">
+              <span data-icon="search"></span>
+            </button>
+            <span class="vseg" role="group" aria-label="View"
+              ><button class="ib view-list" title="List view" aria-label="List view">
+                <span data-icon="list"></span></button
+              ><button class="ib view-grid" title="Grid view" aria-label="Grid view">
+                <span data-icon="grid"></span></button
+            ></span>
+            <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
+              <span data-icon="folderPlus"></span>
+            </button>
             <button class="ib more-btn" title="More" aria-label="More actions"><span data-icon="more"></span></button>
           </div>
         </header>
         <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
-          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div><span data-sort="size">Size</span><span data-sort="modified">Modified</span>
+          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div>
+          <span data-sort="size">Size</span><span data-sort="modified">Modified</span>
         </div>
         <div class="list" tabindex="0"></div>
       </section>
     </template>
 
     <dialog id="palette" aria-label="Command palette">
-      <div class="pal-input"><span data-icon="search"></span><input id="pal-q" placeholder="Search files, buckets, commands…" spellcheck="false" autocomplete="off" /><kbd>esc</kbd></div>
+      <div class="pal-input">
+        <span data-icon="search"></span
+        ><input id="pal-q" placeholder="Search files, buckets, commands…" spellcheck="false" autocomplete="off" /><kbd
+          >esc</kbd
+        >
+      </div>
       <div id="pal-list" role="listbox"></div>
     </dialog>
 
@@ -158,8 +259,12 @@
         <div class="pv-drag" data-tauri-drag-region></div>
         <div id="pv-stage">
           <div id="pv-body"></div>
-          <button id="pv-prev" class="pv-nav" title="Previous (←)" aria-label="Previous file"><span data-icon="chevLeft"></span></button>
-          <button id="pv-next" class="pv-nav" title="Next (→)" aria-label="Next file"><span data-icon="chevRight"></span></button>
+          <button id="pv-prev" class="pv-nav" title="Previous (←)" aria-label="Previous file">
+            <span data-icon="chevLeft"></span>
+          </button>
+          <button id="pv-next" class="pv-nav" title="Next (→)" aria-label="Next file">
+            <span data-icon="chevRight"></span>
+          </button>
         </div>
         <div id="pv-bar" role="toolbar" aria-label="Preview">
           <div class="pv-name">
@@ -168,12 +273,20 @@
           </div>
           <span class="pv-sep"></span>
           <!-- Actual size and Open with default app live in ⋯; real full screen is the window's own green button. -->
-          <button id="pv-more" class="ib" title="More" aria-label="More actions" aria-haspopup="menu"><span data-icon="more"></span></button>
-          <button id="pv-hide" class="ib" title="Hide the toolbar (F)" aria-label="Hide the toolbar"><span data-icon="expand"></span></button>
+          <button id="pv-more" class="ib" title="More" aria-label="More actions" aria-haspopup="menu">
+            <span data-icon="more"></span>
+          </button>
+          <button id="pv-hide" class="ib" title="Hide the toolbar (F)" aria-label="Hide the toolbar">
+            <span data-icon="expand"></span>
+          </button>
           <span class="pv-sep"></span>
-          <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview"><span data-icon="x"></span></button>
+          <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview">
+            <span data-icon="x"></span>
+          </button>
         </div>
-        <button id="pv-show" title="Show the toolbar (F)" aria-label="Show the toolbar" hidden><span data-icon="shrink"></span></button>
+        <button id="pv-show" title="Show the toolbar (F)" aria-label="Show the toolbar" hidden>
+          <span data-icon="shrink"></span>
+        </button>
       </div>
     </div>
 
@@ -187,14 +300,18 @@
         <button type="button" data-tab="about"><span data-icon="info"></span>About</button>
       </nav>
       <div class="set-main">
-        <button type="button" id="settings-close" class="ib set-close" title="Close (Esc)" aria-label="Close settings"><span data-icon="x"></span></button>
+        <button type="button" id="settings-close" class="ib set-close" title="Close (Esc)" aria-label="Close settings">
+          <span data-icon="x"></span>
+        </button>
 
         <section class="tab" data-tab="accounts">
           <div class="accounts">
             <aside class="acct-list">
               <div class="acct-head">
                 <b>Accounts</b>
-                <button type="button" class="ib" id="acct-add" title="Add account" aria-label="Add account"><span data-icon="plus"></span></button>
+                <button type="button" class="ib" id="acct-add" title="Add account" aria-label="Add account">
+                  <span data-icon="plus"></span>
+                </button>
               </div>
               <div id="acct-items"></div>
             </aside>
@@ -203,10 +320,21 @@
                 <header class="acct-top">
                   <span id="acct-badge"></span>
                   <div class="acct-title">
-                    <input name="name" class="acct-name" placeholder="Account name" spellcheck="false" aria-label="Account name" />
+                    <input
+                      name="name"
+                      class="acct-name"
+                      placeholder="Account name"
+                      spellcheck="false"
+                      aria-label="Account name"
+                    />
                     <small id="acct-kind"></small>
                   </div>
-                  <span id="acct-swatches" role="radiogroup" aria-label="Account color" title="Account color: on its tab and in the account menu"></span>
+                  <span
+                    id="acct-swatches"
+                    role="radiogroup"
+                    aria-label="Account color"
+                    title="Account color: on its tab and in the account menu"
+                  ></span>
                   <select id="acct-provider" class="vh" aria-label="Provider" tabindex="-1">
                     <option value="custom">MinIO / SeaweedFS / self-hosted</option>
                     <option value="aws">Amazon S3</option>
@@ -225,14 +353,22 @@
                 <div class="acct-body">
                   <div class="prov-field">
                     <span class="prov-label">Storage</span>
-                    <button type="button" id="acct-prov-btn" class="prov-btn" aria-haspopup="listbox" aria-expanded="false"></button>
+                    <button
+                      type="button"
+                      id="acct-prov-btn"
+                      class="prov-btn"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    ></button>
                     <div id="acct-prov-menu" class="prov-menu" role="listbox" hidden></div>
                   </div>
                   <p id="acct-hint" class="callout"></p>
                   <div id="acct-signin" class="signin" hidden>
                     <button type="button" id="acct-nc-login" class="primary">Sign in with Nextcloud…</button>
                     <button type="button" id="acct-nc-cancel" hidden>Cancel</button>
-                    <small id="acct-signin-hint">Opens your browser. Or enter a user name and an app password below.</small>
+                    <small id="acct-signin-hint"
+                      >Opens your browser. Or enter a user name and an app password below.</small
+                    >
                   </div>
                   <fieldset class="set-group" id="acct-conn">
                     <legend>Connection</legend>
@@ -245,8 +381,14 @@
                       >
                       <small id="acct-device-note"></small>
                     </label>
-                    <label id="acct-endpoint-row"><span id="lbl-endpoint">Endpoint</span>
-                      <input name="endpoint" placeholder="https://s3.example.com or http://192.168.1.10:9000" required spellcheck="false" />
+                    <label id="acct-endpoint-row"
+                      ><span id="lbl-endpoint">Endpoint</span>
+                      <input
+                        name="endpoint"
+                        placeholder="https://s3.example.com or http://192.168.1.10:9000"
+                        required
+                        spellcheck="false"
+                      />
                     </label>
                     <p id="acct-ep-note" class="ep-note" hidden></p>
                     <div id="acct-cert" class="cert-row" hidden>
@@ -254,14 +396,30 @@
                       <span id="acct-cert-text"></span>
                       <button type="button" id="acct-cert-btn"></button>
                     </div>
-                    <label id="acct-project-row" hidden>Project ID <input name="project" placeholder="my-project-123 (to list your buckets)" spellcheck="false" /></label>
+                    <label id="acct-project-row" hidden
+                      >Project ID
+                      <input name="project" placeholder="my-project-123 (to list your buckets)" spellcheck="false"
+                    /></label>
                   </fieldset>
                   <fieldset class="set-group" id="acct-cred">
                     <legend>Sign in</legend>
-                    <label><span id="lbl-access">Access key</span> <input name="access_key" required spellcheck="false" autocomplete="off" /></label>
-                    <label><span id="lbl-secret">Secret key</span> <input name="secret_key" type="password" required autocomplete="off" /></label>
-                    <label id="acct-key-row" hidden>Private key file (optional)
-                      <span class="key-pick"><input name="key_file" placeholder="~/.ssh/id_ed25519 (found automatically when empty)" spellcheck="false" /><button type="button" id="acct-key-choose">Choose…</button></span>
+                    <label
+                      ><span id="lbl-access">Access key</span>
+                      <input name="access_key" required spellcheck="false" autocomplete="off"
+                    /></label>
+                    <label
+                      ><span id="lbl-secret">Secret key</span>
+                      <input name="secret_key" type="password" required autocomplete="off"
+                    /></label>
+                    <label id="acct-key-row" hidden
+                      >Private key file (optional)
+                      <span class="key-pick"
+                        ><input
+                          name="key_file"
+                          placeholder="~/.ssh/id_ed25519 (found automatically when empty)"
+                          spellcheck="false"
+                        /><button type="button" id="acct-key-choose">Choose…</button></span
+                      >
                     </label>
                   </fieldset>
                   <details class="set-group s3-only" id="acct-more">
@@ -270,7 +428,12 @@
                       <label>Region <input name="region" placeholder="us-east-1" spellcheck="false" /></label>
                       <label>Default bucket <input name="bucket" placeholder="(optional)" spellcheck="false" /></label>
                     </div>
-                    <label class="set-row plain"><span><b>Path-style requests</b><small>Recommended for MinIO and other self-hosted servers</small></span><input type="checkbox" class="switch" name="path_style" checked /></label>
+                    <label class="set-row plain"
+                      ><span
+                        ><b>Path-style requests</b
+                        ><small>Recommended for MinIO and other self-hosted servers</small></span
+                      ><input type="checkbox" class="switch" name="path_style" checked
+                    /></label>
                   </details>
                 </div>
                 <footer class="acct-foot">
@@ -292,28 +455,92 @@
           <form id="general-form">
             <h4 class="set-h">App</h4>
             <div class="set-card">
-              <label class="set-row"><span><b>Keep running in the background</b><small>Closing the window hides NoExplorer to the menu bar / system tray. Transfers keep going, with their progress in the tray menu.</small></span><input type="checkbox" class="switch" name="run_in_background" /></label>
-              <label class="set-row"><span><b>Launch at login</b><small>Starts quietly in the menu bar / system tray.</small></span><input type="checkbox" class="switch" name="launch_at_login" /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Keep running in the background</b
+                  ><small
+                    >Closing the window hides NoExplorer to the menu bar / system tray. Transfers keep going, with their
+                    progress in the tray menu.</small
+                  ></span
+                ><input type="checkbox" class="switch" name="run_in_background"
+              /></label>
+              <label class="set-row"
+                ><span><b>Launch at login</b><small>Starts quietly in the menu bar / system tray.</small></span
+                ><input type="checkbox" class="switch" name="launch_at_login"
+              /></label>
             </div>
             <h4 class="set-h">Opening files</h4>
             <div class="set-card">
-              <label class="set-row"><span><b>Open images in NoExplorer</b><small>Double-click or ↵ shows them in the app’s preview. Off: your default app opens them.</small></span><input type="checkbox" class="switch" name="open_image" /></label>
-              <label class="set-row"><span><b>Open videos in NoExplorer</b><small>Plays them in the preview, remote ones streamed without downloading first.</small></span><input type="checkbox" class="switch" name="open_video" /></label>
-              <label class="set-row"><span><b>Open PDFs in NoExplorer</b><small>Reads them in the preview. ⌘O always opens the default app.</small></span><input type="checkbox" class="switch" name="open_pdf" /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Open images in NoExplorer</b
+                  ><small
+                    >Double-click or ↵ shows them in the app’s preview. Off: your default app opens them.</small
+                  ></span
+                ><input type="checkbox" class="switch" name="open_image"
+              /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Open videos in NoExplorer</b
+                  ><small>Plays them in the preview, remote ones streamed without downloading first.</small></span
+                ><input type="checkbox" class="switch" name="open_video"
+              /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Open PDFs in NoExplorer</b
+                  ><small>Reads them in the preview. ⌘O always opens the default app.</small></span
+                ><input type="checkbox" class="switch" name="open_pdf"
+              /></label>
             </div>
             <h4 class="set-h">Browsing</h4>
             <div class="set-card">
-              <label class="set-row"><span><b>Show folder sizes automatically</b><small>On this computer, folders get their size as you browse, kept up to date. Other disks and private folders you haven't opened are skipped; Σ scans everything.</small></span><input type="checkbox" class="switch" name="auto_sizes" /></label>
-              <label class="set-row"><span><b>Count remote folder sizes automatically</b><small>On S3 and Azure, the folders you open are counted in the background, up to 200,000 files each. Each 1,000 files is one listing request to the server.</small><small class="set-warn" id="remote-sizes-cost" hidden></small></span><input type="checkbox" class="switch" name="remote_sizes" /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Show folder sizes automatically</b
+                  ><small
+                    >On this computer, folders get their size as you browse, kept up to date. Other disks and private
+                    folders you haven't opened are skipped; Σ scans everything.</small
+                  ></span
+                ><input type="checkbox" class="switch" name="auto_sizes"
+              /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Count remote folder sizes automatically</b
+                  ><small
+                    >On S3 and Azure, the folders you open are counted in the background, up to 200,000 files each. Each
+                    1,000 files is one listing request to the server.</small
+                  ><small class="set-warn" id="remote-sizes-cost" hidden></small></span
+                ><input type="checkbox" class="switch" name="remote_sizes"
+              /></label>
             </div>
             <h4 class="set-h">Transfers</h4>
             <div class="set-card">
-              <label class="set-row"><span><b>Speed limit</b><small>For every upload and download. Empty means no limit.</small></span><span class="unit-input"><input id="speed-limit" name="speed_limit" type="number" min="0" step="100" placeholder="No limit" /><em>KB/s</em></span></label>
+              <label class="set-row"
+                ><span><b>Speed limit</b><small>For every upload and download. Empty means no limit.</small></span
+                ><span class="unit-input"
+                  ><input
+                    id="speed-limit"
+                    name="speed_limit"
+                    type="number"
+                    min="0"
+                    step="100"
+                    placeholder="No limit"
+                  /><em>KB/s</em></span
+                ></label
+              >
             </div>
             <h4 class="set-h">Updates</h4>
             <div class="set-card">
-              <label class="set-row"><span><b>Check for updates automatically</b><small>At startup and every few hours. Updates install in place.</small></span><input type="checkbox" class="switch" name="check_updates" /></label>
-              <div class="set-row"><span><b>Check now</b><small>See if a newer version is out.</small></span><button type="button" class="check-updates">Check for updates</button></div>
+              <label class="set-row"
+                ><span
+                  ><b>Check for updates automatically</b
+                  ><small>At startup and every few hours. Updates install in place.</small></span
+                ><input type="checkbox" class="switch" name="check_updates"
+              /></label>
+              <div class="set-row">
+                <span><b>Check now</b><small>See if a newer version is out.</small></span
+                ><button type="button" class="check-updates">Check for updates</button>
+              </div>
             </div>
           </form>
         </section>
@@ -322,9 +549,18 @@
           <h2 class="set-title">Appearance</h2>
           <h4 class="set-h">Theme</h4>
           <div class="themes" id="ap-theme" role="radiogroup" aria-label="Theme">
-            <label class="theme-opt"><input type="radio" name="theme" value="system" /><span class="theme-prev system"><i></i><i></i></span><b>System</b></label>
-            <label class="theme-opt"><input type="radio" name="theme" value="light" /><span class="theme-prev light"><i></i><i></i></span><b>Light</b></label>
-            <label class="theme-opt"><input type="radio" name="theme" value="dark" /><span class="theme-prev dark"><i></i><i></i></span><b>Dark</b></label>
+            <label class="theme-opt"
+              ><input type="radio" name="theme" value="system" /><span class="theme-prev system"><i></i><i></i></span
+              ><b>System</b></label
+            >
+            <label class="theme-opt"
+              ><input type="radio" name="theme" value="light" /><span class="theme-prev light"><i></i><i></i></span
+              ><b>Light</b></label
+            >
+            <label class="theme-opt"
+              ><input type="radio" name="theme" value="dark" /><span class="theme-prev dark"><i></i><i></i></span
+              ><b>Dark</b></label
+            >
           </div>
           <h4 class="set-h">Text size</h4>
           <div class="set-card">
@@ -347,9 +583,26 @@
                 <label><input type="radio" name="units" value="binary" />1 KB = 1024 bytes</label>
               </span>
             </div>
-            <p class="set-note">macOS (Finder, System Settings → Storage) and most Linux file managers count 1000 bytes to a KB; Windows counts 1024. “Like this system” matches yours.</p>
+            <p class="set-note">
+              macOS (Finder, System Settings → Storage) and most Linux file managers count 1000 bytes to a KB; Windows
+              counts 1024. “Like this system” matches yours.
+            </p>
           </div>
-          <p class="hint">Changes apply instantly and are saved on this computer. Tip: drag the line between the panes to resize them; double-click it to reset.</p>
+          <h4 class="set-h">Folder tree</h4>
+          <div class="set-card">
+            <div class="set-row">
+              <span><b>Indent guides</b><small>Thin lines that show which folder each row sits in.</small></span>
+              <span class="seg" id="ap-guides">
+                <label><input type="radio" name="guides" value="hover" />On hover</label>
+                <label><input type="radio" name="guides" value="always" />Always</label>
+                <label><input type="radio" name="guides" value="off" />Off</label>
+              </span>
+            </div>
+          </div>
+          <p class="hint">
+            Changes apply instantly and are saved on this computer. Tip: drag the line between the panes to resize them;
+            double-click it to reset.
+          </p>
         </section>
 
         <section class="tab experimental" data-tab="experimental" hidden>
@@ -366,30 +619,52 @@
             <div>
               <h2>NoExplorer</h2>
               <p>Version <span id="about-version">–</span></p>
-              <p class="muted">No explorer needed: just drag it to your bucket.<br />A tiny two-pane file manager for S3, Google Cloud, Azure, Nextcloud, WebDAV and SFTP.</p>
+              <p class="muted">
+                No explorer needed: just drag it to your bucket.<br />A tiny two-pane file manager for S3, Google Cloud,
+                Azure, Nextcloud, WebDAV and SFTP.
+              </p>
             </div>
           </div>
           <div class="buttons">
             <button type="button" class="check-updates">Check for updates</button>
+            <button type="button" id="about-tour">Take the tour</button>
             <button type="button" data-url="https://noexplorer.vnappmob.com">Website</button>
             <button type="button" data-url="https://github.com/vnappmob/noexplorer">GitHub</button>
-            <button type="button" data-url="https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md">Changelog</button>
-            <button type="button" data-url="https://github.com/vnappmob/noexplorer/issues/new/choose">Report an issue</button>
-            <button type="button" id="open-log" title="Failed requests and what the server answered (passwords and keys are never written)">Show log file</button>
+            <button type="button" data-url="https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md">
+              Changelog
+            </button>
+            <button type="button" data-url="https://github.com/vnappmob/noexplorer/issues/new/choose">
+              Report an issue
+            </button>
+            <button
+              type="button"
+              id="open-log"
+              title="Failed requests and what the server answered (passwords and keys are never written)"
+            >
+              Show log file
+            </button>
           </div>
           <dl class="credits">
             <dt>Created by</dt>
             <dd>Kris Luu · <a data-url="https://github.com/vnappmob">VNAppMob</a></dd>
             <dt>License</dt>
-            <dd>MIT · © 2026 Kris Luu (VNAppMob) · <a data-url="https://github.com/vnappmob/noexplorer/blob/main/LICENSE">Read the license</a></dd>
+            <dd>
+              MIT · © 2026 Kris Luu (VNAppMob) ·
+              <a data-url="https://github.com/vnappmob/noexplorer/blob/main/LICENSE">Read the license</a>
+            </dd>
             <dt>Built with</dt>
             <dd>
               <a data-url="https://tauri.app">Tauri</a>, <a data-url="https://www.rust-lang.org">Rust</a>,
-              <a data-url="https://github.com/awslabs/aws-sdk-rust">AWS SDK for Rust</a>, <a data-url="https://tokio.rs">Tokio</a>,
-              <a data-url="https://vite.dev">Vite</a> and <a data-url="https://www.typescriptlang.org">TypeScript</a>.
+              <a data-url="https://github.com/awslabs/aws-sdk-rust">AWS SDK for Rust</a>,
+              <a data-url="https://tokio.rs">Tokio</a>, <a data-url="https://vite.dev">Vite</a> and
+              <a data-url="https://www.typescriptlang.org">TypeScript</a>.
             </dd>
             <dt>Thanks</dt>
-            <dd>Everyone running MinIO, SeaweedFS and other self-hosted storage, and the open-source projects above. Third-party licenses are listed in the <a data-url="https://github.com/vnappmob/noexplorer">repository</a>.</dd>
+            <dd>
+              Everyone running MinIO, SeaweedFS and other self-hosted storage, and the open-source projects above.
+              Third-party licenses are listed in the
+              <a data-url="https://github.com/vnappmob/noexplorer">repository</a>.
+            </dd>
           </dl>
         </section>
       </div>
@@ -438,7 +713,9 @@
       <form method="dialog" id="mv-form" class="mv-form">
         <b id="mv-title"></b>
         <div id="mv-tree" class="mv-tree" role="tree" aria-labelledby="mv-title"></div>
-        <label class="mv-dest"><span>Folder</span><input id="mv-path" spellcheck="false" autocomplete="off" placeholder="Top of the bucket" /></label>
+        <label class="mv-dest"
+          ><span>Folder</span><input id="mv-path" spellcheck="false" autocomplete="off" placeholder="Top of the bucket"
+        /></label>
         <div class="buttons">
           <button type="button" id="mv-new"><span data-icon="folderPlus"></span> New folder</button>
           <span class="spacer"></span>

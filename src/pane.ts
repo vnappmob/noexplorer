@@ -1,7 +1,7 @@
 // One file list (local or remote): navigation, listing, sorting, filtering, selection, rendering.
 // A Pane knows nothing about transfers/preview; it calls `paneHooks` for those (wired in main.ts).
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import { KIND_ICON, kindOf, placeOf } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";

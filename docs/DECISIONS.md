@@ -1142,6 +1142,23 @@ Linux (GTK `drag_begin` with `text/uri-list`) need real machines to try; until t
 stays inside the window there. Remote drag-outs are copies in the temp folder, so ADR-006 holds.
 Not yet tried in the real app window (written and checked with clippy only).
 
+**Update (2026-12-06): another app's window over ours.** Dropping onto a mail composer that sat
+over the NoExplorer window did nothing, while the same file from Finder attached. While the
+button is held the webview keeps receiving the moves inside our frame even where another app's
+window covers it, so the drag never "left" and `drag_out` was never called. Now, during an in-app
+drag, `dnd.ts` asks `drag_foreign` (one question at a time) whether the frontmost window under the
+pointer belongs to another app (`NSWindow windowNumberAtPoint:belowWindowWithWindowNumber:` and
+`NSApp windowWithWindowNumber:`); if so it hands over right there. `window_at` uses the same check,
+so another app in front of a second NoExplorer window takes the drop instead of that window. The
+8 px / 64 px edge handoff above had been unreachable since more windows (ADR-060) and is removed:
+past the edge `window_at` decides, and remote items download then. The source mask is now Copy |
+Generic outside the app (some apps accept only Generic). Released before the drag could start
+(remote files still downloading): a message instead of silence, and the downloaded copies are
+reused when the same items are dragged again. `drag-out` lines in the diagnostic log record each
+start (item count, error) and how the session ended (operation), never paths. A full Finder-style
+session from the first pixel was considered and left for later: drops inside the app would then
+need an `NSDraggingDestination` of our own instead of the mouse-event drag (ADR-003).
+
 ## ADR-054: iPhone / iPad over the system's usbmuxd, with the `idevice` crate (experimental)
 
 **Context.** Users want to move files to and from a phone plugged into the computer. iOS shares
@@ -1665,3 +1682,29 @@ narrower: one local Pane, and a tab is only a folder plus how it was left (selec
 - Drags: held 600 ms over a tab, it opens; a drop on it goes into its folder.
 - Per window (`wkey("localTabs")`: paths, names, the open index); `localPath` stays the open tab's
   folder. A new window starts with one tab (`applyInit` clears the list).
+
+## ADR-062: A first-run tour with an in-memory Sample storage
+
+**Context.** Two panes side by side don't show what the v2 rework added (tabs, expand + tree, the
+ring, ⌘K, Speed test), and a new user with no account saw an empty right side and Settings. The
+maintainer asked for a tour on the first launch that uses a made-up account, so people see the
+remote side working before they're asked to add their own (design K11, 2026-12-06).
+
+**Decision.** `tour.ts` draws a dim layer with a hole around one part of the real window (four
+transparent blockers around it, so only that part takes clicks), a bubble with a "Try it" line and
+seven steps that advance about a second after you've done the thing. Menus, dialogs and the drag
+ghost stay above it (z 55). New users (no account, `tourSeen` unset) get a welcome card; people with
+accounts get "What's new" once. Esc skips (after closing a menu, dialog, the ring's panel or a preview
+first). **Sample storage** is a profile that exists only in the frontend (`state.ts` `SAMPLE_ID`,
+`profileOf`) while the tour runs; `sample.ts` holds a seeded file tree in memory and answers the
+commands that name it. To route those without touching every caller, all modules import `invoke`
+from `ipc.ts`, a one-line wrapper with a shim slot; outside the tour it calls Tauri directly. Uploads
+to Sample storage only pretend: a fake `JobEvent` (`jobs.ts` `fakeJob`) runs the ring for a moment and
+the names appear; nothing is read from disk. Downloads, previews, deletes and the rest answer "this is
+the tour's sample storage". After the tour Sample storage disappears and its views go back to the
+default account or to Add account.
+
+**Consequences.** No backend change and no new account in config.json, so nothing about secrets,
+TLS or local files (ADR-006) is touched. A view saved while on Sample storage is dropped at the next
+launch (`profileOf` returns null). Every new module must import `invoke` from `./ipc` (AGENTS.md
+gotcha). No analytics: whether steps are tried or skipped stays in the window.

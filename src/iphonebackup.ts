@@ -2,7 +2,7 @@
 // which then show (read-only) in the device's `Backup/` folder. In the right-click menu at the top
 // of the device and in `Backup/`, and in ⌘K.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc";
 import type { Pane } from "./pane";
 import { exp } from "./state";
 import type { IPhoneBackup } from "./types";
