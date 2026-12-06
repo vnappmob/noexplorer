@@ -1,6 +1,6 @@
 # Roadmap: toward a tier-1 file explorer
 
-The goal: a two-pane explorer for **your computer and your object storage** that is as fast and
+The goal: one explorer for **your computer and your object storage**, with sync between them, that is as fast and
 complete as the best native file managers (Finder, Directory Opus, Total Commander, ForkLift,
 ncdu for disk usage), open source, and small. Every item says **where** it would be implemented,
 so whoever picks it up can start right away. When you finish one, tick it, add it to
@@ -34,7 +34,7 @@ One patch release per step, released only when the maintainer approves.
 3. ✅ **Split remote views** (ADR-029): the right column holds 1–3 views stacked top/bottom, each with its own
    account, bucket and folder (⌘\ split, ⌘W close, Tab cycles). Dragging between views copies
    server-side on the same S3 account (≤ 5 GB) and relays file by file through a temp file
-   between different accounts or providers, with progress in the activity card. Later: stream
+   between different accounts or providers, with progress in the transfer ring. Later: stream
    without the temp file, and server-side copy within one Nextcloud account.
 
 Not planned: Google Drive (dropped by the maintainer on 2026-10-16), and exposing sync-client
@@ -50,7 +50,8 @@ virtualized lists (ADR-021) · tray account switcher.
 
 **Standard since 2026-10-19 (ADR-038):** rename / move / duplicate with undo on both sides (parts of
 1 and 2), favorites, resumable transfers with pause and a speed limit, thumbnail grid. Tabs and
-back/forward history were tried and removed (not useful enough).
+back/forward history were tried and removed (not useful enough); tabs came back in 0.5.3 for this
+computer's side only (ADR-061 W4), while the remote side splits into views.
 **Still experimental (Settings → Experimental, off by default, ADR-031):** self-signed
 HTTPS (ADR-032). Backup pairs became one-way Sync folders pairs in 0.4.50 (ADR-059). Box was removed on 2026-11-16 (ADR-056). Create buckets, Back (up as left) and the folder tree became standard on
 2026-10-19. Azure Blob, Google Cloud Storage and SFTP
@@ -61,7 +62,7 @@ Next for them: real-world runs, then graduating each one out of Experimental.
 1. **Local file operations**: rename (F2 / click-to-rename), duplicate, copy/move between local
    folders (drag within the left pane, ⌘C/⌘V), new file, with a conflict dialog
    (skip / keep both / replace-into-Trash) and **undo** for the last operation (rename, move, trash
-   via Put Back). `local.rs` + a new `ops.rs` job type so big copies show in the activity card.
+   via Put Back). `local.rs` + a new `ops.rs` job type so big copies show in the transfer ring.
 2. **Rename / move / copy within S3** (CopyObject + Delete, server-side; multipart copy for > 5 GB)
    in `remote.rs` and the context menu. Copy **between two accounts** needs a client per pane
    (ADR-014).

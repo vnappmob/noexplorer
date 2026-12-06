@@ -2,7 +2,7 @@
 title: Privacy
 description: What NoExplorer sends, and where.
 sidebar:
-  order: 8
+  order: 9
 ---
 
 NoExplorer has no accounts, no analytics and no tracking. It talks only to the places below.

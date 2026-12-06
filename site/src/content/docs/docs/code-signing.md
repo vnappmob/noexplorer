@@ -2,7 +2,7 @@
 title: Code signing
 description: How downloads and updates are signed, and installing on Windows.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 How NoExplorer's downloads and updates are signed, and what that means when you install it.

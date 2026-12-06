@@ -301,12 +301,16 @@ The release workflow signs the update bundles (`*.app.tar.gz`, `*-setup.exe`, `*
 then `downloadAndInstall()` + `relaunch()` (`updater.ts`). Drafts are invisible to
 `releases/latest`, so an update ships only when a release is **published**.
 
-**Window and pane layout (v0.3)**
+**Window and pane layout (v2, ADR-061)**
 On macOS the title bar is an overlay (`titleBarStyle: Overlay`): the traffic lights sit in
-`#topbar`'s `.tl-space`, and `data-tauri-drag-region` makes the bar draggable. Each pane has two
-header rows. Row 1 (`.src`) is the source: the "This computer" chip and Places menu, or the
-account chip › bucket chip. Row 2 (`.pathbar`) is navigation only (DESIGN.md §4): Back, the folder tree, clickable crumbs (empty
-space or ⌘L switches to typing a path) and ★. Long paths fold into "…" (`Pane.fitCrumbs`, on a
+`#topbar`'s `.tl-space`, and `data-tauri-drag-region` makes the bar draggable. Under it, the tab
+row (`#tabs`, `tabs.ts`): this computer's tabs on the left (`#ltabs`: the open one is `#tab-local`
+with the Places ▾, the others `.ltab`, `localtabs.ts`), the transfer ring in the middle (`#hub`),
+the top remote view's tab on the right (each lower view's tab sits on its own top edge). A
+double-click on a tab expands that side, with a folder tree on its outer edge. Each pane has one
+line: Back, the bucket box (accounts with buckets), the path bar (`.pathbar`, navigation only,
+DESIGN.md §4: the folder tree, clickable crumbs (empty
+space or ⌘L switches to typing a path) and ★), then Filter, List / Grid, New folder and ⋯. Long paths fold into "…" (`Pane.fitCrumbs`, on a
 ResizeObserver); a sync pair's folder is a tinted crumb (`paneHooks.crumbs` → `sync.ts markCrumbs`).
 The column header's `.count` button shows the item count and the folder's total (`Pane.setTotal`,
 fed by sizes.ts, remotesizes.ts and Σ), or the selection's; a click is Σ. Copy path: ⌥⌘C, right-click, ⌘K.

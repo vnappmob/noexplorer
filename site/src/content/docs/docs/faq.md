@@ -2,8 +2,20 @@
 title: FAQ & troubleshooting
 description: Answers to common questions and problems.
 sidebar:
-  order: 7
+  order: 8
 ---
+
+### What does NoExplorer do?
+
+It's one file explorer for your computer and your cloud storage: browse this computer with tabs on the left, your S3, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud or Azure storage on the right, drag between them, and keep folders in sync. It's free and open source, for macOS, Windows and Linux.
+
+### Can it sync a folder with my server?
+
+Yes: [Sync folders](/docs/sync/) keeps a folder here and one on a server the same, both ways or one way. It's in beta: turn it on in **Settings → Experimental**.
+
+### Can I open several folders of this computer at once?
+
+Yes: right-click a folder → **Open in new tab** (or **Open in new window**). The remote side shows several accounts by splitting instead (<kbd>⌘ \\</kbd>).
 
 ### Windows says “Windows protected your PC”
 

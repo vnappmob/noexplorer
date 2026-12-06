@@ -10,7 +10,8 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "NoExplorer",
-      description: "Docs for NoExplorer: drag files between your computer and your cloud storage.",
+      description:
+        "Docs for NoExplorer, the free file explorer for your computer and your cloud: S3, MinIO, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud and Azure, with folder sync.",
       logo: { src: "./src/assets/icon.svg", alt: "NoExplorer" },
       favicon: "/favicon.png",
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/vnappmob/noexplorer" }],
@@ -19,7 +20,13 @@ export default defineConfig({
       // The site has its own 404 page (public/404.html).
       disable404Route: true,
       sidebar: [{ label: "Docs", items: [{ autogenerate: { directory: "docs" } }] }],
-      head: [{ tag: "meta", attrs: { property: "og:image", content: "https://noexplorer.vnappmob.com/icon.png" } }],
+      head: [
+        { tag: "meta", attrs: { property: "og:image", content: "https://noexplorer.vnappmob.com/og.png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "666" } },
+        { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" } },
+        { tag: "meta", attrs: { name: "twitter:image", content: "https://noexplorer.vnappmob.com/og.png" } },
+      ],
     }),
   ],
 });

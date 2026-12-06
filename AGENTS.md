@@ -4,9 +4,10 @@
 > about a minute and save you from reading the whole codebase. Go deeper only through the
 > links below.
 
-**NoExplorer** is a small cross-platform desktop app for moving files between your computer
-and an S3-compatible bucket (self-hosted MinIO, SeaweedFS, AWS S3, …). It has two panes:
-**local on the left, S3 on the right**. Dragging between the panes uploads or downloads.
+**NoExplorer** is a small cross-platform desktop app: one file explorer for your computer and
+your storage (S3 and S3-compatible, Google Cloud, Azure, Nextcloud, WebDAV, OneDrive, SFTP), with
+folder sync between them. **This computer on the left (with tabs), the remote on the right (1–3
+split views)**. Dragging between the panes uploads or downloads.
 It is built with **Tauri 2**: a Rust backend using `aws-sdk-s3`, and a framework-free
 TypeScript UI. The UI is in English. License: MIT.
 
@@ -279,7 +280,7 @@ from `experimental.md` into the regular pages (as ADR-038 did).
 - **Tauri drop positions are typed as physical pixels but only Windows sends physical ones.** macOS and Linux (wry 0.57) send logical points = CSS pixels. `dnd.ts` `DROP_SCALE` divides by `devicePixelRatio` on Windows only; dividing on macOS halved the position and drops on the right landed on the left pane.
 - **The website deploys from Cloudflare, not GitHub Actions.** Workers Builds watches the repo. Build logs live in the Cloudflare dashboard (Workers & Pages → `noexplorer-site` → Deployments), not under Actions.
 - **"A timestamp was expected but was not found" in the macOS release job** is Apple's timestamp server failing, not our code. Re-run only that job (`gh run rerun <id> --failed`); it uploads into the same draft and tauri-action merges its entries into `latest.json`.
-- **The home page stays short on purpose** (maintainer, 2026-10-17): one message (local ↔ remote transfer), the mockup, download, three points, measured benchmarks (only numbers we measured: ADR-022 scanner vs du/ncdu, Nextcloud session reuse). Feature detail goes into the docs pages, not `site/src/pages/index.astro`. Emoji and the app mockup keep it lively without more text.
+- **The home page sells NoExplorer as a Finder / File Explorer replacement, with cloud and sync built in** (maintainer, 2026-12-06): the explorer comes first, then remote storage, then sync (beta); it's written for search. Its parts: the hero, a carousel of real screenshots (the `shots` array in `index.astro` → `public/shots/<id>.jpg` and `<id>-dark.jpg`, 1800×1075 JPEG; `app.js` `carousel()`), the explorer feature grid, measured benchmarks only (ADR-022 scanner vs du/ncdu, Nextcloud session reuse), "Steady by design", cloud, sync, and a FAQ whose text is also the FAQPage JSON-LD (the `faq` array). Feature detail goes into the docs pages. The screenshots are the real frontend in a browser with a mocked Tauri backend and sample data, rendered by headless Chrome at 2× (the mock script isn't in the repo). Retake them when the UI changes. `public/og.png` (1200×666) is the title over `shots/main.jpg`.
 - **The workflow token can't create releases in the vnappmob org** (403 "Resource not accessible by integration"). Create the draft with `gh release create vX.Y.Z --draft --verify-tag` right after pushing the tag; `tauri-action` uploads into it.
 - **macOS signing secrets live in GitHub Actions.** Without them `release.yml` still builds, but unsigned ([docs/RELEASING.md](docs/RELEASING.md)).
 

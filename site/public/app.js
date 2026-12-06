@@ -73,3 +73,46 @@ async function main() {
 }
 
 main();
+
+// Screenshots carousel: the track scrolls (and snaps) by itself; this adds the tabs' state, the arrows,
+// ← → on the track, and a slow autoplay that stops for good once the visitor touches anything (and never
+// runs with reduced motion or while the tab is hidden).
+function carousel() {
+  const track = document.querySelector(".shot-track");
+  if (!track) return;
+  const slides = [...track.children];
+  const tabs = [...document.querySelectorAll(".shot-tabs button")];
+  const prev = document.querySelector(".shot-nav.prev");
+  const next = document.querySelector(".shot-nav.next");
+  let cur = 0;
+  let auto = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const show = (i) => track.scrollTo({ left: slides[i].offsetLeft - track.offsetLeft, behavior: "smooth" });
+  const mark = (i) => {
+    cur = i;
+    tabs.forEach((t, j) => t.setAttribute("aria-selected", String(j === i)));
+    prev.disabled = i === 0;
+    next.disabled = i === slides.length - 1;
+  };
+  const stop = () => (auto = false);
+  // Which slide is in view: the one covering most of the track.
+  const seen = new IntersectionObserver(
+    (es) => es.forEach((e) => e.isIntersecting && e.intersectionRatio > 0.6 && mark(slides.indexOf(e.target))),
+    { root: track, threshold: [0.6] },
+  );
+  slides.forEach((s) => seen.observe(s));
+  tabs.forEach((t, i) => t.addEventListener("click", () => (stop(), show(i))));
+  prev.addEventListener("click", () => (stop(), show(Math.max(0, cur - 1))));
+  next.addEventListener("click", () => (stop(), show(Math.min(slides.length - 1, cur + 1))));
+  track.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") (stop(), show(Math.min(slides.length - 1, cur + 1)), e.preventDefault());
+    if (e.key === "ArrowLeft") (stop(), show(Math.max(0, cur - 1)), e.preventDefault());
+  });
+  for (const ev of ["pointerdown", "wheel", "touchstart"]) track.addEventListener(ev, stop, { passive: true });
+  mark(0);
+  setInterval(() => {
+    if (!auto || document.hidden || track.matches(":hover")) return;
+    show((cur + 1) % slides.length);
+  }, 6000);
+}
+
+carousel();

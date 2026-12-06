@@ -2,7 +2,7 @@
 title: Keyboard shortcuts
 description: Every keyboard shortcut in one table.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
