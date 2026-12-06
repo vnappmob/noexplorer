@@ -189,3 +189,8 @@ npm run tauri dev
 ## License
 
 [MIT](LICENSE) © 2026 Kris Luu (VNAppMob)
+
+Finder, macOS, iPhone and iPad are trademarks of Apple Inc.; Windows, File Explorer, OneDrive and
+Azure are trademarks of Microsoft; other names belong to their owners. NoExplorer is an independent
+project, not affiliated with or endorsed by any of them. More on the
+[trademarks page](https://noexplorer.vnappmob.com/docs/trademarks/).

@@ -1,6 +1,6 @@
 ---
-// Home page (SEO-facing). The message: a fast, steady file explorer that can replace Finder and File
-// Explorer, with your cloud storage and folder sync built in. Explorer first, then the cloud, then sync.
+// Home page (SEO-facing). The message: a fast, steady file explorer, an alternative to Finder and
+// File Explorer, with your cloud storage and folder sync built in. Explorer first, then the cloud, then sync.
 // Screenshots (public/shots/*.jpg, light + dark) are the real UI in the browser mock, rendered by headless
 // Chrome; benchmarks are only numbers we measured. The FAQ text is also the FAQPage JSON-LD: one `faq` array.
 const site = "https://noexplorer.vnappmob.com/";
@@ -55,8 +55,8 @@ const shots = [
 
 const faq: [string, string][] = [
   [
-    "Can NoExplorer replace Finder or File Explorer?",
-    "For everyday file work, yes: tabs and windows, a folder tree, folder sizes that stay up to date, quick look, search below any folder, rename, move, duplicate with undo, zip and unzip, favorites and Move to Trash, all from the keyboard too. It runs next to Finder or File Explorer, so you can switch at your own pace.",
+    "Can I use NoExplorer instead of Finder or File Explorer?",
+    "For everyday file work, yes: tabs and windows, a folder tree, folder sizes that stay up to date, quick look, search below any folder, rename, move, duplicate with undo, zip and unzip, favorites and Move to Trash, all from the keyboard too. It runs alongside Finder or File Explorer, so you can switch at your own pace. NoExplorer is an independent project, not affiliated with Apple or Microsoft.",
   ],
   [
     "Is NoExplorer free?",
@@ -147,7 +147,7 @@ const ld = {
     <meta name="twitter:description" content={description} />
     <meta
       name="keywords"
-      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer replacement, dual-pane file manager, tabs, folder size, disk usage, S3 client, S3 browser, MinIO client, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
+      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer alternative, dual-pane file manager, tabs, folder size, disk usage, S3 client, S3 browser, MinIO client, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
     />
     <link rel="alternate" type="application/atom+xml" title="NoExplorer releases" href="https://github.com/vnappmob/noexplorer/releases.atom" />
     <link rel="preload" as="image" href="/shots/main.jpg" media="(prefers-color-scheme: light)" />
@@ -179,7 +179,7 @@ const ld = {
         </a>
         <h1>The file explorer you'll<br /><span>want to keep open.</span></h1>
         <p class="lead">
-          A fast, steady replacement for <b>Finder and File Explorer</b>: tabs, a folder tree, live folder sizes, quick
+          A fast, steady alternative to <b>Finder and File Explorer</b>: tabs, a folder tree, live folder sizes, quick
           look and instant search. Your <b>S3, Nextcloud, OneDrive and SFTP</b> storage opens right beside it, and
           folders stay in sync.
         </p>
@@ -243,7 +243,7 @@ const ld = {
 
       <section class="block" id="explorer" aria-labelledby="explorer-title">
         <p class="kicker">This computer</p>
-        <h2 id="explorer-title">Everything you do in Finder or File Explorer, faster</h2>
+        <h2 id="explorer-title">Everything you need from a file explorer, fast</h2>
         <p class="sub">
           The left side is a complete file manager for your disks, built to stay quick in folders with tens of thousands of
           files.
@@ -397,9 +397,15 @@ const ld = {
         <a href="/docs/">Docs</a><a href="https://github.com/vnappmob/noexplorer">GitHub</a><a
           href="https://github.com/vnappmob/noexplorer/releases">Releases</a><a
           href="https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md">Changelog</a><a
-          href="/docs/privacy/">Privacy</a><a href="/docs/code-signing/">Code signing</a>
+          href="/docs/privacy/">Privacy</a><a href="/docs/code-signing/">Code signing</a><a
+          href="/docs/trademarks/">Trademarks</a>
       </p>
       <p class="muted">MIT License · Made by Kris Luu at <a href="https://github.com/vnappmob">VNAppMob</a></p>
+      <p class="muted tm">
+        Finder, macOS, iPhone and iPad are trademarks of Apple Inc. Windows, File Explorer, OneDrive and Azure are
+        trademarks of Microsoft. Other names belong to their owners. NoExplorer isn't affiliated with or endorsed by
+        any of them. <a href="/docs/trademarks/">Trademarks</a>
+      </p>
     </footer>
   </body>
 </html>

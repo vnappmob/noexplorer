@@ -703,6 +703,11 @@ footer {
 footer p {
   margin: 4px 0;
 }
+footer .tm {
+  max-width: 720px;
+  margin: 12px auto 0;
+  font-size: 12.5px;
+}
 footer .links {
   display: flex;
   flex-wrap: wrap;
