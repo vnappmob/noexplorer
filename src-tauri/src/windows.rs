@@ -14,11 +14,11 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-/// Windows whose quick look is open: the window's close button closes the preview instead (people
+/// Windows whose preview is open: the window's close button closes the preview instead (people
 /// press it to "go back"; design ref M4, 2026-12-06). Set by the page through [`preview_open`].
 static PREVIEWS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-/// The page opened or closed its quick look.
+/// The page opened or closed its preview.
 #[tauri::command]
 pub fn preview_open(window: tauri::Window, open: bool) {
     let mut p = PREVIEWS.lock().unwrap_or_else(|e| e.into_inner());
@@ -28,7 +28,7 @@ pub fn preview_open(window: tauri::Window, open: bool) {
     }
 }
 
-/// Whether `label`'s close button should close its quick look rather than the window.
+/// Whether `label`'s close button should close its preview rather than the window.
 pub fn has_preview(label: &str) -> bool {
     PREVIEWS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l == label)
 }

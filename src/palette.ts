@@ -52,7 +52,7 @@ function build(): Entry[] {
   if (remote.selectedItems().length)
     cmd("Download selection to this computer", "arrowLeft", () => transfer(remote, remote.selectedItems()), "F5");
   if (sel.length === 1 && !sel[0].dir)
-    cmd(`Quick look “${sel[0].name}”`, "eye", () => paneAction(active, "preview"), "Space");
+    cmd(`Preview “${sel[0].name}”`, "eye", () => paneAction(active, "preview"), "Space");
   if (remote.selectedItems().length) cmd(`Delete selection from ${remoteName()}`, "trash", () => deleteRemote(), "⌘⌫");
   if (local.selectedItems().length) cmd(TRASH_LABEL, "trash", () => trashLocal(), "⌘⌫");
   if (sel.length && canArchive(active)) {

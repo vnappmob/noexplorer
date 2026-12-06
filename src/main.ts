@@ -264,7 +264,7 @@ function bindPreview() {
   };
   $("pv-prev").onclick = () => previewStep(-1);
   $("pv-next").onclick = () => previewStep(1);
-  // The window's close button closes quick look while it's open (lib.rs). A reload starts with none open.
+  // The window's close button closes the preview while it's open (lib.rs). A reload starts with none open.
   void listenHere("close-preview", () => pv && closePreview());
   notePreview(false);
   $("pv-hide").onclick = $("pv-show").onclick = toggleBar;

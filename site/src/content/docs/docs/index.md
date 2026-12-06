@@ -7,7 +7,7 @@ sidebar:
 
 NoExplorer is one file explorer for **your computer and your cloud storage**, side by side: this computer on the left (with tabs), your S3, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud or Azure storage on the right. It does three jobs:
 
-- **Explore this computer**: tabs, folder sizes kept up to date, quick look, search, rename, move, zip, Move to Trash.
+- **Explore this computer**: tabs, folder sizes kept up to date, preview, search, rename, move, zip, Move to Trash.
 - **Explore your storage**: browse buckets and folders, preview without downloading, drag to upload or download, copy between up to three accounts.
 - **Keep folders in sync** (beta): a folder here and one on a server, both ways or one way, with 30-day versions. See [Sync folders](/docs/sync/).
 

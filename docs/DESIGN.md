@@ -274,7 +274,7 @@ Disabled: `opacity: .4`, no hover change, still has a tooltip saying why when po
 
 Order, separated by `<hr>`:
 
-1. Open (folder, new window, quick look, open with default app, reveal)
+1. Open (folder, new window, preview, open with default app, reveal)
 2. Copy (link, public link, path)
 3. Change (rename…, move to…, duplicate, compress, extract)
 4. Inspect (size, compare…)

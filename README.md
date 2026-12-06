@@ -22,8 +22,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png" />
-    <img src="assets/screenshot-light.png" alt="NoExplorer: this computer on the left, a MinIO bucket on the right, a folder uploading" width="900" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.jpg" />
+    <img src="assets/screenshot-light.jpg" alt="NoExplorer: this computer with tabs on the left, a Nextcloud folder on the right, a transfer in progress" width="900" />
   </picture>
 </p>
 
@@ -43,7 +43,7 @@ drag between them.
 - **Folder sizes as you browse**, faster than ncdu: every folder's size is scanned in the background
   and kept up to date as files change, with a storage bar for the disk. Online-only cloud folders
   (iCloud, OneDrive, Google Drive…) get a ☁ and are never scanned.
-- **Quick look** (Space): images, video, audio, PDF and text. Double-click opens pictures, videos and
+- **Preview** (Space): images, video, audio, PDF and text. Double-click opens pictures, videos and
   PDFs in the preview.
 - **Search** every folder below the current one (↵ in the filter box): words, `*`/`?` wildcards and
   `ext:pdf`, ~5× faster than `find`.
@@ -147,7 +147,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
 | `Enter` | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
 | `⌘/Ctrl + O` | Open the file in its default app |
-| `Space` | Quick look (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size) |
+| `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |

@@ -160,7 +160,7 @@ means the active account (ADR-025).
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
 | `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
 | `open_window` | `label?, init?` | `string` | windows | Opens another window (ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT` |
-| `preview_open` | `open` | — | windows | The page's quick look opened or closed: while it's open, the window's close button closes the preview (emits `"close-preview"` to that window) instead of the window |
+| `preview_open` | `open` | — | windows | The page's preview opened or closed: while it's open, the window's close button closes the preview (emits `"close-preview"` to that window) instead of the window |
 | `restore_windows` | – | `string[]` | windows | The extra windows open at the last quit (`windows.json`), reopened |
 | `set_title` | `title` | – | windows | The calling window's title; the tray lists windows by it |
 | `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows) |

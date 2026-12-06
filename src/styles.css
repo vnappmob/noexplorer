@@ -2437,7 +2437,7 @@ html[data-asleep] *::after {
   transition: none !important;
 }
 
-/* preview: the whole window, like Quick Look. Nothing sits at the top, where the macOS traffic
+/* preview: the whole window. Nothing sits at the top, where the macOS traffic
    lights are: the top strip only drags the window, and every control is in the floating bar at the
    bottom (H hides it, F toggles full screen). */
 .modal {
@@ -2518,7 +2518,7 @@ html[data-asleep] *::after {
   border-radius: 0;
 }
 
-/* Quick look's ⋯ menu: the preview (.modal, 70) isn't a <dialog>, so the menu has to rise above it. */
+/* The preview's ⋯ menu: the preview (.modal, 70) isn't a <dialog>, so the menu has to rise above it. */
 body:has(#preview:not([hidden])) #popover {
   z-index: 80;
 }

@@ -1,4 +1,4 @@
-// Quick-look modal. Remote media is streamed via a presigned URL (or, for video and audio from
+// Preview modal (Space). Remote media is streamed via a presigned URL (or, for video and audio from
 // providers without one, the app's loopback stream, stream.rs); local media via the nxr:// scheme
 // (`localSrc`, proxy.rs); text is read (first 512 KB) through a backend command.
 
@@ -20,7 +20,7 @@ let canFit = false;
 /** What's open in the preview, or null when closed. */
 export let pv: { pane: Pane; key: string } | null = null;
 
-/** Tells the backend whether quick look is open: the window's close button then closes it (windows.rs). */
+/** Tells the backend whether the preview is open: the window's close button then closes it (windows.rs). */
 export const notePreview = (open: boolean) => void invoke("preview_open", { open }).catch(() => {});
 
 export async function openPreview(p: Pane, e: Item) {

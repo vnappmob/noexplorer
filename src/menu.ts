@@ -36,7 +36,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (one?.dir && !p.isRemote) items.push(["new-tab", "Open in new tab", "tabs"]);
     if (one?.dir && !p.search && (!p.isRemote || p.bucket)) items.push(["new-window", "Open in new window", "window"]);
     if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
-    if (one && !one.dir) items.push(["preview", "Quick look", "eye"], ["open", "Open with default app", "external"]);
+    if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open", "Open with default app", "external"]);
     if (!p.isRemote && one) items.push(["reveal", "Show in Finder / Explorer", "search"]);
     // Share… = the system share sheet, both sides (remote items come to temp first); Share link… = a link
     // that expires, one remote file.

@@ -1,6 +1,6 @@
 ---
 title: Compare, sizes & more
-description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, quick look, share links and the command palette.
+description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, preview, share links and the command palette.
 sidebar:
   order: 4
 ---
@@ -40,7 +40,7 @@ Compare how fast your storage services really are, the way NoExplorer moves file
 
 The list / grid switch in each pane's line switches to big tiles with thumbnails of images and videos, on this computer and remote. Arrow keys move around the grid. Name, Size and Modified above the tiles sort them, as in the list.
 
-Image thumbnails are made once and kept in your system's cache folder (at most 48 MB; the least recently seen go first), so scrolling back and reopening a folder is instant. Photos and videos you open in quick look aren't kept on disk; with the thumbnails, NoExplorer's cache stays under about 70 MB. Remote images over 25 MB keep their icon.
+Image thumbnails are made once and kept in your system's cache folder (at most 48 MB; the least recently seen go first), so scrolling back and reopening a folder is instant. Photos and videos you open in the preview aren't kept on disk; with the thumbnails, NoExplorer's cache stays under about 70 MB. Remote images over 25 MB keep their icon.
 
 ## Favorites
 
@@ -58,7 +58,7 @@ Click the star in the path bar to save the folder you're in. Favorites show up i
 
 The bucket menu (and <kbd>⌘ K</kbd>) has **New bucket…** for S3-compatible storage (AWS, MinIO, R2, B2, Wasabi, Google Cloud, Oracle Cloud…) and **New container…** for Azure. Names are 3 to 63 lowercase letters, digits and hyphens (S3 also allows dots). It works when your key is allowed to create buckets; otherwise the server's answer is shown. On AWS the bucket goes in the account's region; on Google Cloud Storage, in the account's project.
 
-## Quick look
+## Preview
 
 Press <kbd>Space</kbd> to preview images, video, audio, PDF and text files, on either side, without downloading them. <kbd>←</kbd> <kbd>→</kbd>, or the ‹ › buttons on the picture's edges, go to the previous or next file. The toolbar at the bottom has the file's name, ⋯ (actual size for pictures, Open with the default app, Show in Finder / Explorer, Share…, Share link…, Copy path), a button that hides the toolbar, and Close. The window's own close button also just closes the preview while it's open. <kbd>F</kbd> (or <kbd>H</kbd>) hides or shows the toolbar, and it stays hidden next time. For a real full screen use the window's own full-screen button (macOS: the green one). <kbd>Esc</kbd> or <kbd>Space</kbd> closes the preview.
 

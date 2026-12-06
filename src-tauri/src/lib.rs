@@ -144,7 +144,7 @@ pub fn run() {
                 // The main window's close button → hide to the tray (transfers keep running), unless
                 // disabled in Settings. With other windows open it only hides too: they still need
                 // the app. Other windows close for real (windows.rs).
-                // Quick look open: the close button means "back", so it closes the preview only.
+                // Preview open: the close button means "back", so it closes the preview only.
                 WindowEvent::CloseRequested { api, .. } if windows::has_preview(window.label()) => {
                     api.prevent_close();
                     let to = tauri::EventTarget::webview_window(window.label());

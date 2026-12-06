@@ -1,4 +1,4 @@
-// File-type detection used for icons and the quick-look preview.
+// File-type detection used for icons and the preview.
 
 /** URL of a local file for <img>/<video> (proxy.rs, the same nxr:// scheme remote previews use). */
 export const localSrc = (path: string) =>
