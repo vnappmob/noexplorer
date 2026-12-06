@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-06
+
 ### Changed
 - **The folder tree works like the ones you know.** Tighter indent (12 px a level) with faint guide
   lines, a ▸ on every folder that may have subfolders (unfolding one you haven't opened lists it
