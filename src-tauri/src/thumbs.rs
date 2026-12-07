@@ -56,6 +56,7 @@ static MAKING: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = L
 static NET: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(DOWNLOADS);
 /// Video frames grabbed at once. Their own gate: a grab takes ~1 s on a remote, and taking download
 /// turns made the pictures on screen wait behind the videos (p90 0.26 → 2.3 s).
+#[cfg(target_os = "macos")]
 static VIDEOS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 /// Originals in memory at once, in MB (each holds its size, rounded up, from its read until its
 /// thumbnail is made). Downloads finish faster than decodes, so without this, originals waiting
