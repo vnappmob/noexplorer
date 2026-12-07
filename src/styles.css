@@ -133,6 +133,13 @@ body {
   -webkit-user-select: none;
   background: var(--ground);
 }
+/* No WebKit drags of pictures or links: the app drags with mouse events (ADR-003), and a native
+   drag of a grid thumbnail under a drag-out crashed it. */
+img,
+a,
+video {
+  -webkit-user-drag: none;
+}
 button,
 input,
 select {

@@ -56,7 +56,9 @@ function keep(kind: "image" | "video", id: string, el: HTMLElement) {
 function media(kind: "image" | "video", url: string): HTMLImageElement | HTMLVideoElement {
   const el =
     kind === "image"
-      ? Object.assign(document.createElement("img"), { decoding: "async", alt: "", src: url })
+      ? // Not draggable: WebKit would start its own native drag of the picture, and a drag-out
+        // started on top of it crashed the app (two drag sessions at once).
+        Object.assign(document.createElement("img"), { decoding: "async", alt: "", draggable: false, src: url })
       : Object.assign(document.createElement("video"), {
           muted: true,
           preload: "metadata",

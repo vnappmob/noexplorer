@@ -192,6 +192,7 @@ mod mac {
             // What the other app did with it ("none" = it refused, or the drop was cancelled).
             #[unsafe(method(draggingSession:endedAtPoint:operation:))]
             fn ended(&self, _session: &NSDraggingSession, _at: NSPoint, op: NSDragOperation) {
+                DRAGGING.with(|d| d.set(false));
                 crate::diag::log("drag-out", &format!("ended, operation {:#x}", op.0));
             }
         }
@@ -205,6 +206,8 @@ mod mac {
     }
 
     thread_local! {
+        /// A session of ours is running (until `ended`): a second one on top of it is refused.
+        static DRAGGING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         /// The running session's source, kept alive until the next drag replaces it.
         static SOURCE: RefCell<Option<Retained<Source>>> = const { RefCell::new(None) };
         /// The open share sheet's picker, kept alive while it shows.
@@ -249,6 +252,9 @@ mod mac {
         // A drag that starts after the button came up would drop wherever the pointer is.
         if NSEvent::pressedMouseButtons() & 1 == 0 {
             return Err("The mouse button was released".into());
+        }
+        if DRAGGING.with(|d| d.get()) {
+            return Err("A drag is already running".into());
         }
         if ns_window.is_null() {
             return Err("No window".into());
@@ -299,9 +305,17 @@ mod mac {
         .ok_or("Couldn't start the drag")?;
 
         let source = Source::new(mtm);
-        let session =
-            view.beginDraggingSessionWithItems_event_source(&items, &event, ProtocolObject::from_ref(&*source));
+        // AppKit throws when it won't start a session (another drag is running, WebKit's own one
+        // included). Uncaught, an Objective-C exception aborts the app; caught, it's an error message.
+        let session = objc2::exception::catch(std::panic::AssertUnwindSafe(|| {
+            view.beginDraggingSessionWithItems_event_source(&items, &event, ProtocolObject::from_ref(&*source))
+        }))
+        .map_err(|_| {
+            crate::diag::log("drag-out", "refused by AppKit (exception)");
+            "Couldn't start the drag: another drag is still running".to_string()
+        })?;
         session.setAnimatesToStartingPositionsOnCancelOrFail(true);
+        DRAGGING.with(|d| d.set(true));
         SOURCE.with(|s| *s.borrow_mut() = Some(source));
         Ok(())
     }

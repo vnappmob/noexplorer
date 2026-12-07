@@ -5,6 +5,11 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Dragging files out from the grid view** crashed the app or said the button was released: the
+  thumbnails started a drag of their own underneath. Pictures and links in the app no longer drag
+  by themselves, and a drag-out that can't start says so instead of quitting.
+
 ## [0.5.6] - 2026-12-07
 
 ### Fixed
