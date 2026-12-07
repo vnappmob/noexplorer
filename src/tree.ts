@@ -8,12 +8,16 @@
 // subfolder, ← closes or goes to the parent, ↵ / Space open the folder, typing jumps by name.
 // Clicking a name opens the folder (which unfolds it); clicking its chevron only folds or unfolds it. Files dragged
 // onto a row drop into that folder, and holding there for 600 ms unfolds it (dnd.ts).
+//
+// What the tree knows (each root's folders, and the folders unfolded by hand) is also kept on disk
+// (IndexedDB `trees`, one record per root, the newest `SAVE_MAX` listings), so after a launch the
+// tree is as you left it, not just the way to the last folder. Removing an account forgets its trees.
 
 import { invoke } from "./ipc";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { showFolderMenu } from "./menu";
-import { app } from "./state";
+import { app, isSample } from "./state";
 import type { Item, LocalListing } from "./types";
 import { esc } from "./util";
 
@@ -38,7 +42,10 @@ export function known(root: string) {
   if (!m) cache.set(root, (m = new Map()));
   return m;
 }
-const folders = (p: Pane) => known(rootOf(p));
+const folders = (p: Pane) => {
+  hydrate(p);
+  return known(rootOf(p));
+};
 
 /** Remember the subfolders of `path` from one listing of it. */
 export function remember(root: string, path: string, entries: { key: string; name: string; dir: boolean }[]) {
@@ -51,6 +58,7 @@ export function remember(root: string, path: string, entries: { key: string; nam
   );
   if (m.size > MAX) m.delete(m.keys().next().value!);
   ver++;
+  dirty(root);
 }
 
 /** After every listing: remember this folder's subfolders. */
@@ -70,6 +78,7 @@ function setOpen(p: Pane, path: string, on: boolean) {
   if (on) (open.add(k), closed.delete(k));
   else (open.delete(k), closed.add(k));
   ver++;
+  dirty(rootOf(p));
   if (on && !folders(p).has(path)) void load(p, path);
 }
 
@@ -93,6 +102,101 @@ async function load(p: Pane, path: string) {
   loading.delete(k);
   ver++;
   if (rootOf(p) === root) redraw(p);
+}
+
+// ---------- kept on disk ----------
+
+/** Listings kept per root on disk (the newest); a save waits this long for more changes. */
+const SAVE_MAX = 2000;
+const SAVE_MS = 1000;
+type Saved = { folders: [string, Folder[]][]; open: string[] };
+/** Roots read back from disk ("done") or being read ("reading"). */
+const hydrated = new Map<string, "reading" | "done">();
+const unsaved = new Set<string>();
+let saveTimer = 0;
+let db: Promise<IDBDatabase | null> | null = null;
+
+const sampleRoot = (root: string) => root !== "local" && isSample(root.slice(0, root.indexOf("|")));
+
+function openDb(): Promise<IDBDatabase | null> {
+  db ??= new Promise((resolve) => {
+    try {
+      const r = indexedDB.open("trees", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("roots");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return db;
+}
+
+/** Reads a root's kept tree once, merging it under what this session already listed. */
+function hydrate(p: Pane) {
+  const root = rootOf(p);
+  if (hydrated.has(root) || sampleRoot(root)) return;
+  hydrated.set(root, "reading");
+  void (async () => {
+    const d = await openDb();
+    const saved = d
+      ? await new Promise<Saved | null>((resolve) => {
+          const r = d.transaction("roots").objectStore("roots").get(root);
+          r.onsuccess = () => resolve((r.result as Saved | undefined) ?? null);
+          r.onerror = () => resolve(null);
+        })
+      : null;
+    hydrated.set(root, "done");
+    if (!saved) return;
+    const m = known(root);
+    // Older first, so this session's listings stay the newest (and win).
+    const merged = new Map(saved.folders.filter(([k]) => !m.has(k)));
+    for (const [k, v] of m) merged.set(k, v);
+    cache.set(root, merged);
+    for (const path of saved.open) {
+      const k = `${root}\u0000${path}`;
+      if (!closed.has(k)) open.add(k);
+    }
+    ver++;
+    if (rootOf(p) === root) redraw(p);
+  })();
+}
+
+function dirty(root: string) {
+  if (sampleRoot(root)) return;
+  unsaved.add(root);
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(save, SAVE_MS);
+}
+
+async function save() {
+  const d = await openDb();
+  if (!d) return;
+  for (const root of [...unsaved]) {
+    // Not read back yet: writing now would drop what's on disk. Try again a bit later.
+    if (hydrated.get(root) === "reading") {
+      saveTimer = window.setTimeout(save, SAVE_MS);
+      continue;
+    }
+    unsaved.delete(root);
+    const pre = `${root}\u0000`;
+    const rec: Saved = {
+      folders: [...known(root)].slice(-SAVE_MAX),
+      open: [...open].filter((k) => k.startsWith(pre)).map((k) => k.slice(pre.length)),
+    };
+    d.transaction("roots", "readwrite").objectStore("roots").put(rec, root);
+  }
+}
+
+/** An account was removed: its trees go, in memory and on disk. */
+export async function forgetTrees(account: string) {
+  const pre = `${account}|`;
+  for (const root of [...cache.keys()]) if (root.startsWith(pre)) (cache.delete(root), hydrated.delete(root));
+  for (const k of [...open]) if (k.startsWith(pre)) open.delete(k);
+  const d = await openDb();
+  d?.transaction("roots", "readwrite")
+    .objectStore("roots")
+    .delete(IDBKeyRange.bound(pre, pre + "\uffff"));
 }
 
 /** The chain from the top of the path to the current folder: the pane's breadcrumbs. */

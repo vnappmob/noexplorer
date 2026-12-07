@@ -10,6 +10,7 @@
 
 import { hydrateIcons } from "./icons";
 import { Pane, paneHooks } from "./pane";
+import { isSample } from "./state";
 import { $, store, wkey } from "./util";
 
 export const MAX_VIEWS = 3;
@@ -197,5 +198,31 @@ function setupHandles() {
   });
 }
 
-paneHooks.moved = () => saveViews();
+/** Each account's last bucket and folder (any view, any window): switching back to an account
+ * returns there instead of to its default bucket or the first one by name. */
+export type Place = { bucket: string; prefix: string };
+const placeKey = (account: string) => `place.${account}`;
+
+export function lastPlace(account: string): Place | null {
+  try {
+    const v = JSON.parse(store.get(placeKey(account)) ?? "null");
+    return v && typeof v.bucket === "string" && typeof v.prefix === "string" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetPlace(account: string) {
+  try {
+    localStorage.removeItem(placeKey(account));
+  } catch {
+    /* ignore */
+  }
+}
+
+paneHooks.moved = (p: Pane) => {
+  saveViews();
+  if (p.isRemote && p.account && p.bucket && !isSample(p.account))
+    store.set(placeKey(p.account), JSON.stringify({ bucket: p.bucket, prefix: p.cwd }));
+};
 setupHandles();

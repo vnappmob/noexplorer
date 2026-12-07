@@ -40,7 +40,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `push.rs` | Nextcloud Client Push | Minimal WebSocket client over reqwest's upgraded connection; signs in to notify_push and reports file changes (ADR-059) |
 | `webdav.rs` | Nextcloud / WebDAV provider | `Dav` (own client: PROPFIND/GET Range/PUT/MKCOL/DELETE/MOVE), Nextcloud chunked upload v2 and OCS shares, `parse_multistatus`, Login Flow v2 (`nextcloud_login`, `cancel_login`), shared `http()` client (ADR-026) |
 | `proxy.rs` | Preview proxy | The `nxr://` scheme: streams `Remote::read_range` to the webview with Range + CORS for providers without presigned URLs, local files (`~local`) and grid thumbnails (`~thumb`); answers on the main thread (ADR-035) |
-| `thumbs.rs` | Grid thumbnails | 256 px JPEG/PNG thumbnails, LRU caches in memory (16 MB) and on disk (48 MB); trims WebKit's disk cache at launch (ADR-036, ADR-037) |
+| `thumbs.rs` | Grid thumbnails | 256 px JPEG/PNG thumbnails (macOS: ImageIO, video frames by AVFoundation; OneDrive / Nextcloud: the server's own via `Remote::server_thumb`), LRU caches in memory (16 MB) and on disk (sized in Settings), 128 MB budget for originals in flight; trims WebKit's disk cache at launch (ADR-036, ADR-037, ADR-064..066) |
 | `onedrive.rs` | OneDrive provider | `OneDrive`: Microsoft Graph by path, NoExplorer's public Entra app (PKCE, no secret), refresh token in the keychain, ≤ 4 MB PUT or 50 MiB upload-session chunks, 4 parallel ranged downloads ≥ 32 MiB, async copies via the monitor URL, recycle-bin deletes; `onedrive_login` (ADR-045) |
 | `devices.rs` | Connected iPhones / iPads (experimental) | usbmuxd listen on its own thread → the account menu's Devices group (`"iphone-devices"` event, `iphone_connected`); device accounts `iphone:<UDID>` without a saved profile (`profile`, used by `AppState::remote`) |
 | `iphone.rs` | iPhone / iPad provider (experimental) | `IPhone`: AFC over the system's usbmuxd (`idevice` crate), one container `iPhone` laid out as folders `Media/`, `Apps/<app>/`, `Backup/<app>/` (`route` → internal containers: media area, apps that share files (house_arrest VendDocuments, app list from installation_proxy Browse), a few pooled AFC connections per internal container, temp-name uploads renamed into place; `iphone_devices` (ADR-054) |
@@ -157,6 +157,9 @@ means the active account (ADR-025).
 | `mkdir_local` | `path, name` | – | local | Rejects `/`, `\`, `.`, `..` |
 | `open_local` | `path` | – | local | Opens with the OS default app |
 | `reveal` | `path` | – | local | Shows the item in Finder, Explorer or the Linux file manager |
+| `perf_push` | `lines: object[]` | – | perf | Dev builds: appends the UI's measurements to perf.jsonl (no-op in release) |
+| `thumb_cache_info` | – | `[bytes, files]` | thumbs | What the grid thumbnail cache holds on disk (Settings → General) |
+| `clear_thumb_cache` | – | – | thumbs | Empties the thumbnail caches (memory and disk) |
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
 | `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
@@ -340,6 +343,7 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | `main.ts` | Boot sequence and per-pane DOM bindings (row selection, dblclick, crumbs, sort headers, footer buttons) |
 | `pane.ts` | `Pane` class: `cwd`, `entries` → `view` (filter + sort), `selected`, `load/go/up/render/repaintRows/paint/selectIndex`, virtualized rows (ADR-021), size bars, loading bar (`setBusy`) and remote notices (`showConnecting`, `showError` with Try again → `paneHooks.retry`). Calls `paneHooks.openFile` for files and `paneHooks.listed` after each listing |
 | `panes.ts` | `local`, the remote views `remotes[]` (cloned from `#remote-tpl`), `remote` (live binding to the last-focused view), `active`, `addView/closeView`, the `.hsplit` handles, saved layout (`"views"` in localStorage), `setActive`, `switchTo`, `cyclePane` |
+| `listcache.ts` | Remote listings kept in memory and IndexedDB (`cachedOrDisk`, `list`, `prefetch`, `dropBucket`, `dropAccount`): `pane.ts` shows a kept one at once and revalidates, `main.ts` prefetches hovered folders (and their first screen of thumbnails), `jobs.ts` drops a bucket after our writes, removing an account drops its listings (ADR-063, ADR-067) |
 | `localtabs.ts` | This computer's tabs (W4): the tab list (`wkey("localTabs")`), `openTab/selectTab/closeTab/reopenTab`, the `.ltab` row beside `#tab-local`, tab menus; `ltabAt` for drops |
 | `actions.ts` | `transfer`, `openItem`, `copyLink`, `deleteRemote`, `trashLocal`, `mkdir`, `calcSize`, `paneAction(pane, name)` |
 | `sizes.ts` | Local folder sizes: `requestSizes`, `stopSizes`, the `"dir-sizes"` listener (rows, path-bar total, live re-list), and the storage bar (`drawDisk`) |
@@ -371,6 +375,9 @@ Imports go one way to avoid cycles: `main → (actions, dnd, keyboard, menu, set
 | UI preferences (`localStorage`) | Per window (`<label>:` prefix for `w2`, `w3`…): `localPath`, `views`, `split`. Shared: `bucket@<profileId>`, `prefix@<profileId>`, `hidden`, `local.sortBy`, `local.sortDir`, `remote.sortBy`, `remote.sortDir`, `theme`, `textSize`, `split` |
 | "Open" temp files | `$TMP/noexplorer/` (wiped at startup) |
 | Private folders opened in the app (macOS) | `<app config dir>/granted.json`: lets automatic size scans enter them (ADR-022) |
+| Remote folder listings (ADR-063, ADR-067) | Memory (300 folders) and IndexedDB `listings` in the webview's storage (1,000 folders, ≤ 5,000 entries each) (`listcache.ts`) |
+| Folder tree (ADR-069) | IndexedDB `trees`, one record per root: the newest 2,000 folder listings + folders unfolded by hand (`tree.ts`) |
+| Each account's last bucket + folder (ADR-069) | localStorage `place.<account>` (`panes.ts`), used when a view switches to that account |
 | Folder-size index | Memory only (rebuilt on demand, kept fresh by watchers) |
 
 ## Security model

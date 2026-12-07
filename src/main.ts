@@ -5,7 +5,7 @@ import { bindStar, favoritesMenuItems, renderStar } from "./favorites";
 import { bindBack, leaving, visited } from "./history";
 import { bindTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
-import { fillThumbs } from "./thumbs";
+import { fillThumbs, warmFirstScreen } from "./thumbs";
 import { setupSync, openGhost } from "./sync";
 import { setupFileOps } from "./fileops";
 import { setupExperimental } from "./experimental";
@@ -56,6 +56,11 @@ import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
 import { $, fail, listenHere, store, toast, wkey } from "./util";
 import { invoke } from "./ipc";
+import { prefetch } from "./listcache";
+import { mark } from "./perf";
+
+/** How long the pointer rests on a remote folder before it's listed ahead. */
+const HOVER_PREFETCH_MS = 150;
 
 // Hidden to the tray (or the page otherwise not visible): `data-asleep` stops every CSS animation
 // so WebKit's display link stops too (ADR-057). The backend holds size events meanwhile.
@@ -148,6 +153,20 @@ function bindPane(p: Pane) {
     if (blank) armBand(p, ev, before);
     else armDrag(p, ev.clientX, ev.clientY, collapseTo);
   });
+  // A remote folder the pointer rests on is listed ahead, so opening it shows at once (listcache.ts).
+  let hoverTimer = 0;
+  p.list.addEventListener("mouseover", (ev) => {
+    if (!p.isRemote) return;
+    clearTimeout(hoverTimer);
+    const dir = (ev.target as HTMLElement).closest<HTMLElement>(".row[data-dir]")?.dataset.dir;
+    // In the grid, the thumbnails of its first screen are fetched too.
+    if (dir)
+      hoverTimer = window.setTimeout(
+        () => prefetch({ ...p.where(), prefix: dir }, (items) => p.isGrid && warmFirstScreen(p, items)),
+        HOVER_PREFETCH_MS,
+      );
+  });
+  p.list.addEventListener("mouseleave", () => clearTimeout(hoverTimer));
   p.list.addEventListener("dblclick", (ev) => {
     const row = (ev.target as HTMLElement).closest<HTMLElement>(".row");
     if (row) p.activate(p.view[+row.dataset.i!]);
@@ -322,6 +341,7 @@ async function main() {
     checkInterrupted();
   }
   local.list.focus();
+  mark("boot", { ms: performance.now() });
   if (isMain) maybeWelcome(); // first run: the tour; after an upgrade: what's new
   await restoreWindows();
 }

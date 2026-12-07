@@ -52,7 +52,13 @@ pub const LOCAL: &str = "~local";
 /// Objective-C exception, and with `panic = "abort"` that kills the app (crash in 0.4.12). On the
 /// main thread the check and the answer can't be split by a stop.
 pub fn respond(app: &AppHandle, responder: tauri::UriSchemeResponder, res: Response<Vec<u8>>) {
-    let _ = app.run_on_main_thread(move || responder.respond(res));
+    let t = std::time::Instant::now();
+    let bytes = res.body().len();
+    let _ = app.run_on_main_thread(move || {
+        // How long answers wait for the main thread (busy = scrolling, a drag, a dialog…).
+        crate::perf::span("nxr_main_wait", "", t, serde_json::json!({ "bytes": bytes }));
+        responder.respond(res)
+    });
 }
 
 /// Where `nxr://` URLs start (WebView2 serves custom schemes over http).
@@ -85,7 +91,19 @@ pub async fn handle(app: AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> 
             .body(vec![])
             .unwrap();
     }
-    match serve(&app, &req).await {
+    let t = std::time::Instant::now();
+    let r = serve(&app, &req).await;
+    let what = if req.uri().path().starts_with("/~thumb/") { "nxr_thumb" } else { "nxr_file" };
+    let account =
+        req.uri().path().trim_start_matches('/').split('/').nth(usize::from(what == "nxr_thumb")).unwrap_or("");
+    let account = percent_decode_str(account).decode_utf8_lossy();
+    crate::perf::span(
+        what,
+        &account,
+        t,
+        serde_json::json!({ "ok": r.is_ok(), "range": req.headers().contains_key(header::RANGE) }),
+    );
+    match r {
         Ok(r) => r,
         Err(e) => Response::builder()
             .status(StatusCode::BAD_GATEWAY)

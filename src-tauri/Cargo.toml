@@ -1,6 +1,6 @@
 [package]
 name = "noexplorer"
-version = "0.5.7"
+version = "0.5.8"
 description = "Dual-pane drag & drop file manager for S3-compatible storage"
 authors = ["Kris Luu <kris.luu@vnappmob.com>"]
 license = "MIT"
@@ -100,6 +100,12 @@ objc2 = { version = "0.6", features = ["exception"] }
 # Drag files out to other apps (dragout.rs, ADR-053): AppKit drag sessions, and the share sheet
 # (Share... on this computer's files); already in the tree via Tauri.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSEvent", "NSGraphicsContext", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSImage", "NSPasteboard", "NSWorkspace", "NSSharingService", "NSApplication", "NSScreen"] }
+# Grid thumbnails through ImageIO (thumbs.rs, ADR-065): HEIC and RAW, decoding straight to the
+# small size, the system's own optimized code. Core Foundation / Graphics are in the tree via Tauri;
+# image-io is a few hundred lines of bindings from the same project.
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CGImageSource", "CGImageDestination"] }
 
 # Dev/test builds: line tables for our code (backtraces keep file:line), no debug info for
 # dependencies. No split-debuginfo setting: macOS already defaults to "unpacked", and "unpacked"

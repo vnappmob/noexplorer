@@ -136,7 +136,7 @@ Accepted · 2026-10-15
 
 **Context.** The `minio/minio` Docker image is no longer published, and quay.io needs auth.
 **Decision.** `scripts/dev-s3.sh` runs `chrislusf/seaweedfs` with an S3 identity file. The
-CI round-trip test uses the same script.
+CI round-trip test uses the same script. (Since ADR-068 SeaweedFS runs as a local process, without Docker.)
 **Consequences.** It is the same S3 API with path-style addressing. Behavior specific to
 MinIO should still be smoke-tested by hand against a real MinIO before releases.
 
@@ -1711,3 +1711,178 @@ default account or to Add account.
 TLS or local files (ADR-006) is touched. A view saved while on Sample storage is dropped at the next
 launch (`profileOf` returns null). Every new module must import `invoke` from `./ipc` (AGENTS.md
 gotcha). No analytics: whether steps are tried or skipped stays in the window.
+
+## ADR-063: Remote listings kept and shown at once; thumbnails fetched wider
+
+**Context.** The maintainer wants remote folders to feel like local ones on a fast line (1 Gbps).
+Measured in a browser mock with a 150 ms server round trip and a folder of 4,000 pictures: every
+folder open, Back included, took 160–180 ms, almost all of it waiting for the server (rendering
+the 4,000 tiles took ~25 ms, a grid redraw while scrolling ~1.5 ms). Remote thumbnails shared four
+workers for downloading the original and decoding it, so a fast line sat idle behind the decoder.
+
+**Decision.** `listcache.ts` keeps the last 300 remote listings in memory. Opening a folder shows
+its kept listing at once and asks the server again right after (stale-while-revalidate); the answer
+replaces it only if names, sizes or dates changed. A refresh of the folder on screen (⌘R, a finished
+job) asks the server directly. Listings are fetched ahead only on intent, because each one is a
+billed LIST request: the remote folder the pointer rests on for 150 ms, and the parent of the folder
+just opened (so Back is instant). At most two prefetches run at once and a real open joins one
+already on the way. Our own writes (any finished upload, copy, move, delete, sync job) drop the
+bucket's kept listings, and the source bucket's for moves. Sample storage is never kept.
+Thumbnails (`thumbs.rs`) download up to 8 remote originals at once and decode on about half the
+cores (2–6); local originals are read under the decode turn so whole files in memory stay bounded.
+`thumbs.ts` requests two screens ahead in the scroll direction and one behind, keeps more decoded
+pictures on big windows (3 screens, up to 240), and shows a thumbnail that arrived in under 80 ms
+(a cache hit) without the fade.
+
+**Consequences.** Revisits and Back take ~2–11 ms instead of a round trip (same mock). A folder
+changed by someone else shows the old listing for one round trip, then updates in place (scroll
+and still-existing selection kept). Kept listings live in memory only: a relaunch starts cold
+(a disk cache and a size setting are the next step). More LIST requests than before on S3-style
+providers, bounded by hover intent; up to 8 originals (≤ 25 MB each) may be in memory at once.
+
+## ADR-064: Thumbnails through one queue, and a disk cache sized in Settings
+
+**Context.** A 9-minute session in the maintainer's dev app (perf.jsonl, `perf.rs`/`perf.ts`, new
+dev-only tools) browsing big picture folders on Nextcloud and a self-hosted S3: the UI was fine
+(renders ~3 ms, no slow frames while scrolling, no page pauses), but a visible tile waited a median
+104 s (Nextcloud) and 113 s (S3) for its thumbnail, while the download itself took 61 ms and 196 ms.
+Every tile ever drawn and every prefetch went to the backend at once and waited in order behind
+the download gate, so tiles on screen sat behind thousands scrolled past; 490 requests failed after
+~100 s. The 48 MB disk cache (ADR-037) was full, so thumbnails were made, evicted and made again.
+CPU sat at ~4.5 cores (dev build: dependencies unoptimized) and memory peaked at 1.46 GB.
+
+**Decision.** `thumbs.ts` sends every load (thumbnail, a video's frame, the original as a fallback,
+prefetches) through one queue with a few in flight per account (8 remote, 6 local). Each time a
+slot frees it drops the loads no longer wanted (tile gone, prefetch out of range) and starts the
+best: tiles on screen nearest the middle first, prefetches only after them. `thumbs.rs` merges
+requests for a thumbnail already being made. The disk cache is sized in Settings → General
+(`thumb_cache_mb`: 256 MB–4 GB, 512 MB by default, ~25 KB a picture); it already rolled (reading
+marks a file used, trimming drops the least recently used), now with room for ~20,000 pictures.
+Clear empties memory and disk.
+
+**Consequences.** The backend never has more than a handful of thumbnail requests per account, so
+a visible tile waits at most for those. This supersedes ADR-037's ~70 MB total cache size: the user
+picks the room, the OS may still clear the folder. Thumbnails still download the whole original
+(next: server previews on Nextcloud/OneDrive, ImageIO decoding on macOS).
+
+## ADR-065: Thumbnails through ImageIO on macOS; pictures never load their original in the grid
+
+**Context.** The second measured session (after ADR-064) brought a visible tile's thumbnail to a
+median 210 ms on Nextcloud, but showed 61 page pauses of 130 ms to 3 s and blank tiles while
+scrolling. 2,460 thumbnails failed fast (~95 ms): iPhone HEIC photos, which the `image` crate can't
+read. Each failure fell back to loading the original into the tile, so the page decoded 12 MP
+pictures for 120 px tiles. The queue also read layout (`getBoundingClientRect`) for every waiting
+tile on every finished load. Locally, a 2 MB JPEG took ~1 s to shrink in a dev build.
+
+**Decision.** On macOS `thumbs.rs` makes thumbnails with ImageIO
+(`CGImageSourceCreateThumbnailAtIndex`: decodes straight to 256 px, applies EXIF orientation,
+reads everything the system reads, HEIC and RAW included) and encodes them with
+`CGImageDestination`; the `image` crate stays for Windows, Linux and what ImageIO refuses. New
+dependency: `objc2-image-io` (bindings from the objc2 project; Core Foundation / Graphics were
+already in the tree). Pictures only ever show the backend's thumbnail; one it can't make keeps its
+icon. The queue pumps once per event-loop turn and ranks by view index (`Pane.onScreen`, plain
+arithmetic) instead of reading layout.
+
+**Consequences.** A 12 MP JPEG: 16 ms with ImageIO vs 1.15 s with the crate (dev build; the
+`thumbs_speed` ignored test); a 12 MP HEIC: ~200 ms, where it failed before. Rare formats that
+neither decoder reads show an icon instead of the original. Windows (WIC) and Linux keep the crate.
+
+## ADR-066: Video frames by AVFoundation, server thumbnails from OneDrive and Nextcloud, a memory budget for originals
+
+**Context.** The third measured session (after ADR-065) had visible thumbnails at a median 2 ms,
+but 23 video tiles made ~10,000 ranged reads and ~7,800 `nxr://` answers (each tile a live
+`<video>` streaming through the preview proxy, ~17 s per tile). OneDrive and Nextcloud thumbnails
+downloaded whole originals (median 358 KB, 106 ms on the user's server) although both servers make
+and cache thumbnails themselves. Remote originals finished downloading faster than decodes could
+take them, so originals waiting for a decode turn were held in memory without a bound.
+
+**Decision.** On macOS `thumbs.rs` makes video thumbnails with AVFoundation
+(`AVAssetImageGenerator`: a keyframe near 1 s, at most 256 px, the track's rotation applied),
+reading straight from the file, the provider's presigned link or the loopback stream (ADR-052),
+and encodes the frame with ImageIO; they are cached like pictures. The calls go through
+`objc2::msg_send!` (a handful of methods; no AVFoundation bindings crate). Grabs have their own gate (3 at
+once; sharing the download turns made pictures wait behind videos), and one that hangs frees it
+after 30 s. Windows and Linux keep the live `<video>` frame. Before downloading an
+original, `Remote::server_thumb` asks the server: OneDrive's Graph `thumbnails/0/c256x256` (then the
+standard `large`, scaled down here), Nextcloud's `core/preview.png` (`mimeFallback=0`, so a type with
+no preview answers 404). Anything that isn't a picture counts as none and the app makes its own.
+Originals in memory are bounded by a 128 MB budget, reserved by size (from the URL's stamp)
+before the read and held until the thumbnail is made.
+
+**Consequences.** A 4K, 10 s H.264 video: a frame in 0.24 s, 6 KB (the `video_frame` ignored
+test), instead of a live stream per tile. OneDrive and Nextcloud thumbnails are a few KB from the
+server's cache, and HEIC works there whatever the local decoder reads (when the server makes
+previews of it). Plain WebDAV, S3, Azure and SFTP still download originals (≤ 25 MB). A Nextcloud
+file without a preview costs one extra 404 the first time. Not yet measured against the real
+OneDrive and Nextcloud accounts.
+
+## ADR-067: Listings on disk, thumbnails warmed on hover and when idle
+
+**Context.** After ADR-063..066 a folder seen in this session opens at once, but the first visit
+after a launch waits a full listing, and an unseen folder opens with empty tiles that fill over the
+next second or two.
+
+**Decision.** `listcache.ts` writes each listing to IndexedDB (up to 1,000 folders, newest kept;
+folders over 5,000 entries aren't written) and reads it back when memory has none, waiting at most
+150 ms before asking the server; the server is asked right after either way (stale-while-revalidate
+as before). Our writes drop a bucket's listings there too, and removing an account drops its own.
+In the grid, the hover prefetch of a folder's listing also queues its first screen of thumbnails
+(sorted as the pane sorts). When the thumbnail queue has been empty for 1.5 s and the window is
+visible, the rest of the folder on screen is warmed outward from the screen, 120 at a time, up to
+2,000 entries, on this computer and on providers without request charges only (S3 at a custom
+endpoint, WebDAV, Nextcloud, SFTP). All warm loads rank after every tile and prefetch, and drop out
+when the folder or account changes. No HTTP/2: every transfer would share one TCP connection per
+host, which needs measuring on big downloads first; connections are already reused (one client per
+account).
+
+**Consequences.** File names of visited remote folders sit in the app's WebKit storage on disk, like
+the remembered folder sizes. A hover in the grid costs one listing plus up to a screen of
+thumbnail requests, on billed providers too (it follows intent, like the listing prefetch). Idle
+warming stops by itself when the folder is done, and never runs while the window is hidden
+(ADR-057).
+
+## ADR-068: No Docker for development services
+
+Accepted · 2026-12-07
+
+**Context.** Docker Desktop was removed from the development Mac: no `docker` command. The dev S3
+(ADR-009), the dev Nextcloud and the documented Azurite, SFTP and Caddy test setups all ran in
+containers.
+
+**Decision.** Nothing in the repo needs Docker locally. `scripts/dev-s3.sh` runs SeaweedFS as a
+plain process (`weed server`, from Homebrew: the same server as before, so every S3 test still
+passes), falling back to `rclone serve s3`. `scripts/dev-nextcloud.sh` checks, seeds and cleans a
+test user on the home server's Nextcloud (it can't run as a local process), and starts a local
+plain WebDAV with `rclone serve webdav`. Azurite runs from npm, Caddy from Homebrew, SFTP tests use
+the home server. Servers and logins come from `NOEXPLORER_TEST_*` variables, kept in
+`scripts/.dev-home.env` (git-ignored); the scripts hand them to curl in a private temp config file,
+never on a command line. New tests prefer mocks and in-process servers (like OneDrive's).
+
+**Consequences.** `rclone serve s3` alone is not enough for the S3 tests: the AWS SDK can't parse
+its multipart answers and it has no bucket policies (s3_roundtrip, s3_resume, s3_folder_size,
+s3_bucket_policy, compare_s3_roundtrip fail). Nextcloud tests need the home server reachable; they
+write at the test user's root, so that user must not be a real account.
+
+## ADR-069: The folder tree and each account's last place kept across launches
+
+Accepted · 2026-12-07
+
+**Context.** The folder tree (tree.ts) knew only what this session listed: after a launch it showed
+just the way to the last folder, and every folder unfolded before had to be listed again. Switching
+a view to another account reset its bucket to the account's default, else the first by name, so on
+S3 going back to an account lost the bucket you were in (the window's own views were already
+restored at launch, ADR-061).
+
+**Decision.** tree.ts keeps one IndexedDB record per root (local disk, or account + bucket): the
+newest 2,000 folder listings (folders only) and the folders unfolded by hand. A root is read back
+the first time a tree needs it and merged under this session's listings (which win); changes are
+written a second later, never before the read-back finished. Removing an account deletes its
+records. `panes.ts` keeps each account's last bucket and folder (`place.<account>` in
+localStorage, written whenever a remote view moves); `setViewAccount` starts from it, and the
+usual bucket check falls back to the default bucket when it's gone.
+
+**Consequences.** Folder names of visited places stay in the app's WebKit storage, like the
+listings of ADR-067. A tree restored from disk may show a folder that was since deleted until its
+parent is listed again (opening or unfolding it does). Checked in a browser mock: bucket per account
+across switches, and the tree (unfolded folders included) across reloads.
+

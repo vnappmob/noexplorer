@@ -529,6 +529,28 @@
                 ></label
               >
             </div>
+            <h4 class="set-h">Thumbnails</h4>
+            <div class="set-card">
+              <label class="set-row"
+                ><span
+                  ><b>Thumbnail cache</b
+                  ><small
+                    >Pictures of the grid view, kept on this computer so folders you've seen show at once. When it's
+                    full, the ones you haven't looked at for the longest go first.</small
+                  ><small id="thumb-cache-used"></small></span
+                ><select name="thumb_cache" aria-label="Thumbnail cache size">
+                  <option value="256">256 MB</option>
+                  <option value="512">512 MB</option>
+                  <option value="1024">1 GB</option>
+                  <option value="2048">2 GB</option>
+                  <option value="4096">4 GB</option>
+                </select></label
+              >
+              <div class="set-row">
+                <span><b>Clear thumbnails</b><small>They're made again as you browse.</small></span
+                ><button type="button" id="clear-thumbs">Clear</button>
+              </div>
+            </div>
             <h4 class="set-h">Updates</h4>
             <div class="set-card">
               <label class="set-row"

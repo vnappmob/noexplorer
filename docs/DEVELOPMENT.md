@@ -8,7 +8,9 @@
   - macOS: Xcode Command Line Tools
   - Windows: MSVC Build Tools and WebView2 (preinstalled on Windows 11)
   - Linux: `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`
-- **Docker**, for the local S3 server used in manual and automated tests
+- **SeaweedFS** (`brew install seaweedfs`) for the local S3 server used in manual and automated tests,
+  and **rclone** (`brew install rclone`) for local WebDAV. No Docker: Nextcloud, and anything else
+  that can't run as a local process, is tested on the home server
 
 ## First run
 
@@ -60,11 +62,17 @@ cargo clippy --all-targets -- -D warnings
 NOEXPLORER_TEST_ENDPOINT=http://localhost:8333 NOEXPLORER_TEST_KEY=devkey NOEXPLORER_TEST_SECRET=devsecret123 cargo test
 ```
 
-Nextcloud/WebDAV: `./scripts/dev-nextcloud.sh up && ./scripts/dev-nextcloud.sh seed`, then
-`NOEXPLORER_TEST_NEXTCLOUD=http://localhost:8080 NOEXPLORER_TEST_DAV_USER=dev NOEXPLORER_TEST_DAV_PASS='NoExplorer-dev-2026!' cargo test nextcloud_roundtrip`
-(lists, 40 MB chunked upload, download, ranges, shares, mkdir, delete). In the app, add a
-*Nextcloud* account with `http://localhost:8080` and the same user, or use **Sign in with
-Nextcloud…** and log in as `dev` in the browser.
+`./scripts/dev-s3.sh env` prints those S3 variables for the local server.
+
+Nextcloud runs on the home server, with a user kept for tests (the seed and the round-trip write at
+its root). Put `NOEXPLORER_TEST_NEXTCLOUD`, `NOEXPLORER_TEST_DAV_USER` and `NOEXPLORER_TEST_DAV_PASS`
+(an app password) in `scripts/.dev-home.env` (git-ignored), then
+`./scripts/dev-nextcloud.sh up && ./scripts/dev-nextcloud.sh seed` and
+`set -a; . scripts/.dev-home.env; set +a; cargo test nextcloud_roundtrip`
+(lists, 40 MB chunked upload, download, ranges, shares, mkdir, delete); `./scripts/dev-nextcloud.sh clean`
+removes what they made. In the app, add a *Nextcloud* account with that server and user, or use
+**Sign in with Nextcloud…**. Plain WebDAV runs locally: `./scripts/dev-nextcloud.sh webdav-up`
+(`http://localhost:8080`, user `dev` / `NoExplorer-dev-2026!`).
 
 Without the `NOEXPLORER_TEST_*` variables, `s3_roundtrip` and `nextcloud_roundtrip` are
 skipped and the other tests still run. On a fresh clone, run `npm run build` once before bare `cargo` commands:
@@ -83,21 +91,21 @@ skipped and the other tests still run. On a fresh clone, run `npm run build` onc
 | `compare::tests::*` | Pairing, junk, and Compare against a real S3 bucket (checksums) |
 | `proxy::tests::*`, `thumbs::tests::*` | `nxr://` URLs and Range reads of local files; thumbnail LRU, EXIF orientation, disk trim |
 | `trash::tests::*`, `scan::tests::*`, `sizes::tests::*` | Move to Trash guard and round-trip; folder-size scanner and live index |
-| `azure::tests::azurite_roundtrip`, `sftp::tests::sftp_roundtrip` | Azure Blob against Azurite (incl. `no-store` SAS links, new containers); SFTP against `atmoz/sftp` |
+| `azure::tests::azurite_roundtrip`, `sftp::tests::sftp_roundtrip` | Azure Blob against Azurite (incl. `no-store` SAS links, new containers); SFTP against the home server |
 | `sftp::tests::sftp_logins`, `askpass::tests::*` | SFTP password and key-passphrase logins via askpass, wrong/missing secret messages; the token protocol |
 | `transfer::tests::s3_create_bucket`, `util::tests::bucket_names` | New bucket on dev S3, name rules |
 | `jobs::tests::*`, `resume::tests::*` | Job events never deadlock; retries, throttling |
 | `transfer::tests::s3_resume`, `s3_pause_limit_journal` | Resumable transfers: multipart continued from the server's parts, `.part` download continued, pause, speed limit, journal |
 | `fileops::tests::*`, round-trips | Rename / move / duplicate never overwrite (local), and remote move/copy on S3 and Nextcloud |
 | `tls::tests::pinning_against_untrusted_proxy` | Self-signed HTTPS: refused by default, works pinned (S3 incl. multipart, WebDAV), refused with a wrong pin |
-| `webdav::tests::nextcloud_roundtrip` | Nextcloud against dev Nextcloud |
+| `webdav::tests::nextcloud_roundtrip` | Nextcloud against the home server's test user |
 
 The frontend has no automated tests yet (roadmap). Use the manual checklist below for UI changes.
 
 ### Self-signed HTTPS test
 
 `tls::tests::pinning_against_untrusted_proxy` needs an HTTPS proxy with a certificate nobody
-trusts, in front of dev S3 and dev Nextcloud. Caddy's internal CA does that:
+trusts, in front of dev S3 and the local WebDAV (`dev-nextcloud.sh webdav-up`). Caddy's internal CA does that:
 
 ```bash
 cat > /tmp/Caddyfile <<'EOF2'
@@ -107,16 +115,14 @@ cat > /tmp/Caddyfile <<'EOF2'
 }
 https://localhost:8443 {
   tls internal
-  reverse_proxy host.docker.internal:8333
+  reverse_proxy 127.0.0.1:8333
 }
 https://localhost:8444 {
   tls internal
-  reverse_proxy host.docker.internal:8080 {
-    header_up Host localhost:8080
-  }
+  reverse_proxy 127.0.0.1:8080
 }
 EOF2
-docker run -d --name nx-caddy -p 8443:8443 -p 8444:8444 -v /tmp/Caddyfile:/etc/caddy/Caddyfile caddy:2
+caddy run --config /tmp/Caddyfile   # brew install caddy
 ```
 
 Then add `NOEXPLORER_TEST_TLS_S3=https://localhost:8443 NOEXPLORER_TEST_TLS_DAV=https://localhost:8444`
@@ -125,18 +131,19 @@ to the S3 + Nextcloud test variables.
 ### Azure and SFTP tests
 
 ```bash
-docker run -d --name nx-azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite \
-  azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
-ssh-keygen -q -t ed25519 -N "" -f /tmp/nx-sftp-key
-ssh-keygen -q -t ed25519 -N "phrase 123" -f /tmp/nx-sftp-locked
-docker run -d --name nx-sftp -p 2222:22 -v /tmp/nx-sftp-key.pub:/home/demo/.ssh/keys/a.pub:ro \
-  -v /tmp/nx-sftp-locked.pub:/home/demo/.ssh/keys/b.pub:ro atmoz/sftp demo::1001::upload pw:pwsecret:1002::upload
+npx azurite-blob --blobHost 127.0.0.1 --skipApiVersionCheck --loose --location /tmp/nx-azurite
 ```
 
+SFTP needs an SSH server with a test user (key login, a passphrase-locked key, and a password
+login): use the home server, with keys made by
+`ssh-keygen -q -t ed25519 -N "" -f /tmp/nx-sftp-key` and
+`ssh-keygen -q -t ed25519 -N "phrase 123" -f /tmp/nx-sftp-locked` added to that user's
+`authorized_keys`.
+
 Then add `NOEXPLORER_TEST_AZURITE=http://127.0.0.1:10000/devstoreaccount1`,
-`NOEXPLORER_TEST_SFTP=sftp://demo@127.0.0.1:2222/upload` and `NOEXPLORER_TEST_SFTP_KEY=/tmp/nx-sftp-key`;
-for `sftp_logins` (password and key passphrase through askpass) also `NOEXPLORER_TEST_SFTP_HOST=127.0.0.1:2222`,
-`NOEXPLORER_TEST_SFTP_PASS=pwsecret`, `NOEXPLORER_TEST_SFTP_KEY_LOCKED=/tmp/nx-sftp-locked` and
+`NOEXPLORER_TEST_SFTP=sftp://<user>@<home server>:22/<folder>` and `NOEXPLORER_TEST_SFTP_KEY=/tmp/nx-sftp-key`;
+for `sftp_logins` (password and key passphrase through askpass) also `NOEXPLORER_TEST_SFTP_HOST=<home server>:22`,
+`NOEXPLORER_TEST_SFTP_PASS=<its password>`, `NOEXPLORER_TEST_SFTP_KEY_LOCKED=/tmp/nx-sftp-locked` and
 `NOEXPLORER_TEST_SFTP_PHRASE='phrase 123'`.
 
 ## Manual test checklist (before a release, or after UI changes)

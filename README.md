@@ -183,7 +183,7 @@ codebase, then [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
 npm install
-./scripts/dev-s3.sh up && ./scripts/dev-s3.sh seed   # local S3 in Docker
+./scripts/dev-s3.sh up && ./scripts/dev-s3.sh seed   # local S3 (SeaweedFS, no Docker)
 npm run tauri dev
 ```
 

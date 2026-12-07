@@ -1,6 +1,8 @@
 // Settings dialog (Accounts / General / Appearance / About tabs), the account picker and the
 // bucket picker in the remote pane header.
 
+import { dropAccount } from "./listcache";
+import { forgetTrees } from "./tree";
 import { canManagePolicy, openPolicy } from "./policy";
 import { favoritesMenuItems, openFavorite } from "./favorites";
 import { getVersion } from "@tauri-apps/api/app";
@@ -10,7 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { appearance, setGuides, setTextSize, setTheme, setUnits, type Guides, type Theme } from "./appearance";
-import { addView, MAX_VIEWS, remote, remotes, savedViews, saveViews, switchTo } from "./panes";
+import { addView, forgetPlace, lastPlace, MAX_VIEWS, remote, remotes, savedViews, saveViews, switchTo } from "./panes";
 import { type Pane, paneHooks } from "./pane";
 import {
   azureEndpoint,
@@ -35,7 +37,7 @@ import { renderExperimental } from "./experimental";
 import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
 import { remoteListed } from "./remotesizes";
-import { $, askText, confirmAsk, esc, fail, listenHere, plural, toast } from "./util";
+import { $, askText, confirmAsk, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
 
 const dialog = () => $<HTMLDialogElement>("settings");
 const form = () => $<HTMLFormElement>("acct-form");
@@ -614,6 +616,9 @@ async function deleteAccount() {
   if (!ok) return;
   try {
     const s = await invoke<Settings>("delete_profile", { id: p.id });
+    dropAccount(p.id);
+    forgetPlace(p.id);
+    void forgetTrees(p.id);
     await applySettings(s);
     editAccount(activeProfile());
   } catch (e) {
@@ -637,6 +642,8 @@ async function syncGeneralControls() {
   box("open_image").checked = g.open_in_app.image;
   box("open_video").checked = g.open_in_app.video;
   box("open_pdf").checked = g.open_in_app.pdf;
+  box("thumb_cache").value = String(g.thumb_cache_mb || 512);
+  void drawThumbCache();
   box("launch_at_login").checked = await invoke<boolean>("autostart_enabled").catch(() => false);
 }
 
@@ -655,6 +662,7 @@ async function onGeneralChange(ev: Event) {
       remote_sizes: box("remote_sizes").checked,
       speed_limit_kbps: Math.max(0, Math.floor(Number(box("speed_limit").value) || 0)),
       open_in_app: { image: box("open_image").checked, video: box("open_video").checked, pdf: box("open_pdf").checked },
+      thumb_cache_mb: Number(box("thumb_cache").value) || 512,
     };
     app.settings = await invoke<Settings>("save_general", { general });
     if (name === "auto_sizes") general.auto_sizes ? requestSizes() : stopSizes();
@@ -666,6 +674,12 @@ async function onGeneralChange(ev: Event) {
     fail(e);
     syncGeneralControls();
   }
+}
+
+/** "Uses 120 MB · 4,812 pictures" under Thumbnail cache. */
+async function drawThumbCache() {
+  const [bytes, files] = await invoke<[number, number]>("thumb_cache_info").catch(() => [0, 0] as [number, number]);
+  $("thumb-cache-used").textContent = files ? `Uses ${fmtSize(bytes)} · ${plural(files, "picture")}` : "Empty";
 }
 
 /** Providers that bill listing requests (free tiers aside): the warning shown while remote sizes are on. */
@@ -728,8 +742,10 @@ export function renderPickers(v: Pane) {
 export async function setViewAccount(v: Pane, id: string) {
   paneHooks.leaving(v);
   v.account = id;
-  v.bucket = "";
-  v.cwd = "";
+  // Back where this account was last (kept if the bucket still exists, else its default bucket).
+  const last = lastPlace(id);
+  v.bucket = last?.bucket ?? "";
+  v.cwd = last?.prefix ?? "";
   // Saving the default (config + tray menu) doesn't need to hold up the listing. Devices aren't
   // saved accounts: they never become the default.
   if (!isDevice(id)) invoke<Settings>("set_active_profile", { id }).then((s) => (app.settings = s), fail);
@@ -1064,6 +1080,10 @@ export function setupSettings() {
   });
   $("settings-close").onclick = () => dialog().close();
   generalForm().addEventListener("change", onGeneralChange);
+  $("clear-thumbs").onclick = () =>
+    invoke("clear_thumb_cache")
+      .then(() => (drawThumbCache(), toast("Thumbnails cleared")))
+      .catch(fail);
   dialog()
     .querySelectorAll<HTMLElement>(".check-updates")
     .forEach((b) => (b.onclick = () => checkForUpdates(true)));

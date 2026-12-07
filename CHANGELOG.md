@@ -5,6 +5,45 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-07
+
+### Changed
+- **Remote folders open at once when you've been there before**, Back included: NoExplorer shows the
+  listing it already has and checks the server right after, updating the list in place if anything
+  changed. Resting the pointer on a remote folder lists it ahead, so it opens at once too.
+  Listings are kept on disk too, so this works right after a launch.
+- **Grid thumbnails come faster and never stall**: the tiles on screen load first (nearest the
+  middle first), tiles you've scrolled past are skipped, more pictures download at once, the
+  screens ahead in the direction you scroll are fetched early, and pictures already seen show
+  without fading in. After browsing a few big remote folders, thumbnails used to stop coming:
+  every tile ever drawn waited its turn, about 100 s for the ones on screen.
+
+- **Thumbnails on macOS are made by the system's ImageIO**: about 70× faster (a 12 MP photo in
+  16 ms instead of 1.2 s in a dev build), and iPhone HEIC photos (and RAW) get thumbnails too.
+  A picture the app can't shrink keeps its icon instead of loading the whole original into the
+  grid, which froze scrolling for seconds and left blank tiles.
+- **Video thumbnails on macOS are a still frame made once** (by AVFoundation, reading only that
+  frame's part of the file) and kept like pictures, instead of a live video per tile that kept
+  reading from the server. Big remote videos get thumbnails too.
+- **OneDrive and Nextcloud thumbnails come from the server**: a few KB from its own cache instead
+  of downloading each original.
+- Thumbnails hold at most 128 MB of originals in memory while they're made.
+- **Folders open with their thumbnails ready**: in the grid, resting the pointer on a folder fetches
+  its first screen of thumbnails, and while nothing else is loading the rest of the folder you're
+  in is prepared (on this computer and servers that don't charge per request: self-hosted S3,
+  WebDAV, Nextcloud, SFTP; never while the window is hidden).
+
+### Fixed
+- **Switching back to an S3 (or Azure, GCS) account returns to the bucket and folder you were last
+  in there**, instead of its default bucket or the first one by name.
+- **The folder tree is as you left it after a relaunch**: the folders you've opened and unfolded are
+  remembered, not only the way to the last folder.
+
+### Added
+- **Settings → General → Thumbnails**: how much disk the grid's thumbnails may use (512 MB by default,
+  up from 48 MB; 256 MB to 4 GB), what it holds now, and Clear. When it's full, the pictures you
+  haven't looked at for the longest make room.
+
 ## [0.5.7] - 2026-12-07
 
 ### Fixed

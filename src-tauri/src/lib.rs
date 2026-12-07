@@ -35,6 +35,7 @@ mod jobs;
 mod local;
 mod oauth;
 mod onedrive;
+mod perf;
 mod provider;
 mod proxy;
 mod push;
@@ -116,8 +117,10 @@ pub fn run() {
             thumbs::init(app.handle());
             iphone_backup::init(app.handle());
             diag::init(app.handle());
+            perf::init(app.handle());
             let g = &settings.general;
             resume::set_speed_limit(g.speed_limit_kbps);
+            thumbs::set_cache_mb(g.thumb_cache_mb);
             app.state::<state::AppState>().set_settings(settings.clone());
             tray::setup(app.handle(), &settings)?;
             // After set_settings: the schedulers start only when the sync experiment is on. After the
@@ -261,6 +264,9 @@ pub fn run() {
             local::open_local,
             local::reveal,
             diag::log_file,
+            perf::perf_push,
+            thumbs::thumb_cache_info,
+            thumbs::clear_thumb_cache,
             search::search_local,
             search::search_remote,
             search::cancel_search,

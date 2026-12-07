@@ -7,6 +7,7 @@
 //   while the panes show both folders, and a pulsing ring on the destination crumb.
 
 import { invoke } from "./ipc";
+import { dropBucket } from "./listcache";
 import { listen } from "@tauri-apps/api/event";
 import { icon } from "./icons";
 import { local, remotes } from "./panes";
@@ -538,6 +539,9 @@ function onJob(ev: JobEvent) {
     jobItems.delete(ev.id);
     // Refresh the views showing the destination. A move changes two folders (source and target),
     // so item jobs refresh every view on that bucket.
+    // Our own write: kept listings of the bucket (and of a move's source) may be out of date.
+    if (ev.kind !== "down") dropBucket(ev.account, ev.bucket);
+    if (ev.src_account !== null && ev.src_bucket) dropBucket(ev.src_account, ev.src_bucket);
     if (ev.kind !== "down")
       for (const v of remotes)
         if (v.account === ev.account && v.bucket === ev.bucket && (isItemJob(ev) || ev.prefix.startsWith(v.cwd)))

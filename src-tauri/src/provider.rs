@@ -219,20 +219,29 @@ impl Remote {
 
     /// One folder level.
     pub async fn list(&self, container: &str, prefix: &str) -> Result<Vec<Entry>, String> {
-        match self {
+        let t = std::time::Instant::now();
+        let r = match self {
             Remote::S3(s) => s.list(container, prefix).await,
             Remote::Dav(d) => d.list(container, prefix).await,
             Remote::OneDrive(o) => o.list(container, prefix).await,
             Remote::Azure(a) => a.list(container, prefix).await,
             Remote::Sftp(f) => f.list(container, prefix).await,
             Remote::IPhone(i) => i.list(container, prefix).await,
-        }
+        };
+        crate::perf::span(
+            "list",
+            self.account(),
+            t,
+            serde_json::json!({ "ok": r.is_ok(), "n": r.as_ref().map_or(0, |l| l.len()) }),
+        );
+        r
     }
 
     /// Every file under `prefix` (recursive) as `(key, size)`; may include folder markers (keys
     /// ending in `/`).
     pub async fn list_all(&self, container: &str, prefix: &str) -> Result<Vec<(String, u64)>, String> {
-        match self {
+        let t = std::time::Instant::now();
+        let r = match self {
             Remote::S3(s) => s.list_all(container, prefix).await,
             Remote::Dav(d) => d.list_all(container, prefix).await,
             Remote::OneDrive(o) => o.list_all(container, prefix).await,
@@ -247,12 +256,20 @@ impl Remote {
                 .into_iter()
                 .map(|e| (e.key, e.size))
                 .collect()),
-        }
+        };
+        crate::perf::span(
+            "list_all",
+            self.account(),
+            t,
+            serde_json::json!({ "ok": r.is_ok(), "n": r.as_ref().map_or(0, |l| l.len()) }),
+        );
+        r
     }
 
     /// A time-limited URL for `key` (previews with `inline`, "Copy link").
     pub async fn link(&self, container: &str, key: &str, secs: u64, inline: bool) -> Result<String, String> {
-        match self {
+        let t = std::time::Instant::now();
+        let r = match self {
             Remote::S3(s) => s.link(container, key, secs, inline).await,
             Remote::Dav(d) => d.link(container, key, secs, inline).await,
             Remote::OneDrive(o) => o.link(container, key, secs, inline).await,
@@ -262,7 +279,9 @@ impl Remote {
             Remote::Sftp(_) => Err("SFTP can't make share links".into()),
             Remote::IPhone(i) if inline => Ok(crate::proxy::url(i.account(), container, key)),
             Remote::IPhone(_) => Err("An iPhone can't make share links".into()),
-        }
+        };
+        crate::perf::span("link", self.account(), t, serde_json::json!({ "ok": r.is_ok() }));
+        r
     }
 
     /// An open ranged GET for streaming a preview (stream.rs), on providers that read over HTTP
@@ -280,16 +299,43 @@ impl Remote {
         }))
     }
 
+    /// The server's own thumbnail of a file, at most `size` px: OneDrive's (Graph) and Nextcloud's
+    /// previews, made and cached on the server, a few KB instead of the original. `None`: this
+    /// provider has none, or the server has none for this file (the caller makes its own).
+    pub async fn server_thumb(&self, key: &str, size: u32) -> Result<Option<Vec<u8>>, String> {
+        let t = std::time::Instant::now();
+        let r = match self {
+            Remote::Dav(d) => d.server_thumb(key, size).await,
+            Remote::OneDrive(o) => o.server_thumb(key, size).await,
+            Remote::S3(_) | Remote::Azure(_) | Remote::Sftp(_) | Remote::IPhone(_) => return Ok(None),
+        };
+        crate::perf::span(
+            "server_thumb",
+            self.account(),
+            t,
+            serde_json::json!({ "ok": r.as_ref().is_ok_and(Option::is_some), "bytes": r.as_ref().ok().and_then(Option::as_ref).map(Vec::len) }),
+        );
+        r
+    }
+
     /// The first `max` bytes of a file.
     pub async fn read_head(&self, container: &str, key: &str, max: u64) -> Result<Vec<u8>, String> {
-        match self {
+        let t = std::time::Instant::now();
+        let r = match self {
             Remote::S3(s) => s.read_head(container, key, max).await,
             Remote::Dav(d) => d.read_head(container, key, max).await,
             Remote::OneDrive(o) => o.read_head(container, key, max).await,
             Remote::Azure(a) => a.read_head(container, key, max).await,
             Remote::Sftp(f) => f.read_head(key, max).await,
             Remote::IPhone(i) => i.read_head(container, key, max).await,
-        }
+        };
+        crate::perf::span(
+            "read_head",
+            self.account(),
+            t,
+            serde_json::json!({ "ok": r.is_ok(), "bytes": r.as_ref().map_or(0, |b| b.len()) }),
+        );
+        r
     }
 
     /// Bytes `start..=end` (open-ended: at most `cap` bytes) and the file's total size, for the
@@ -302,14 +348,22 @@ impl Remote {
         end: Option<u64>,
         cap: u64,
     ) -> Result<(Vec<u8>, Option<u64>), String> {
-        match self {
+        let t = std::time::Instant::now();
+        let r = match self {
             Remote::S3(s) => s.read_range(container, key, start, end, cap).await,
             Remote::Dav(d) => d.read_range(key, start, end, cap).await,
             Remote::OneDrive(o) => o.read_range(key, start, end, cap).await,
             Remote::Azure(a) => a.read_range(container, key, start, end, cap).await,
             Remote::Sftp(f) => f.read_range(key, start, end, cap).await,
             Remote::IPhone(i) => i.read_range(container, key, start, end, cap).await,
-        }
+        };
+        crate::perf::span(
+            "read_range",
+            self.account(),
+            t,
+            serde_json::json!({ "ok": r.is_ok(), "start": start, "bytes": r.as_ref().map_or(0, |b| b.0.len()) }),
+        );
+        r
     }
 
     /// Copies a file inside this account without downloading it, when the provider can.
@@ -495,6 +549,22 @@ pub(crate) async fn ranged_body(
         out.extend_from_slice(&chunk[from..from + take]);
     }
     Ok((out, total))
+}
+
+/// A server thumbnail's answer: the picture, or `None` when the server has none (any error status,
+/// or something that isn't a picture, such as a login page). Over `THUMB_BODY_MAX`: `None`.
+pub async fn thumb_body(r: reqwest::Response) -> Result<Option<Vec<u8>>, String> {
+    const THUMB_BODY_MAX: u64 = 4 << 20;
+    let image = r
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("image/"));
+    if !r.status().is_success() || !image || r.content_length().is_some_and(|n| n > THUMB_BODY_MAX) {
+        return Ok(None);
+    }
+    let b = r.bytes().await.map_err(|e| e.to_string())?;
+    Ok((!b.is_empty() && (b.len() as u64) <= THUMB_BODY_MAX).then(|| b.to_vec()))
 }
 
 #[cfg(test)]

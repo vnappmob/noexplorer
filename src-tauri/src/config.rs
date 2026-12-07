@@ -110,6 +110,8 @@ pub struct General {
     pub speed_limit_kbps: u64,
     /// Which file kinds a double-click / Enter opens in the app's own preview (else the OS default app).
     pub open_in_app: OpenInApp,
+    /// Disk room for grid thumbnails, in MB (thumbs.rs; the least recently used go first).
+    pub thumb_cache_mb: u64,
 }
 
 /// Per file kind: open in NoExplorer's preview (true) or the system's default app (false). Only the
@@ -139,6 +141,7 @@ impl Default for General {
             experimental: Experimental::default(),
             speed_limit_kbps: 0,
             open_in_app: OpenInApp::default(),
+            thumb_cache_mb: crate::thumbs::DEFAULT_CACHE_MB,
         }
     }
 }
@@ -439,6 +442,7 @@ pub fn set_active_profile(app: AppHandle, state: State<'_, AppState>, id: String
 pub fn save_general(app: AppHandle, state: State<'_, AppState>, general: General) -> Result<Settings, String> {
     let mut s = state.settings();
     crate::resume::set_speed_limit(general.speed_limit_kbps);
+    crate::thumbs::set_cache_mb(general.thumb_cache_mb);
     s.general = general;
     commit(&app, &state, s)
 }

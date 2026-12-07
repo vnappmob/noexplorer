@@ -361,6 +361,19 @@ impl OneDrive {
         ok(self.send(|h| h.get(&url).header("Range", range.clone())).await?).await
     }
 
+    /// Graph's thumbnail, scaled to fit `size` × `size` (`c…x…`: a custom size, aspect kept), else
+    /// the standard large one (the caller scales it down).
+    /// Graph answers with a redirect to the picture, whose link carries its own access.
+    pub async fn server_thumb(&self, key: &str, size: u32) -> Result<Option<Vec<u8>>, String> {
+        let url = format!("{}/thumbnails/0/c{size}x{size}/content", self.item(key));
+        if let Some(b) = crate::provider::thumb_body(self.send(|h| h.get(&url)).await?).await? {
+            return Ok(Some(b));
+        }
+        // Accounts that don't make custom sizes still have the standard ones (large: 800 px).
+        let url = format!("{}/thumbnails/0/large/content", self.item(key));
+        crate::provider::thumb_body(self.send(|h| h.get(&url)).await?).await
+    }
+
     pub async fn read_head(&self, _container: &str, key: &str, max: u64) -> Result<Vec<u8>, String> {
         Ok(self.read_range(key, 0, None, max.max(1)).await?.0)
     }

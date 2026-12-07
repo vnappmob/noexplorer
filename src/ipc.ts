@@ -3,6 +3,7 @@
 // account can be browsed and dropped on without a profile, a network or a single byte leaving.
 
 import { invoke as tauriInvoke, type InvokeArgs } from "@tauri-apps/api/core";
+import { timed } from "./perf";
 
 /** Answers a command itself (a Promise), or leaves it to the backend (undefined). */
 type Shim = (cmd: string, args: Record<string, unknown>) => Promise<unknown> | undefined;
@@ -11,6 +12,7 @@ let shim: Shim | null = null;
 export const setInvokeShim = (s: Shim | null) => void (shim = s);
 
 export function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
-  const r = shim?.(cmd, (args ?? {}) as Record<string, unknown>);
-  return (r ?? tauriInvoke<T>(cmd, args)) as Promise<T>;
+  const a = (args ?? {}) as Record<string, unknown>;
+  const r = shim?.(cmd, a);
+  return timed(cmd, a, (r ?? tauriInvoke<T>(cmd, args)) as Promise<T>);
 }

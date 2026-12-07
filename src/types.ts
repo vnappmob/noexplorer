@@ -41,6 +41,8 @@ export type General = {
   speed_limit_kbps: number;
   /** Kinds a double-click / Enter opens in the app's preview (else the OS default app). */
   open_in_app: OpenInApp;
+  /** Disk room for grid thumbnails, MB (the least recently used go first). */
+  thumb_cache_mb: number;
 };
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
 export type Experimental = {

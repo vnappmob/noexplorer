@@ -59,7 +59,10 @@ impl AppState {
             None => s.active_profile().ok_or("No account configured — open Settings first")?,
         };
         let mut remotes = self.remotes.lock().unwrap();
-        let (_, r) = remotes.entry(p.id.clone()).or_insert_with(|| (p.clone(), Arc::new(Remote::new(p))));
+        let (_, r) = remotes.entry(p.id.clone()).or_insert_with(|| {
+            crate::perf::note_account(&p.id, p);
+            (p.clone(), Arc::new(Remote::new(p)))
+        });
         Ok(r.clone())
     }
 }

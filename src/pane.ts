@@ -2,6 +2,8 @@
 // A Pane knows nothing about transfers/preview; it calls `paneHooks` for those (wired in main.ts).
 
 import { invoke } from "./ipc";
+import { mark, watchScroll } from "./perf";
+import { cachedOrDisk, list as listRemote, prefetch, sigOf } from "./listcache";
 import { KIND_ICON, kindOf, placeOf } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
@@ -133,11 +135,17 @@ export class Pane {
   sortDir: number;
   /** Guards against out-of-order async listings. */
   private seq = 0;
+  /** Remote views: the folder whose listing is on screen (a refresh of it skips the kept one). */
+  private shownAt = "";
+  /** The last load showed a kept listing (perf.ts). */
+  private fromCache = false;
   /** Virtualized list: only rows near the viewport are in the DOM, inside `.rows`, which is as tall
    * as all of them (a width change, like dragging the splitter, would otherwise re-lay out every row
    * of a big folder). `rowH` is measured from a rendered row; `win` = [first, end) rows in the DOM. */
   private rowsEl: HTMLElement | null = null;
   private rowH = 0;
+  /** Where the rows start inside the scrolling list (read in drawGrid / drawRows). */
+  private boxTop = 0;
   private win: [number, number] = [0, 0];
   /** Local: the automatic size scan of this folder finished; folders still without a size were
    * skipped (other disk, private folder not opened yet) and show "—". Set by sizes.ts. */
@@ -182,6 +190,7 @@ export class Pane {
     // early while the visible rows are already in the DOM.
     const redraw = () => this.drawRows();
     this.list.addEventListener("scroll", redraw, { passive: true });
+    watchScroll(this.list, () => ({ side: this.kind, mode: this.mode, n: this.view.length }));
     new ResizeObserver(redraw).observe(this.list);
     // Long paths fold into "…" to fit (P2): measured again whenever the bar changes width.
     new ResizeObserver(() => this.fitCrumbs()).observe(this.q(".crumbs"));
@@ -268,6 +277,8 @@ export class Pane {
   async load(keepSelection = false): Promise<void> {
     if (this.search) this.endSearch();
     const seq = ++this.seq;
+    const t0 = performance.now();
+    this.fromCache = false;
     this.setBusy(true);
     try {
       if (this.isRemote) await this.loadRemote(seq);
@@ -302,6 +313,14 @@ export class Pane {
     this.render();
     paneHooks.listed(this);
     paneHooks.visited(this);
+    mark("nav", {
+      side: this.kind,
+      ms: performance.now() - t0,
+      n: this.entries.length,
+      cached: this.fromCache,
+      mode: this.mode,
+      account: this.isRemote ? this.account : undefined,
+    });
   }
 
   private async loadRemote(seq: number) {
@@ -317,9 +336,45 @@ export class Pane {
       this.entries = [];
       return;
     }
+    const w = { ...this.where(), prefix: this.cwd };
+    const at = JSON.stringify(w);
+    const shown = this.shownAt;
+    // Opening another folder: a listing kept from before shows at once, and the server is asked
+    // again right after (`revalidate`). A refresh of the folder on screen just asks the server.
+    this.shownAt = at;
+    // The server is asked at once: a kept listing's revalidation joins this request, and a disk
+    // miss doesn't wait for the disk first.
+    const net = listRemote(w);
+    net.catch(() => {});
+    const hit = at !== shown ? await cachedOrDisk(w) : null;
+    if (seq !== this.seq) return;
+    if (hit) {
+      this.fromCache = true;
+      this.entries = hit.items;
+      setTimeout(() => void this.revalidate(seq, net, hit.sig));
+      return;
+    }
     this.q(".count").textContent = "· loading…";
-    const list = await invoke<Item[]>("list", { ...this.where(), prefix: this.cwd });
+    const list = await net;
     if (seq === this.seq) this.entries = list;
+    // The way back up: Back and ⌘↑ show at once too.
+    if (this.cwd) prefetch({ ...w, prefix: this.cwd.replace(/[^/]+\/$/, "") });
+  }
+
+  /** After showing a kept listing: the server's answer replaces it if anything changed. */
+  private async revalidate(seq: number, net: Promise<Item[]>, sig: string) {
+    let list: Item[];
+    try {
+      list = await net;
+    } catch {
+      return; // the kept listing stays; the next visit or ⌘R asks again
+    }
+    if (seq !== this.seq || sigOf(list) === sig) return;
+    const keys = new Set(list.map((e) => e.key));
+    this.entries = list;
+    this.selected = new Set([...this.selected].filter((k) => keys.has(k)));
+    this.render();
+    paneHooks.listed(this);
   }
 
   private async loadLocal(seq: number) {
@@ -519,11 +574,15 @@ export class Pane {
   }
 
   render() {
-    // Search results are already the matches: the box holds the query, not a filter.
-    const q = this.search ? "" : this.q<HTMLInputElement>(".filter").value.trim().toLowerCase();
-    this.view = this.entries.filter((e) => !q || e.name.toLowerCase().includes(q));
+    const t = performance.now();
+    this.renderNow();
+    mark("render", { side: this.kind, mode: this.mode, n: this.view.length, ms: performance.now() - t });
+  }
+
+  /** Sorts items the way this pane shows them: folders first, then the chosen column. */
+  order(items: Item[]): Item[] {
     const { sortBy, sortDir } = this;
-    this.view.sort((a, b) => {
+    return items.sort((a, b) => {
       if (a.dir !== b.dir) return a.dir ? -1 : 1; // folders first
       let r = 0;
       if (sortBy === "size") r = a.size - b.size;
@@ -531,6 +590,14 @@ export class Pane {
       if (r === 0) r = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
       return r * sortDir;
     });
+  }
+
+  private renderNow() {
+    // Search results are already the matches: the box holds the query, not a filter.
+    const q = this.search ? "" : this.q<HTMLInputElement>(".filter").value.trim().toLowerCase();
+    this.view = this.entries.filter((e) => !q || e.name.toLowerCase().includes(q));
+    const { sortBy, sortDir } = this;
+    this.order(this.view);
     this.el.querySelectorAll<HTMLElement>(".cols span").forEach((s) => {
       s.className = s.dataset.sort === sortBy ? (sortDir > 0 ? "asc" : "desc") : "";
     });
@@ -651,7 +718,8 @@ export class Pane {
     }
     const h = this.rowH;
     const rows = Math.ceil(n / cols);
-    const top = this.list.scrollTop - box.offsetTop;
+    this.boxTop = box.offsetTop;
+    const top = this.list.scrollTop - this.boxTop;
     const first = Math.max(0, Math.floor(top / h));
     const end = Math.min(rows, Math.ceil((top + this.list.clientHeight) / h));
     if (!force && first * cols >= this.win[0] && Math.min(n, end * cols) <= this.win[1]) return;
@@ -691,6 +759,17 @@ export class Pane {
     let html = "";
     for (let i = a; i < b; i++) html += this.rowHtml(i);
     box.innerHTML = html;
+  }
+
+  /** The view indexes on screen now and the one in the middle, without touching layout (thumbs.ts
+   * ranks loads by it on every finished one). */
+  onScreen(): { first: number; last: number; mid: number } {
+    const h = this.rowH || 1;
+    const per = this.isGrid ? this.cols : 1;
+    const top = this.list.scrollTop - this.boxTop;
+    const first = Math.max(0, Math.floor(top / h)) * per;
+    const last = Math.ceil((top + this.list.clientHeight) / h) * per - 1;
+    return { first, last, mid: (first + last) / 2 };
   }
 
   /** Scrolls row `i` into view (it may not be in the DOM yet). */

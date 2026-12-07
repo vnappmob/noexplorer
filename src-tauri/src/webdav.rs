@@ -181,6 +181,22 @@ impl Dav {
         Ok(r)
     }
 
+    /// Nextcloud's preview (made and cached by the server), fitting `size` × `size`. Plain WebDAV
+    /// has none. `mimeFallback=0`: a 404 instead of the type's icon when there's no preview.
+    pub async fn server_thumb(&self, key: &str, size: u32) -> Result<Option<Vec<u8>>, String> {
+        if !self.nextcloud {
+            return Ok(None);
+        }
+        let file = format!("/{}", key.trim_start_matches('/'));
+        let url = format!(
+            "{}/index.php/core/preview.png?file={}&x={size}&y={size}&a=1&mimeFallback=0",
+            server_of(&self.profile.endpoint),
+            utf8_percent_encode(&file, percent_encoding::NON_ALPHANUMERIC)
+        );
+        let r = self.send(self.req(Method::GET, &url)).await.map_err(|e| e.to_string())?;
+        crate::provider::thumb_body(r).await
+    }
+
     pub async fn containers(&self) -> Result<Vec<BucketInfo>, String> {
         // Doubles as the connection test: the root must be a readable collection.
         self.propfind("", "0").await?;
