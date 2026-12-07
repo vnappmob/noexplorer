@@ -3130,6 +3130,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "dirs 7.0.0",
+ "dispatch2",
  "flate2",
  "futures",
  "hmac",

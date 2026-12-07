@@ -131,13 +131,20 @@ pub fn run() {
             sizes::setup(app.handle());
             devices::setup(app.handle());
             autostart::refresh(app.handle());
-            // The size and place it had last time (winstate.rs), before it's first drawn.
-            if let Some(w) = app.get_webview_window("main") {
-                winstate::restore(&w);
-            }
+            // The window is made hidden (tauri.conf.json): put back the size and place it had last
+            // time (winstate.rs) first, then show it where it belongs, with nothing sliding in.
+            let full = app.get_webview_window("main").is_some_and(|w| winstate::restore(&w));
             // Login starts run hidden; an update relaunch reuses that argument, so it asks to show.
             if std::env::args().any(|a| a == HIDDEN_ARG) && !tray::take_relaunch_marker(app.handle()) {
                 tray::hide_main(app.handle());
+            } else {
+                let app = app.handle().clone();
+                winstate::then_show(move || {
+                    tray::show_main(&app);
+                    if let (true, Some(w)) = (full, app.get_webview_window("main")) {
+                        let _ = w.set_fullscreen(true);
+                    }
+                });
             }
             Ok(())
         })

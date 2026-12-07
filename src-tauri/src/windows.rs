@@ -128,7 +128,9 @@ fn open(
         .title("NoExplorer")
         .inner_size(1320.0, 820.0)
         .min_inner_size(820.0, 480.0)
-        .initialization_script(init_script(init.as_deref()));
+        .initialization_script(init_script(init.as_deref()))
+        // A restored window is put in place while hidden, then shown (winstate::restore).
+        .visible(!restoring);
     #[cfg(target_os = "macos")]
     {
         b = b
@@ -143,9 +145,19 @@ fn open(
     }
     let w = b.build().map_err(|e| e.to_string())?;
     if restoring {
-        crate::winstate::restore(&w);
+        let full = crate::winstate::restore(&w);
+        let (shown, app2) = (w.clone(), app.clone());
+        crate::winstate::then_show(move || {
+            let _ = shown.show();
+            let _ = shown.set_focus();
+            if full {
+                let _ = shown.set_fullscreen(true);
+            }
+            crate::tray::windows_changed(&app2);
+        });
+    } else {
+        let _ = w.set_focus();
     }
-    let _ = w.set_focus();
     let mut list = saved(app);
     if !list.contains(&label) {
         list.push(label.clone());

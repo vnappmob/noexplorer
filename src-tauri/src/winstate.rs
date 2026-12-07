@@ -44,21 +44,33 @@ fn with_states<R: Runtime, T>(app: &AppHandle<R>, f: impl FnOnce(&mut HashMap<St
     f(map)
 }
 
-/// Puts a window back where it was last time. Call right after it's made, before it's seen.
-pub fn restore<R: Runtime>(w: &tauri::WebviewWindow<R>) {
+/// Puts a window back where it was last time. Call right after it's made, while it's still hidden:
+/// on a shown window macOS animates the move and the zoom, so the window slid into place at launch.
+/// Returns whether it was full screen; go full screen only once it's shown (a hidden window can't
+/// enter its own Space).
+pub fn restore<R: Runtime>(w: &tauri::WebviewWindow<R>) -> bool {
     let app = w.app_handle();
-    let Some(b) = with_states(app, |m| m.get(w.label()).copied()) else { return };
+    let Some(b) = with_states(app, |m| m.get(w.label()).copied()) else { return false };
     if b.w >= MIN_W && b.h >= MIN_H {
         let _ = w.set_size(LogicalSize::new(b.w, b.h));
     }
     if on_screen(app, b) {
         let _ = w.set_position(LogicalPosition::new(b.x, b.y));
     }
-    if b.full {
-        let _ = w.set_fullscreen(true);
-    } else if b.max {
+    if b.max && !b.full {
         let _ = w.maximize();
     }
+    b.full
+}
+
+/// Runs `show` once the window has reached the place [`restore`] gave it. On macOS tao maximizes
+/// later, on the main dispatch queue (`set_maximized_async`): showing right away let the zoom run on
+/// a shown window, which macOS animates. Queued behind it, the window first appears maximized.
+pub fn then_show(show: impl FnOnce() + Send + 'static) {
+    #[cfg(target_os = "macos")]
+    dispatch2::DispatchQueue::main().exec_async(show);
+    #[cfg(not(target_os = "macos"))]
+    show();
 }
 
 /// The window's title bar is on some display (logical points, each display at its own scale).

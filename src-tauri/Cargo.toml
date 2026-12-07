@@ -106,6 +106,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
 objc2-image-io = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CGImageSource", "CGImageDestination"] }
+# Showing a restored window after macOS has finished maximizing it (winstate.rs): tao zooms on the
+# main dispatch queue, so the show must queue behind it. Already in the tree via tao.
+dispatch2 = { version = "0.3", default-features = false, features = ["std"] }
 
 # Dev/test builds: line tables for our code (backtraces keep file:line), no debug info for
 # dependencies. No split-debuginfo setting: macOS already defaults to "unpacked", and "unpacked"
