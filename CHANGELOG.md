@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-07
+
 ### Fixed
 - **Hold a drag and switch apps with ⌘Tab** (as in Finder): the files now go along to the app you
   switch to. Losing focus used to cancel the drag.
