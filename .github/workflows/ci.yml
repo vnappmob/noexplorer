@@ -46,7 +46,14 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
       - name: Start local S3 (SeaweedFS)
-        run: ./scripts/dev-s3.sh up
+        # The release's own binary (pinned, checked against its published md5), run by the same
+        # script developers use (ADR-068: no Docker).
+        run: |
+          v=4.56
+          curl -fsSLO "https://github.com/seaweedfs/seaweedfs/releases/download/$v/linux_amd64.tar.gz"
+          curl -fsSL "https://github.com/seaweedfs/seaweedfs/releases/download/$v/linux_amd64.tar.gz.md5" | awk '{print $1"  linux_amd64.tar.gz"}' | md5sum -c -
+          sudo tar -xzf linux_amd64.tar.gz -C /usr/local/bin weed
+          ./scripts/dev-s3.sh up
       - run: cargo test
         working-directory: src-tauri
         env:
