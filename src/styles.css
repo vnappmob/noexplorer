@@ -1891,6 +1891,8 @@ button:focus-visible,
   font-size: var(--fs-sm);
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  /* Over the line between the panes (jobs.ts placeHub). */
+  transform: translateX(var(--hub-dx, 0px));
 }
 .hub:hover {
   border-color: var(--line2);
@@ -1957,7 +1959,8 @@ button:focus-visible,
 .ring.done {
   --c: var(--ok);
 }
-/* The panel grows out of the ring's center; the panes below go grey and stop taking clicks. */
+/* The panel grows out of the ring's center, a sheet of frosted glass; the panes below fade a little
+   behind a light veil and stop taking clicks (no grey: it read as dated). */
 body.hub-open #tabs {
   z-index: 40;
 }
@@ -1965,13 +1968,20 @@ body.hub-open #tabs {
   position: absolute;
   inset: 0 0 0 0;
   z-index: 30;
-  background: color-mix(in srgb, var(--fg) 14%, transparent);
-  backdrop-filter: grayscale(1);
-  -webkit-backdrop-filter: grayscale(1);
+  background: color-mix(in srgb, var(--bg) 38%, transparent);
+  backdrop-filter: blur(2px) saturate(0.9);
+  -webkit-backdrop-filter: blur(2px) saturate(0.9);
+  animation: hub-veil 0.15s ease-out;
+}
+@keyframes hub-veil {
+  from {
+    opacity: 0;
+  }
 }
 .hub-panel {
+  --glass: color-mix(in srgb, var(--bg) 72%, transparent);
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--hub-dx, 0px));
   top: calc(100% + 8px);
   width: min(640px, calc(100vw - 48px));
   transform: translateX(-50%);
@@ -1980,10 +1990,15 @@ body.hub-open #tabs {
   display: flex;
   flex-direction: column;
   max-height: min(70vh, 560px);
-  background: var(--bg);
-  border: 1px solid var(--line2);
+  background: var(--glass);
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  border: 1px solid color-mix(in srgb, var(--line2) 70%, transparent);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow-pop);
+  /* A faint light edge on top, like glass catching the light. */
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent),
+    var(--shadow-pop);
   font-weight: 400;
   animation: hub-in 0.15s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
@@ -1996,9 +2011,30 @@ body.hub-open #tabs {
   height: 10px;
   margin-left: -5px;
   transform: rotate(45deg);
-  background: var(--bg);
-  border-left: 1px solid var(--line2);
-  border-top: 1px solid var(--line2);
+  background: var(--glass);
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  border-left: 1px solid color-mix(in srgb, var(--line2) 70%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--line2) 70%, transparent);
+}
+:root[data-theme="dark"] .hub-panel {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    var(--shadow-pop);
+}
+/* Solid surfaces for people who asked the system for less transparency. */
+@media (prefers-reduced-transparency: reduce) {
+  #hub-dim {
+    background: color-mix(in srgb, var(--bg) 55%, transparent);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .hub-panel,
+  .hub-panel::before {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 @keyframes hub-in {
   from {

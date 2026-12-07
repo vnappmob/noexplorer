@@ -268,7 +268,8 @@ function renderList(all: JobView[]) {
 // ---------- opening the panel ----------
 //
 // Hover the ring ~300 ms to peek (leaving closes it again), click to pin it open until a click
-// outside or Esc. Open, the panes below are greyed (look, don't touch) and the tab row stays clear.
+// outside or Esc. Open, the panes below sit behind a light frosted veil (look, don't touch) and
+// the tab row stays clear.
 
 let peek = false;
 let pinned = false;
@@ -292,9 +293,27 @@ function closePanel(quiet = false) {
   applyOpen();
 }
 
+/** The ring sits over the line between the two panes (the window's middle when one side fills
+ * it), moved only as far as the tabs on either side leave room. Before, it centered in the space
+ * left between the tabs, so it drifted with their widths. */
+function placeHub() {
+  const hub = $("hub");
+  const mid = hub.parentElement!;
+  if (hub.hidden) return;
+  const m = mid.getBoundingClientRect();
+  const s = document.querySelector<HTMLElement>(".splitter")?.getBoundingClientRect();
+  const want = s && s.width ? s.left + s.width / 2 : window.innerWidth / 2;
+  const half = hub.offsetWidth / 2 + 8;
+  const x = m.width >= 2 * half ? Math.min(Math.max(want, m.left + half), m.right - half) : m.left + m.width / 2;
+  mid.style.setProperty("--hub-dx", `${Math.round(x - (m.left + m.width / 2))}px`);
+}
+
 function setupPanel() {
   const hub = $("hub");
   const panel = $("activity");
+  // Panes resized (splitter, a side expanded, the window), tabs or the ring changed width.
+  const ro = new ResizeObserver(() => placeHub());
+  for (const el of [$("pane-local"), $("tabs"), hub]) ro.observe(el);
   const enter = () => {
     clearTimeout(hoverTimer);
     if (!isOpen()) hoverTimer = window.setTimeout(() => ((peek = true), applyOpen()), 300);
