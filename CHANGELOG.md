@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.11] - 2026-12-07
+
 ### Added
 - **Pinch to zoom pictures in the preview**, or double-click and + − 0; drag or scroll
   with two fingers to move around a zoomed picture. <kbd>Z</kbd> (actual size) now zooms the same way.

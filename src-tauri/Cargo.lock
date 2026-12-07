@@ -3120,7 +3120,7 @@ dependencies = [
 
 [[package]]
 name = "noexplorer"
-version = "0.5.10"
+version = "0.5.11"
 dependencies = [
  "auto-launch",
  "aws-credential-types",
