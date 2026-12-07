@@ -157,7 +157,8 @@ means the active account (ADR-025).
 | `mkdir_local` | `path, name` | – | local | Rejects `/`, `\`, `.`, `..` |
 | `open_local` | `path` | – | local | Opens with the OS default app |
 | `reveal` | `path` | – | local | Shows the item in Finder, Explorer or the Linux file manager |
-| `perf_push` | `lines: object[]` | – | perf | Dev builds: appends the UI's measurements to perf.jsonl (no-op in release) |
+| `perf_push` | `lines: object[]` | – | perf | Appends the UI's measurements to perf.jsonl (dev builds, or a release started with `NOEXPLORER_PERF=1`; otherwise a no-op) |
+| `perf_on` | – | `bool` | perf | Whether the performance log is on (the page can't read the variable) |
 | `thumb_cache_info` | – | `[bytes, files]` | thumbs | What the grid thumbnail cache holds on disk (Settings → General) |
 | `clear_thumb_cache` | – | – | thumbs | Empties the thumbnail caches (memory and disk) |
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |

@@ -5,6 +5,18 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Pinch to zoom pictures in the preview**, or double-click and + − 0; drag or scroll
+  with two fingers to move around a zoomed picture. <kbd>Z</kbd> (actual size) now zooms the same way.
+- **Swipe gestures** (Settings → General → Gestures, both off by default): swipe right with two fingers in a pane to go
+  up a level and left to go back into the folder you came from; in the preview, swipe for the previous or next file.
+  An arrow at the edge shows where the swipe goes.
+- **Forward**: ⌘] and the mouse's forward button go back down into the folder you came up out of.
+
+### Changed
+- Opening a folder no longer rebuilds the menu-bar menu each time when only one window is open.
+- The performance log can be turned on in a release build with `NOEXPLORER_PERF=1`, to measure the optimized app.
+
 ## [0.5.10] - 2026-12-07
 
 ### Fixed

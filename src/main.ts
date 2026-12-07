@@ -2,7 +2,9 @@
 // Module map: see docs/ARCHITECTURE.md ("Frontend").
 
 import { bindStar, favoritesMenuItems, renderStar } from "./favorites";
-import { bindBack, leaving, visited } from "./history";
+import { back, bindBack, canBack, canForward, forward, leaving, visited } from "./history";
+import { bindSwipe } from "./swipe";
+import { bindZoom, zoomed } from "./zoom";
 import { bindTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs, warmFirstScreen } from "./thumbs";
@@ -34,6 +36,7 @@ import {
   previewStep,
   pv,
   pvItem,
+  canStep,
   fitState,
   notePreview,
   syncFull,
@@ -190,6 +193,12 @@ function bindPane(p: Pane) {
   p.q(".back").title = `Up a level, as you left it (${upKey} or ⌘[)`;
   bindStar(p);
   bindBack(p);
+  // Swipe right: up a level; left: back down where Back came from (General → Gestures).
+  bindSwipe(p.el, {
+    on: () => app.settings.general.swipe_folders,
+    can: (d) => (d < 0 ? canBack(p) : canForward(p)),
+    go: (d) => (d < 0 ? back(p) : forward(p)),
+  });
   // List / Grid: a two-button switch in the line's tools (v2).
   p.q(".view-list").onclick = () => p.setMode("list");
   p.q(".view-grid").onclick = () => p.setMode("grid");
@@ -249,6 +258,13 @@ function openPlacesMenu() {
 
 function bindPreview() {
   $("pv-close").onclick = closePreview;
+  bindZoom();
+  // A sideways swipe steps through the files (General → Gestures); a zoomed picture pans instead.
+  bindSwipe($("pv-stage"), {
+    on: () => app.settings.general.swipe_files && !zoomed(),
+    can: canStep,
+    go: previewStep,
+  });
   // ⋯: the tools that don't need a button of their own (design ref M4, 2026-12-06).
   // ⋯: the file's own right-click items that make sense while looking at it (design ref M4, 2026-12-06).
   $("pv-more").onclick = (ev) => {

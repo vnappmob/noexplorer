@@ -112,6 +112,11 @@ pub struct General {
     pub open_in_app: OpenInApp,
     /// Disk room for grid thumbnails, in MB (thumbs.rs; the least recently used go first).
     pub thumb_cache_mb: u64,
+    /// Two-finger swipe in a pane: right goes up a level (Back), left goes back down (Forward).
+    /// Off by default: a sideways scroll that turns into navigation surprises people.
+    pub swipe_folders: bool,
+    /// Two-finger swipe in the preview: previous / next file. Off by default.
+    pub swipe_files: bool,
 }
 
 /// Per file kind: open in NoExplorer's preview (true) or the system's default app (false). Only the
@@ -142,6 +147,8 @@ impl Default for General {
             speed_limit_kbps: 0,
             open_in_app: OpenInApp::default(),
             thumb_cache_mb: crate::thumbs::DEFAULT_CACHE_MB,
+            swipe_folders: false,
+            swipe_files: false,
         }
     }
 }

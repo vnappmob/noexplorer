@@ -14,7 +14,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
 | Drag from empty space (+ <kbd>⌘</kbd> toggles, <kbd>Shift</kbd> adds) | Select the files a box touches; dragging a name or icon moves files instead |
 | <kbd>Enter</kbd> | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
 | <kbd>⌘ O</kbd> | Open the file in its default app |
-| <kbd>Space</kbd> | Preview. Inside it: <kbd>←</kbd> <kbd>→</kbd> previous / next file, <kbd>F</kbd> (or <kbd>H</kbd>) hide or show the toolbar, <kbd>Z</kbd> actual size (pictures) |
+| <kbd>Space</kbd> | Preview. Inside it: <kbd>←</kbd> <kbd>→</kbd> previous / next file, <kbd>F</kbd> (or <kbd>H</kbd>) hide or show the toolbar, <kbd>Z</kbd> actual size, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> fit (pictures; pinch and double-click zoom too, drag to move a zoomed picture) |
 | <kbd>F5</kbd> or <kbd>⌘ ↵</kbd> | Copy the selection to the other pane (upload or download) |
 | <kbd>⌘ ↑</kbd> (macOS) · <kbd>Backspace</kbd> (Windows, Linux) | Up one folder |
 | <kbd>delete</kbd> or <kbd>⌘ ⌫</kbd> (macOS) · <kbd>Delete</kbd> (Windows, Linux) | Remote: delete (asks first). This computer: Move to Trash |
@@ -24,6 +24,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
 | <kbd>⌃ ⌘ ←</kbd> · <kbd>⌃ ⌘ →</kbd> · <kbd>⌃ ⌘ ↓</kbd> | This computer alone · the remote alone · both side by side (or double-click a tab) |
 | <kbd>⌘ \\</kbd> | Split the remote side (another account below) |
 | <kbd>⌘ [</kbd> | Up a level, back to the folder as you left it |
+| <kbd>⌘ ]</kbd> | Back down into the folder you came up out of |
 | <kbd>⌘ W</kbd> | Close this computer's tab you're in (when there are several), or the remote view you're in |
 | <kbd>⌃ Tab</kbd> · <kbd>⌃ ⇧ Tab</kbd> · <kbd>⌘ 1</kbd>…<kbd>⌘ 9</kbd> | Next · previous · that tab on this computer's side (<kbd>⌘ 9</kbd> = the last) |
 | <kbd>⌘ ⇧ T</kbd> | Reopen the last closed tab |

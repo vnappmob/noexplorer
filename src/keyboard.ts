@@ -6,7 +6,8 @@ import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggl
 import { openSettings, splitView } from "./settings";
 import { copyPath, editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
-import { back } from "./history";
+import { back, forward } from "./history";
+import { zoomStep } from "./zoom";
 import { $ } from "./util";
 import { newWindow } from "./windows";
 import { expand, type Side } from "./tabs";
@@ -29,6 +30,10 @@ function onKey(ev: KeyboardEvent) {
     // F hides the toolbar (H still does); real full screen is the window's green button / ⌃⌘F.
     else if (!mod && /^[fhFH]$/.test(ev.key)) toggleBar();
     else if (!mod && (ev.key === "z" || ev.key === "Z")) toggleActual();
+    // Zoom the picture: + − (⌘ or not), 0 back to fit (zoom.ts).
+    else if (ev.key === "+" || ev.key === "=") zoomStep(1);
+    else if (ev.key === "-") zoomStep(-1);
+    else if (ev.key === "0") zoomStep(0);
     else return;
     ev.preventDefault();
     return;
@@ -55,6 +60,7 @@ function onKey(ev: KeyboardEvent) {
   }
   // Back up a level: ⌘[ goes up and restores the folder as it was left (history.ts).
   if (mod && ev.key === "[") return (ev.preventDefault(), back(active));
+  if (mod && ev.key === "]") return (ev.preventDefault(), forward(active));
   // This computer's tabs (W4): ⌃Tab / ⌃⇧Tab, ⌘1…⌘9, ⌘⇧T reopens the last closed one.
   if (ev.key === "Tab" && ev.ctrlKey && tabCount() > 1) return (ev.preventDefault(), cycleTab(ev.shiftKey ? -1 : 1));
   if (mod && !ev.altKey && !ev.shiftKey && /^[1-9]$/.test(ev.key) && tabCount() > 1)

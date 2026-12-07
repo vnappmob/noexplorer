@@ -38,6 +38,8 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   marquee.ts         Rubber-band selection: a drag from empty space selects what the box touches (Pane.hitBox, auto-scroll)
   dnd.ts             Drag between panes (mouse events) + drops from the OS (Tauri event)
   preview.ts         Preview (Space): full-window modal
+  zoom.ts            Preview pictures: pinch / double-click / + − 0 zoom, drag and scroll to pan (a transform over the fitted layout)
+  swipe.ts           Two-finger swipes (General → Gestures, off by default): panes up / back down, preview previous / next
   jobs.ts            "job" events → transfer ring in the tab row + its panel (routes, click an end to open it), transfer beam
   settings.ts        Settings dialog (sidebar: Accounts, General, Appearance, Experimental, About), provider picker, account form, account + bucket pickers
   appearance.ts      Theme, text size, pane splitter (localStorage)
@@ -54,7 +56,7 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   fileops.ts         Rename / move / duplicate / undo
   thumbs.ts          Grid view thumbnails: one queue (visible tiles first, stale ones dropped, a few in flight per account), loaded elements reused across redraws, screens ahead prefetched, hover warms a folder's first screen, idle warms the rest on servers without request charges (ADR-064, ADR-067)
   favorites.ts       Favorites: the path-bar star, places/account menus and ⌘K (per device, localStorage)
-  history.ts         Back (←, ⌘[, ⌘↑): up a level, restoring the parent's remembered scroll + selection; ⌘[ / ← / mouse back
+  history.ts         Back (←, ⌘[, ⌘↑): up a level, restoring the parent's remembered scroll + selection; ⌘[ / ← / mouse back; Forward (⌘], mouse forward, left swipe) back down
   search.ts          Search below the current folder (↵ in the filter box): results in the pane, progress bar, Show in its folder
   listcache.ts       Remote listings kept in memory (300 folders) and IndexedDB (1,000): shown at once, then revalidated; hover / parent prefetch; dropped on our writes (ADR-063, ADR-067)
   tree.ts            Folder tree (side tree + ↑ dropdown): folders listed so far and folders unfolded by hand (memory + IndexedDB `trees`, per root, restored after a launch), unlisted ones lazy-loaded on unfold, WAI-ARIA tree keys, drops on rows
@@ -249,7 +251,7 @@ from `experimental.md` into the regular pages (as ADR-038 did).
 
 ## Gotchas (each of these has cost time before)
 
-- **Measure before optimizing: `npm run tauri dev` writes `perf.jsonl`** next to the diagnostic log (macOS: `~/Library/Logs/com.vnappmob.noexplorer/`), one JSON line per provider call, thumbnail, nxr answer, navigation, render, scroll and page pause, with provider kinds instead of names (perf.rs, perf.ts; nothing in release builds). Dev builds don't optimize dependencies, so CPU-bound numbers (image decoding) are many times slower than in a release.
+- **Measure before optimizing: `npm run tauri dev` writes `perf.jsonl`** next to the diagnostic log (macOS: `~/Library/Logs/com.vnappmob.noexplorer/`), one JSON line per provider call, thumbnail, nxr answer, navigation, render, scroll and page pause, with provider kinds instead of names (perf.rs, perf.ts; nothing in release builds unless started with `NOEXPLORER_PERF=1`, e.g. `NOEXPLORER_PERF=1 /Applications/NoExplorer.app/Contents/MacOS/noexplorer`). Dev builds don't optimize dependencies, so CPU-bound numbers (image decoding) are many times slower than in a release.
 
 - **Import `invoke` from `./ipc`, never from `@tauri-apps/api/core`.** `ipc.ts` is where the tour's Sample storage (`sample.ts`) answers commands for its made-up account; a direct import would send them to the backend, which doesn't know it.
 - **TypeScript 7's DOM types make `el.hidden` `boolean | "until-found"`.** Compare explicitly (`el.hidden !== false`) when you need a boolean.

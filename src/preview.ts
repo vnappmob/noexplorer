@@ -10,6 +10,7 @@ import type { Pane } from "./pane";
 import { active } from "./panes";
 import type { Item } from "./types";
 import { $, esc, fmtDate, fmtSize } from "./util";
+import { attachZoom, detachZoom, toggleActualZoom, zoomed } from "./zoom";
 
 const TEXT_MAX = 512 * 1024;
 const BAR_KEY = "pv-bar-off"; // per device: the toolbar stays hidden once you hide it
@@ -38,7 +39,7 @@ export async function openPreview(p: Pane, e: Item) {
   applyBar();
   void syncFull();
   canFit = k === "image";
-  setActual(false);
+  detachZoom();
   $("pv-prev").hidden = at <= 0;
   $("pv-next").hidden = at < 0 || at >= files.length - 1;
   const body = $("pv-body");
@@ -76,6 +77,7 @@ export async function openPreview(p: Pane, e: Item) {
               ? `<audio src="${u}" controls autoplay></audio>`
               : `<iframe src="${u}"></iframe>`;
       const el = body.querySelector<HTMLMediaElement | HTMLImageElement>("img,video,audio");
+      if (el instanceof HTMLImageElement) attachZoom(el);
       let retried = false;
       el?.addEventListener("error", async () => {
         if (!same()) return;
@@ -108,6 +110,7 @@ export function closePreview() {
   if (pv) notePreview(false);
   pv = null;
   $("preview").hidden = true;
+  detachZoom();
   $("pv-body").innerHTML = ""; // stops media playback
   $("pv-body").classList.remove("media");
   active.list.focus();
@@ -116,12 +119,21 @@ export function closePreview() {
 /** The item currently previewed. */
 export const pvItem = () => (pv ? pv.pane.view.find((e) => e.key === pv!.key) : undefined);
 
-/** Previous / next file in the same pane (←/→ in the preview). */
+/** The file `d` steps from the one shown, in the pane's order. */
+function stepTo(d: number) {
+  if (!pv) return undefined;
+  const files = pv.pane.view.filter((e) => !e.dir);
+  return files[files.findIndex((e) => e.key === pv!.key) + d];
+}
+
+/** There's a file that way (a swipe shows its arrow only then). */
+export const canStep = (d: number) => !!stepTo(d);
+
+/** Previous / next file in the same pane (←/→ in the preview, or a swipe). */
 export function previewStep(d: number) {
   if (!pv) return;
   const p = pv.pane;
-  const files = p.view.filter((e) => !e.dir);
-  const next = files[files.findIndex((e) => e.key === pv!.key) + d];
+  const next = stepTo(d);
   if (!next) return;
   p.selected = new Set([next.key]);
   p.anchor = p.view.indexOf(next);
@@ -169,15 +181,10 @@ export async function syncFull() {
   $("preview").querySelector(".preview-box")!.classList.toggle("full", on);
 }
 
-/** Pictures: fit the window, or actual size (Z). */
+/** Pictures: fit the window, or actual size (Z); pinch and double-click zoom too (zoom.ts). */
 export function toggleActual() {
-  if (canFit) setActual(!isActual());
+  if (canFit) toggleActualZoom();
 }
 
-/** For the ⋯ menu: whether Actual size applies, and whether it's on. */
-export const fitState = () => ({ canFit, actual: isActual() });
-const isActual = () => $("pv-body").classList.contains("actual");
-
-function setActual(on: boolean) {
-  $("pv-body").classList.toggle("actual", on);
-}
+/** For the ⋯ menu: whether Actual size applies, and whether the picture is zoomed in. */
+export const fitState = () => ({ canFit, actual: zoomed() });

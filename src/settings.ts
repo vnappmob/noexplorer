@@ -642,6 +642,8 @@ async function syncGeneralControls() {
   box("open_image").checked = g.open_in_app.image;
   box("open_video").checked = g.open_in_app.video;
   box("open_pdf").checked = g.open_in_app.pdf;
+  box("swipe_folders").checked = g.swipe_folders;
+  box("swipe_files").checked = g.swipe_files;
   box("thumb_cache").value = String(g.thumb_cache_mb || 512);
   void drawThumbCache();
   box("launch_at_login").checked = await invoke<boolean>("autostart_enabled").catch(() => false);
@@ -663,6 +665,8 @@ async function onGeneralChange(ev: Event) {
       speed_limit_kbps: Math.max(0, Math.floor(Number(box("speed_limit").value) || 0)),
       open_in_app: { image: box("open_image").checked, video: box("open_video").checked, pdf: box("open_pdf").checked },
       thumb_cache_mb: Number(box("thumb_cache").value) || 512,
+      swipe_folders: box("swipe_folders").checked,
+      swipe_files: box("swipe_files").checked,
     };
     app.settings = await invoke<Settings>("save_general", { general });
     if (name === "auto_sizes") general.auto_sizes ? requestSizes() : stopSizes();

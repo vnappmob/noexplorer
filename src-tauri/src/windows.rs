@@ -173,7 +173,7 @@ fn open(
 #[tauri::command]
 pub async fn set_title(app: AppHandle, window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
-    crate::tray::windows_changed(&app);
+    crate::tray::titles_changed(&app);
 }
 
 /// Open windows for the tray, `main` first: (label, title).

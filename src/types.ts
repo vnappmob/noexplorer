@@ -43,6 +43,10 @@ export type General = {
   open_in_app: OpenInApp;
   /** Disk room for grid thumbnails, MB (the least recently used go first). */
   thumb_cache_mb: number;
+  /** Two-finger swipe in a pane: up a level / back down (off by default). */
+  swipe_folders: boolean;
+  /** Two-finger swipe in the preview: previous / next file (off by default). */
+  swipe_files: boolean;
 };
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
 export type Experimental = {

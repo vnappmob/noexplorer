@@ -272,6 +272,7 @@ pub fn run() {
             local::reveal,
             diag::log_file,
             perf::perf_push,
+            perf::perf_on,
             thumbs::thumb_cache_info,
             thumbs::clear_thumb_cache,
             search::search_local,

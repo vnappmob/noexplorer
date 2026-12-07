@@ -229,13 +229,23 @@ pub fn hide_main(app: &AppHandle) {
 /// A window opened, closed or changed its title: the tray's window list and the visibility follow.
 pub fn windows_changed(app: &AppHandle) {
     set_visible(app);
+    titles_changed(app);
+}
+
+/// A window's title changed (every folder it opens): the menu is rebuilt only when it lists the
+/// windows (more than one) and a listed title differs. Rebuilding it on every navigation of a lone
+/// window cost ~40 ms each time (perf.jsonl, P3).
+pub fn titles_changed(app: &AppHandle) {
     let Some(st) = app.try_state::<TrayState>() else { return };
     let list = crate::windows::list(app);
-    if *st.windows.lock().unwrap() == list {
-        return;
+    let listed = |l: &[(String, String)]| l.len() > 1;
+    let mut cur = st.windows.lock().unwrap();
+    let same = *cur == list || (!listed(&cur) && !listed(&list));
+    *cur = list;
+    drop(cur);
+    if !same {
+        rebuild(app);
     }
-    *st.windows.lock().unwrap() = list;
-    rebuild(app);
 }
 
 pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {

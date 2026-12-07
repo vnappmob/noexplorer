@@ -147,7 +147,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
 | `Enter` | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
 | `⌘/Ctrl + O` | Open the file in its default app |
-| `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size) |
+| `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size, `+` `-` zoom, `0` fit; pinch and double-click zoom too) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |
@@ -158,6 +158,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘\` · `⌘W` | Split the remote side (another account below) · close this computer's tab, or the focused remote view |
 | `⌃Tab` · `⌃⇧Tab` · `⌘1`…`⌘9` · `⌘⇧T` | This computer's tabs: next · previous · that tab · reopen the last closed one |
 | `⌘[` | Up a level, back to the folder as you left it |
+| `⌘]` | Back down into the folder you came up out of |
 | `⌘N` | New window |
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |
 | `F2` · `⌘Z` | Rename · undo the last rename / move / duplicate |

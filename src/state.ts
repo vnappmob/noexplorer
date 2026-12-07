@@ -18,6 +18,8 @@ export const app = {
       speed_limit_kbps: 0,
       open_in_app: { image: true, video: true, pdf: true },
       thumb_cache_mb: 512,
+      swipe_folders: false,
+      swipe_files: false,
     },
   } as Settings,
   /** iPhones / iPads (experimental): connected, or with a backup here (devices.rs). */

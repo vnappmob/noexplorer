@@ -1,13 +1,14 @@
-// Performance log for development (`npm run tauri dev` only; in a release build every call
-// returns at once). Measures what the user feels: each backend command, opening a folder, drawing
+// Performance log: on in `npm run tauri dev`, and in a release build started with NOEXPLORER_PERF=1
+// (the backend says so through `perf_on`); otherwise every call returns at once. Measures what the user feels: each backend command, opening a folder, drawing
 // the list, thumbnails, frames while scrolling, and pauses of the page. Batches go to the backend
 // (`perf_push`), which appends them to `perf.jsonl` next to the diagnostic log (perf.rs). No
 // paths or names: what, how long, how many.
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 
-/** Vite's flag for `vite` dev serving (false in `vite build`). */
-export const PERF = (import.meta as unknown as { env: { DEV: boolean } }).env.DEV;
+/** Measuring: Vite's dev flag, or (release) the backend's answer to `perf_on`, which comes a moment
+    after start, so a release log misses the first few marks of a launch. */
+export let PERF = (import.meta as unknown as { env: { DEV: boolean } }).env.DEV;
 
 type Line = Record<string, unknown>;
 let buf: Line[] = [];
@@ -95,4 +96,12 @@ function watchJank() {
 if (PERF) {
   watchJank();
   mark("boot_script", { ms: performance.now() });
+} else {
+  tauriInvoke<boolean>("perf_on")
+    .then((on) => {
+      if (!on) return;
+      PERF = true;
+      watchJank();
+    })
+    .catch(() => {});
 }

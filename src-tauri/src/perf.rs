@@ -1,6 +1,7 @@
 //! Performance log for development: timings of server requests (per provider), thumbnails,
 //! previews and, through `perf_push`, the frontend's own measurements (`src/perf.ts`), appended as
-//! JSON lines to `<OS log folder>/perf.jsonl`. Debug builds only: in a release build every call
+//! JSON lines to `<OS log folder>/perf.jsonl`. On in debug builds; a release build writes it only
+//! when started with `NOEXPLORER_PERF=1` (to measure the optimized app), otherwise every call
 //! returns at once and nothing is written.
 //!
 //! Lines carry no paths, names or keys: what was done, on which kind of provider, how long, how
@@ -21,10 +22,20 @@ static FILE: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
 /// Provider kind per account id, filled as accounts are used.
 static KINDS: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
 
-pub const ON: bool = cfg!(debug_assertions);
+/// Logging is on: debug builds, or a release started with `NOEXPLORER_PERF=1`.
+pub fn on() -> bool {
+    static V: OnceLock<bool> = OnceLock::new();
+    *V.get_or_init(|| cfg!(debug_assertions) || std::env::var("NOEXPLORER_PERF").is_ok_and(|v| v == "1"))
+}
+
+/// Tells the page whether to measure (`src/perf.ts`): a release build's page can't see the variable.
+#[tauri::command]
+pub fn perf_on() -> bool {
+    on()
+}
 
 pub fn init(app: &AppHandle) {
-    if !ON {
+    if !on() {
         return;
     }
     let Ok(dir) = app.path().app_log_dir() else { return };
@@ -74,7 +85,7 @@ pub fn kind_of(p: &Profile) -> String {
 
 /// Remembers an account's provider kind (called when its `Remote` is made).
 pub fn note_account(id: &str, p: &Profile) {
-    if !ON {
+    if !on() {
         return;
     }
     let mut k = KINDS.lock().unwrap();
@@ -96,7 +107,7 @@ pub fn kind_for(account: &str) -> String {
 /// One timed operation: `ev` (what), `account` (made a provider kind), `since` (its start), and
 /// numbers about it (`n` items, `bytes`, `ok`…).
 pub fn span(ev: &str, account: &str, since: Instant, extra: Value) {
-    if !ON {
+    if !on() {
         return;
     }
     let mut v =
@@ -110,7 +121,7 @@ pub fn span(ev: &str, account: &str, since: Instant, extra: Value) {
 /// The frontend's measurements (`src/perf.ts`), a batch at a time. Account ids become kinds here.
 #[tauri::command]
 pub fn perf_push(_state: State<'_, AppState>, lines: Vec<Value>) {
-    if !ON {
+    if !on() {
         return;
     }
     for mut v in lines {
