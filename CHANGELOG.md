@@ -5,6 +5,12 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-12-07
+
+### Fixed
+- **The window opens in place at launch**, at the size and place it had last time, instead of
+  sliding there from the default spot (it's now put in place before it's shown).
+
 ## [0.5.9] - 2026-12-07
 
 ### Changed
