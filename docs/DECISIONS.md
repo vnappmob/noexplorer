@@ -1851,7 +1851,10 @@ containers.
 
 **Decision.** Nothing in the repo needs Docker locally. `scripts/dev-s3.sh` runs SeaweedFS as a
 plain process (`weed server`, from Homebrew: the same server as before, so every S3 test still
-passes), falling back to `rclone serve s3`. `scripts/dev-nextcloud.sh` checks, seeds and cleans a
+passes; CI downloads SeaweedFS's pinned release binary, checks its md5 and runs the same script),
+falling back to `rclone serve s3`. Its volumes are small and unlimited in number
+(`-volume.max=0 -master.volumeSizeLimitMB=64`): each bucket is a collection with its own volumes,
+and with the default 8 the tests' new buckets failed with InternalError. `scripts/dev-nextcloud.sh` checks, seeds and cleans a
 test user on the home server's Nextcloud (it can't run as a local process), and starts a local
 plain WebDAV with `rclone serve webdav`. Azurite runs from npm, Caddy from Homebrew, SFTP tests use
 the home server. Servers and logins come from `NOEXPLORER_TEST_*` variables, kept in
