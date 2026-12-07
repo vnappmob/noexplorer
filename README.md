@@ -34,6 +34,19 @@ app to browse your disk, another for each kind of storage and a third to keep fo
 NoExplorer is all three in one small window: this computer on the left, your storage on the right,
 drag between them.
 
+## Performance
+
+Measured on an Apple Silicon Mac; remote numbers against a home server (self-hosted S3, WebDAV,
+Nextcloud) over Wi-Fi.
+
+| What | NoExplorer | Compared with |
+|---|---|---|
+| Size of a folder with 224,000 files (warm cache) | **0.55 s** | ncdu -t 8: 0.73 s · du -sk: 3.6 s · ncdu: 6.4 s |
+| Photo thumbnail showing in the grid, median / p90 | **3 ms / 0.55 s** | NoExplorer 0.5.7: 48 s / 124 s |
+| Opening a remote folder you've been to (median) | **5 ms** | asking the server: S3 41 ms · WebDAV 77 ms · Nextcloud 128 ms |
+| Listing a Nextcloud folder | **13 ms** | plain WebDAV login on every request: 115 ms |
+| Peak memory while making thumbnails | **under 0.6 GB** | NoExplorer 0.5.7: 1.46 GB |
+
 ## Features
 
 ### A file explorer for this computer

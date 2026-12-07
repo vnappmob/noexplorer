@@ -72,7 +72,7 @@ const faq: [string, string][] = [
   ],
   [
     "How fast is it?",
-    "Folder sizes for 224,000 files take 0.55 s (ncdu: 0.73 s with 8 threads, du: 3.6 s) and then stay up to date as files change. Lists draw only the rows on screen, so folders with tens of thousands of files scroll smoothly. Hidden in the menu bar or tray, it uses almost no energy.",
+    "Folder sizes for 224,000 files take 0.55 s (ncdu: 0.73 s with 8 threads, du: 3.6 s) and then stay up to date as files change. Lists draw only the rows on screen, so folders with tens of thousands of files scroll smoothly. On your storage, a folder you've opened before shows in about 5 ms, and photo thumbnails appear in a few milliseconds once made (48 s in older versions). Hidden in the menu bar or tray, it uses almost no energy.",
   ],
   [
     "Can NoExplorer delete or overwrite my files?",
@@ -297,6 +297,24 @@ const ld = {
             <div class="brow us"><span>NoExplorer</span><i style="--w: 11.3%"></i><b>13 ms</b></div>
             <div class="brow"><span>plain&nbsp;WebDAV</span><i style="--w: 100%"></i><b>115 ms</b></div>
             <p class="bnote">NoExplorer keeps its session, so the server doesn't re-check your app password on every request.</p>
+          </figure>
+          <figure class="bench">
+            <h3><span aria-hidden="true">🖼️</span> Photo thumbnails: 48 s → 3 ms</h3>
+            <figcaption>Time until a picture's thumbnail shows in the grid (home server: S3, WebDAV, Nextcloud)</figcaption>
+            <div class="brow us"><span>now,&nbsp;median</span><i style="--w: 0%"></i><b>3 ms</b></div>
+            <div class="brow us"><span>now,&nbsp;p90</span><i style="--w: 0.4%"></i><b>0.55 s</b></div>
+            <div class="brow"><span>0.5.7,&nbsp;median</span><i style="--w: 39%"></i><b>48 s</b></div>
+            <div class="brow"><span>0.5.7,&nbsp;p90</span><i style="--w: 100%"></i><b>124 s</b></div>
+            <p class="bnote">Each thumbnail is made once and kept on disk; the ones on screen go first. Peak memory: 1.46 GB → under 0.6 GB.</p>
+          </figure>
+          <figure class="bench">
+            <h3><span aria-hidden="true">↩️</span> Back in a folder in 5 ms</h3>
+            <figcaption>Time until a remote folder's list shows (median, same folders, same servers)</figcaption>
+            <div class="brow us"><span>been&nbsp;there</span><i style="--w: 3.9%"></i><b>5 ms</b></div>
+            <div class="brow"><span>S3</span><i style="--w: 32%"></i><b>41 ms</b></div>
+            <div class="brow"><span>WebDAV</span><i style="--w: 60%"></i><b>77 ms</b></div>
+            <div class="brow"><span>Nextcloud</span><i style="--w: 100%"></i><b>128 ms</b></div>
+            <p class="bnote">The list you saw last time shows at once; NoExplorer checks the server right after and updates it in place.</p>
           </figure>
         </div>
       </section>
