@@ -78,8 +78,11 @@ case "${1:-up}" in
       cat > "$DATA/s3.json" <<JSON
 {"identities":[{"name":"dev","credentials":[{"accessKey":"$KEY","secretKey":"$SECRET"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
 JSON
+      # Every bucket is its own collection with its own volumes: small volumes, as many as the
+      # disk holds (the tests make a few dozen buckets; the default 8 volumes ran out).
       nohup weed server -ip=127.0.0.1 -ip.bind=127.0.0.1 -dir="$DATA/weed" -s3 -s3.port="$PORT" \
-        -s3.config="$DATA/s3.json" -master.port=9333 -volume.port=8081 -filer.port=8888 >"$LOG" 2>&1 &
+        -s3.config="$DATA/s3.json" -master.port=9333 -volume.port=8081 -filer.port=8888 \
+        -volume.max=0 -master.volumeSizeLimitMB=64 >"$LOG" 2>&1 &
       echo $! > "$PIDFILE"
     elif command -v rclone >/dev/null; then
       echo "SeaweedFS not found (brew install seaweedfs): using rclone serve s3, where multipart and policy tests fail." >&2
