@@ -5,6 +5,14 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-07
+
+### Changed
+- **The transfer ring sits over the line between the two panes** (the window's middle when one
+  side fills it), instead of drifting with the widths of the tabs around it.
+- **The transfers panel is frosted glass**, and the panes behind it fade under a light veil instead
+  of turning grey (solid surfaces when the system asks for less transparency).
+
 ## [0.5.8] - 2026-12-07
 
 ### Changed
