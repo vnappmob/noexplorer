@@ -182,17 +182,17 @@ function prepare(d: NonNullable<typeof drag>) {
 
 const RELEASED = "Let go before the drag could start: drag again, holding the button until it's over the other app";
 
-async function startDragOut(paths: string[]) {
+async function startDragOut(paths: string[], quiet = false) {
   try {
     await invoke("drag_out", { paths });
   } catch (e) {
-    if (/released/i.test(String(e))) toast(RELEASED, true);
+    if (/released/i.test(String(e))) !quiet && toast(RELEASED, true);
     else fail(e);
   }
 }
 
 /** The in-app drag left the window: hand it to the system so other apps can take the files. */
-async function dragOut() {
+async function dragOut(quiet = false) {
   const d = drag;
   if (!CAN_DRAG_OUT || !d?.active || d.out) return;
   d.out = true;
@@ -200,7 +200,10 @@ async function dragOut() {
   highlight(null);
   if (!d.from.isRemote) {
     endDrag();
-    return startDragOut(d.items.map((e) => e.key));
+    return startDragOut(
+      d.items.map((e) => e.key),
+      quiet,
+    );
   }
   prepare(d);
   if (!d.prep) {
@@ -213,7 +216,7 @@ async function dragOut() {
     // The button came up while downloading: nothing to drag now, but the files are ready next time.
     if (drag !== d) return toast("Downloaded: drag it out again, it starts at once now", true);
     endDrag();
-    await startDragOut(paths);
+    await startDragOut(paths, quiet);
   } catch (e) {
     if (drag === d) endDrag();
     fail(e);
@@ -293,8 +296,12 @@ function setupInternalDrag() {
     else if (!d.active && d.collapseTo >= 0) d.from.selectIndex(d.collapseTo);
   });
   // WebKit keeps sending moves past the window edge while the button is down; this covers it if not.
+  // Losing focus mid-drag is usually ⌘Tab with the button still held (Finder-style: hold, switch to
+  // the app to drop on): hand the files to the system instead of dropping the drag. `drag_out`
+  // refuses if the button is already up, and then the drag simply ends.
   window.addEventListener("blur", () => {
     if (drag?.over) crossLeave(drag);
+    if (drag?.active && !drag.out && CAN_DRAG_OUT) return void dragOut(true);
     if (!drag?.out) endDrag();
   });
 }

@@ -1158,6 +1158,9 @@ reused when the same items are dragged again. `drag-out` lines in the diagnostic
 start (item count, error) and how the session ended (operation), never paths. A full Finder-style
 session from the first pixel was considered and left for later: drops inside the app would then
 need an `NSDraggingDestination` of our own instead of the mouse-event drag (ADR-003).
+Later the same day: holding a drag and pressing ⌘Tab (Finder's way to reach a covered app) blurred
+the window, and the blur handler ended the drag. Now an active drag hands over to `drag_out` on blur
+instead; if the button is already up, `drag_out` refuses and the drag ends quietly.
 
 ## ADR-054: iPhone / iPad over the system's usbmuxd, with the `idevice` crate (experimental)
 
