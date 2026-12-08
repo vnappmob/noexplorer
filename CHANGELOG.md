@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-08
+
 ### Changed
 - **The gallery's strip is one row that scrolls sideways**, thumbnails only (the name is the tooltip), and a
   mouse wheel scrolls it too. Two edges resize the gallery: between the picture and its details (the details'
