@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-08
+
 ### Added
 - **Open an account in a new window** from the account menu (▾ on a remote tab): the window button at the end of an
   account's row, or <kbd>⌘</kbd><kbd>↵</kbd> on it. This window keeps its own account. The menu also has **Add view below** (⌘\).
