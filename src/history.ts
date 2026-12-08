@@ -9,7 +9,7 @@
 
 import { type Pane, paneHooks } from "./pane";
 
-type Spot = { scroll: number; selected: string[] };
+type Spot = { scroll: number; x: number; selected: string[] };
 /** `forward`: the folders Back came up out of, newest last (paths as `Pane.go` takes them), so
     Forward (a left swipe, ⌘], the mouse's forward button) goes back down. Any other move clears it. */
 type State = { spots: Map<string, Spot>; returning: string | null; forward: string[]; descending: string | null };
@@ -33,7 +33,7 @@ export function leaving(p: Pane) {
   const { spots } = state(p);
   const k = keyOf(p);
   spots.delete(k); // re-insert: the map's order is the forgetting order
-  spots.set(k, { scroll: p.list.scrollTop, selected: [...p.selected] });
+  spots.set(k, { scroll: p.list.scrollTop, x: p.list.scrollLeft, selected: [...p.selected] });
   if (spots.size > MAX) spots.delete(spots.keys().next().value!);
 }
 
@@ -58,6 +58,7 @@ export function visited(p: Pane) {
     p.selected = new Set(spot.selected.filter((k) => p.entries.some((e) => e.key === k)));
     p.paint();
     p.list.scrollTop = spot.scroll; // the virtualized list redraws on the scroll event
+    p.list.scrollLeft = spot.x; // the gallery's strip scrolls sideways
   }
   render(p);
 }

@@ -1823,22 +1823,91 @@ button:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
-/* Gallery (design ref K12): the chosen file big with its details, the folder's tiles in a strip below
-   (the same grid, one row tall). */
+/* Gallery (design ref K12): the chosen file big with its details, the folder's tiles in a strip below:
+   one row that scrolls sideways (pane.ts drawStrip), thumbnails only (the name is the tooltip). Two grips
+   resize it (gallery.ts): the info column's width and the strip's thumbnail size. */
 .stage {
   display: none;
 }
 .pane.gallery-mode .stage {
   flex: 1;
   min-height: 0;
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 13.5em;
+  grid-template-columns: minmax(0, 1fr) var(--info-w, 13.5em);
   border-block: 1px solid var(--line);
   container-type: inline-size;
 }
 .pane.gallery-mode .list {
   flex: none;
   height: var(--strip, calc(var(--fs) * 10));
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.pane.gallery-mode .list.grid .rows {
+  box-sizing: border-box;
+  grid-template-columns: repeat(var(--cols, 1), var(--cw));
+  padding-inline: 0 8px;
+}
+.pane.gallery-mode .row.cell {
+  height: calc(var(--cw) + 2px);
+}
+.pane.gallery-mode .row.cell .cname,
+.pane.gallery-mode .row.cell .csize {
+  display: none;
+}
+/* The grips: the info column's inner edge, and the stage's bottom edge (the strip grows upward). */
+.stage-grip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stage-grip.gx {
+  top: 0;
+  bottom: 0;
+  right: calc(var(--info-w, 13.5em) - 4px);
+  width: 8px;
+  cursor: col-resize;
+}
+.stage-grip.gy {
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 8px;
+  cursor: row-resize;
+}
+.stage-grip i {
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.stage-grip.gx i {
+  width: 4px;
+  height: 28px;
+}
+.stage-grip.gy i {
+  width: 28px;
+  height: 4px;
+}
+.stage:hover .stage-grip i {
+  opacity: 0.4;
+}
+.stage-grip:hover i,
+body.resizing-stage .stage-grip i {
+  opacity: 0.9;
+  background: var(--accent);
+}
+body.resizing-stage {
+  user-select: none;
+}
+body.resizing-stage.cols-resize {
+  cursor: col-resize;
+}
+body.resizing-stage.rows-resize {
+  cursor: row-resize;
 }
 .stage-media {
   min-width: 0;
@@ -1910,7 +1979,8 @@ button:focus-visible,
   .pane.gallery-mode .stage {
     grid-template-columns: minmax(0, 1fr);
   }
-  .stage-info {
+  .stage-info,
+  .stage-grip.gx {
     display: none;
   }
 }
@@ -1938,9 +2008,82 @@ button:focus-visible,
   padding: 4px 12px 8px;
   color: var(--muted);
 }
-.mi-slider input {
+/* Drawn by hand: WebKit's native range left its filled part behind while dragging (0.5.12). */
+.mi-track {
+  /* The fill ends under the thumb's center, which travels from 7 px to the width less 7 px. */
+  --fill: calc(7px + (100% - 14px) * var(--f, 0));
   flex: 1;
-  accent-color: var(--accent);
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
+.mi-track input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  outline: none; /* the thumb shows focus instead */
+  box-shadow: none !important;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.mi-track input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--fill), var(--line2, var(--line)) var(--fill));
+}
+.mi-track input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) var(--fill), var(--line2, var(--line)) var(--fill));
+}
+.mi-track input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--line2, rgba(0, 0, 0, 0.2)),
+    0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.mi-track input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--line2, rgba(0, 0, 0, 0.2)),
+    0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.mi-track input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 0 4px var(--accent-soft, rgba(10, 132, 255, 0.25));
+}
+/* One tick per size under the track, centered on where the thumb stops (7 px = half the thumb). */
+.mi-stops {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 14px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.mi-stops i {
+  width: 1px;
+  height: 4px;
+  background: var(--line2, var(--line));
 }
 .mi-slider svg {
   width: 13px;
@@ -2609,6 +2752,9 @@ body.hub-open #tabs {
   padding: 4px 0;
   background: transparent;
   box-shadow: none !important;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
 }
 
 /* command palette (⌘K, palette.ts) */
@@ -2633,6 +2779,9 @@ body.hub-open #tabs {
   font-size: calc(var(--fs) + 2px);
   background: transparent;
   box-shadow: none !important;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
   color: var(--fg);
 }
 #pal-list {
@@ -6550,6 +6699,9 @@ button.sy-endpick:hover {
   border: 0 !important;
   background: none !important;
   box-shadow: none !important;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
   outline: none;
   padding: 5px 0 !important;
   font-size: calc(var(--fs) + 1px);

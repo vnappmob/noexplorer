@@ -5,6 +5,20 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The gallery's strip is one row that scrolls sideways**, thumbnails only (the name is the tooltip), and a
+  mouse wheel scrolls it too. Two edges resize the gallery: between the picture and its details (the details'
+  width) and above the strip (its thumbnail size); double-click resets them, and each side remembers its own.
+- **Swipes in the gallery**: over the big picture a two-finger swipe goes up a level or back down, as in the
+  list; over the strip it only scrolls the strip.
+- **No swipe over the folder tree**: a sideways swipe there no longer goes up or back down a folder.
+- **Clicking the Add account tab** (a remote view with no account yet) opens Settings → Accounts at the provider
+  step; its ▾ still opens the account menu.
+
+### Fixed
+- **The tile size slider** (right-click on the List · Grid · Gallery switch) no longer leaves its blue fill behind
+  while you drag; it's drawn by the app now, with a mark for each of the four sizes.
+
 ## [0.5.12] - 2026-12-08
 
 ### Added

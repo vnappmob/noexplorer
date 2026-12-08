@@ -14,7 +14,7 @@
 
 import { closeMenu, openMenu, type MenuItem } from "./popover";
 import { active, closeView, local, MAX_VIEWS, remotes, setActive, switchTo } from "./panes";
-import { splitView } from "./settings";
+import { addAccount, splitView } from "./settings";
 import type { Pane } from "./pane";
 import { sideTree } from "./tree";
 import { copyPath } from "./palette";
@@ -182,6 +182,9 @@ function onClick(ev: MouseEvent) {
   if (!p) return;
   if (expanded && expanded !== p.kind) expand("");
   switchTo(p);
+  // A remote view with no account yet is the "Add account" tab: it opens Settings → Accounts at the
+  // provider step (design ref Q7). Its ▾ still opens the account menu, × still closes it.
+  if (p.isRemote && !p.profile() && !(ev.target as Element).closest(".tab-chev, .tab-x")) addAccount();
 }
 
 function onDblClick(ev: MouseEvent) {

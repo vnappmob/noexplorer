@@ -115,7 +115,7 @@ function render(filter: string) {
         if ("header" in m) return `<div class="mh">${esc(m.header)}</div>`;
         if ("slider" in m) {
           const sl = m.slider;
-          return `<div class="mh mi-slider-h">${esc(sl.label)}<span>${esc(sl.names[sl.value] ?? "")}</span></div><label class="mi-slider" data-i="${items.indexOf(m)}">${icon(sl.ends[0])}<input type="range" min="0" max="${sl.max}" step="1" value="${sl.value}" aria-label="${esc(sl.label)}" /><span class="big">${icon(sl.ends[1])}</span></label>${sl.hint ? `<div class="mi-hint">${esc(keys(sl.hint))}</div>` : ""}`;
+          return `<div class="mh mi-slider-h">${esc(sl.label)}<span>${esc(sl.names[sl.value] ?? "")}</span></div><label class="mi-slider" data-i="${items.indexOf(m)}">${icon(sl.ends[0])}<span class="mi-track" style="--f:${sl.value / sl.max}"><input type="range" min="0" max="${sl.max}" step="1" value="${sl.value}" aria-label="${esc(sl.label)}" /><span class="mi-stops">${"<i></i>".repeat(sl.max + 1)}</span></span><span class="big">${icon(sl.ends[1])}</span></label>${sl.hint ? `<div class="mi-hint">${esc(keys(sl.hint))}</div>` : ""}`;
         }
         const ico = m.icon
           ? `<span class="mi-ico ${m.iconClass ?? ""}"${m.iconStyle ? ` style="${esc(m.iconStyle)}"` : ""}>${icon(m.icon)}</span>`
@@ -165,6 +165,8 @@ export function setupPopover() {
     if (!m || !("slider" in m)) return;
     const v = Number(t.value);
     m.slider.value = v;
+    // WebKit's own range doesn't repaint its filled part while dragging inside the menu: we draw it.
+    t.parentElement?.style.setProperty("--f", String(v / m.slider.max));
     m.slider.set(v);
     const name = row!.previousElementSibling?.querySelector("span");
     if (name) name.textContent = m.slider.names[v] ?? "";

@@ -963,7 +963,7 @@ export async function loadBuckets(v: Pane, resetScroll = false) {
   const t = ++v.token;
   const p = v.profile();
   renderPickers(v); // the chip shows the new account right away
-  if (resetScroll) v.list.scrollTop = 0;
+  if (resetScroll) v.list.scrollTop = v.list.scrollLeft = 0;
   if (!p) return void (useBuckets(v, []), v.load());
   const fetch = invoke<BucketInfo[]>("list_buckets", { account: v.account });
   const cached = knownBuckets.get(v.account);

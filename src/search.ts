@@ -55,7 +55,7 @@ export async function startSearch(p: Pane, raw: string) {
   panes.set(id, p);
   p.entries = [];
   p.selected.clear();
-  p.list.scrollTop = 0;
+  p.list.scrollTop = p.list.scrollLeft = 0;
   drawBar(p);
   p.render();
 }

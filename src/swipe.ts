@@ -1,13 +1,14 @@
 // Two-finger swipes on a trackpad: the sideways wheel events a swipe sends, turned into one step
 // back or forward, with a round arrow at that edge that fills as you swipe (as browsers show it).
-// Used by the panes (up a level / back down) and the preview (previous / next file), each behind
-// its own setting (General → Gestures, off by default).
+// Used by the panes (up a level / back down) and the preview (previous / next file), each behind its
+// own setting (General → Gestures, off by default). Never over a folder tree, nor over the gallery's
+// strip, which scrolls sideways itself (design ref K12, 2026-12-08).
 //
 // One listener on the window, and the zone is picked by where the pointer is, not by the event's
 // target: a step replaces what was under the pointer (the rows, the picture), and WebKit kept
-// sending the next swipe to the removed element until the pointer moved. The zone is the one that
-// holds the topmost element there (the preview covers the panes). One step per swipe: the fingers'
-// later movement and the momentum after them are ignored. A new swipe is told apart by a pause in
+// sending the next swipe to the removed element until the pointer moved. The zone is the innermost
+// one that holds the topmost element there (the preview covers the panes). One step per swipe: the
+// fingers' later movement and the momentum after them are ignored. A new swipe is told apart by a pause in
 // the events (touching the pad stops the momentum) or by deltas growing again after the momentum
 // had nearly died out. Something under the pointer that scrolls sideways itself (a wide table, a
 // text line) takes the scroll first.
@@ -54,10 +55,15 @@ export function bindSwipe(el: HTMLElement, o: SwipeOpts) {
   if (zones.length === 1) window.addEventListener("wheel", onWheel, { passive: true, capture: true });
 }
 
-/** The zone holding the topmost element under the point (a fresh hit test, not the event's target). */
+/** The innermost zone holding the topmost element under the point (a fresh hit test, not the event's
+ *  target). Zones nest: a pane's list (off over the gallery's strip) and its folder tree (never on)
+ *  inside the pane, so a swipe there does nothing even where the pane would take it. */
 function zoneAt(x: number, y: number) {
-  const hit = document.elementFromPoint(x, y);
-  return (hit && zones.find((z) => z.el.contains(hit))) || null;
+  for (let n = document.elementFromPoint(x, y); n; n = n.parentElement) {
+    const z = zones.find((z) => z.el === n);
+    if (z) return z;
+  }
+  return null;
 }
 
 function reset() {

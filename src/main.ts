@@ -3,7 +3,7 @@
 
 import { bindStar, renderStar } from "./favorites";
 import { back, bindBack, canBack, canForward, forward, leaving, visited } from "./history";
-import { bindSwipe } from "./swipe";
+import { bindSwipe, type SwipeOpts } from "./swipe";
 import { bindZoom, zoomed } from "./zoom";
 import { bindTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
@@ -197,11 +197,16 @@ function bindPane(p: Pane) {
   bindStar(p);
   bindBack(p);
   // Swipe right: up a level; left: back down where Back came from (General → Gestures).
-  bindSwipe(p.el, {
+  // Never over the folder tree, nor over the gallery's strip, which scrolls sideways itself; the gallery's
+  // big picture swipes folders like the rest of the pane (design ref K12, 2026-12-08).
+  const folders: SwipeOpts = {
     on: () => app.settings.general.swipe_folders,
     can: (d) => (d < 0 ? canBack(p) : canForward(p)),
     go: (d) => (d < 0 ? back(p) : forward(p)),
-  });
+  };
+  bindSwipe(p.el, folders);
+  bindSwipe(p.list, { ...folders, on: () => folders.on() && !p.isGallery });
+  bindSwipe(p.q(".side-tree"), { on: () => false, can: () => false, go: () => {} });
   // List · Grid · Gallery: a three-button switch in the line's tools; right-click for the tile size (K12).
   bindViews(p);
   const filter = p.q<HTMLInputElement>(".filter");

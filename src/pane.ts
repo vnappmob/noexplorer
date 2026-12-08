@@ -20,6 +20,10 @@ const OVERSCAN = 15;
 const GRID_OVERSCAN = 3;
 /** Grid tile sizes in text sizes: Small · Medium · Large · Extra large = 96 · 132 · 180 · 256 px at 14 px. */
 const TILE_K = [6.86, 9.4, 12.86, 18.3];
+/** Gallery strip: a thumbnail's size in px, its range and default (design ref K12, resizable). */
+export const STRIP = { min: 36, max: 120, def: 64 };
+/** Gallery strip: tiles kept in the DOM beyond each edge. */
+const STRIP_OVERSCAN = 8;
 export const TILE_NAMES = ["Small", "Medium", "Large", "Extra large"];
 export type ViewMode = "list" | "grid" | "gallery";
 
@@ -174,6 +178,8 @@ export class Pane {
   mode: ViewMode;
   /** Grid tile size, 0..3 = Small, Medium, Large, Extra large (per pane kind). */
   tile: number;
+  /** Gallery: the strip's thumbnail size in px (per pane kind, dragged in gallery.ts). */
+  stripPx: number;
   /** Grid view: tiles per row and a column's width in px (measured in `drawGrid`). */
   cols = 1;
   private cw = 0;
@@ -201,6 +207,7 @@ export class Pane {
     const m = store.get(`${kind}.view`);
     this.mode = m === "grid" || m === "gallery" ? m : "list";
     this.tile = Math.max(0, Math.min(3, Number(store.get(`${kind}.tile`) ?? 1) || 0));
+    this.stripPx = clampStrip(Number(store.get(`${kind}.strip`)) || STRIP.def);
     this.sortBy = (store.get(`${kind}.sortBy`) as SortBy) || "name";
     this.sortDir = store.get(`${kind}.sortDir`) === "desc" ? -1 : 1;
     // Called straight from the events (no rAF: it pauses in covered windows); drawRows returns
@@ -252,6 +259,19 @@ export class Pane {
     if (this.mode !== "grid") return this.setMode("grid");
     this.rowH = 0;
     this.applyMode();
+    this.drawRows(true);
+    const i = this.cursor();
+    if (i >= 0) this.reveal(i);
+  }
+
+  /** Gallery: the strip's thumbnail size in px; `save` keeps it (false while dragging). */
+  setStrip(px: number, save = true) {
+    px = clampStrip(px);
+    if (save) store.set(`${this.kind}.strip`, String(px));
+    if (px === this.stripPx) return;
+    this.stripPx = px;
+    if (!this.isGallery) return;
+    this.rowH = 0;
     this.drawRows(true);
     const i = this.cursor();
     if (i >= 0) this.reveal(i);
@@ -506,7 +526,7 @@ export class Pane {
     if (noteLeaving) paneHooks.leaving(this);
     this.cwd = path;
     this.q<HTMLInputElement>(".filter").value = "";
-    this.list.scrollTop = 0;
+    this.list.scrollTop = this.list.scrollLeft = 0;
     return this.load(keepSelection);
   }
 
@@ -705,11 +725,14 @@ export class Pane {
     } else {
       // Keep the scroll position (re-sorts, refreshes, sizes arriving); go() resets it itself.
       const keep = this.list.scrollTop;
+      const keepX = this.list.scrollLeft;
       this.list.innerHTML = `<div class="rows"></div>`;
       this.rowsEl = this.list.firstElementChild as HTMLElement;
-      if (this.rowH) this.rowsEl.style.height = `${this.view.length * this.rowH}px`;
+      if (this.rowH && !this.isGallery) this.rowsEl.style.height = `${this.view.length * this.rowH}px`;
       this.list.scrollTop = keep;
       this.drawRows(true);
+      // Gallery: `.rows` has its width now, so the strip can go back to where it was.
+      if (this.isGallery && keepX) ((this.list.scrollLeft = keepX), this.drawRows());
     }
     this.updateStatus();
     this.el.dispatchEvent(new Event("panechange", { bubbles: true }));
@@ -779,7 +802,7 @@ export class Pane {
     const e = this.view[i];
     const k = e.dir ? "" : kindOf(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
-    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}>
+    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
       <span class="tile">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[k])}</span>
       <span class="cname" title="${esc(e.name)}">${esc(e.name)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>
@@ -788,22 +811,18 @@ export class Pane {
 
   /** Grid view: like `drawRows`, by rows of `cols` tiles. */
   private drawGrid(force: boolean) {
+    if (this.isGallery) return this.drawStrip(force);
     const box = this.rowsEl!;
     const n = this.view.length;
+    box.style.width = box.style.paddingLeft = "";
     // The smallest tile width: the text size times the tile size (`--cell` in styles.css says the same).
     const fs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || 14;
-    const cell = fs * TILE_K[this.isGallery ? 0 : this.tile];
+    const cell = fs * TILE_K[this.tile];
     // Tiles fill `.rows` minus its 8 px inline padding; each column is as wide as the tiles are tall.
     const inner = Math.max(cell, box.clientWidth - 16);
     const cols = Math.max(1, Math.floor(inner / cell));
     const cw = Math.floor((inner / cols) * 10) / 10;
-    if (cols !== this.cols) {
-      this.cols = cols;
-      force = true;
-      // Gallery: the strip keeps showing the chosen file's row when the columns change.
-      const i = this.isGallery && this.rowH ? this.cursor() : -1;
-      if (i >= 0) queueMicrotask(() => this.reveal(i));
-    }
+    if (cols !== this.cols) ((this.cols = cols), (force = true));
     if (cw !== this.cw) ((this.cw = cw), (this.rowH = 0));
     box.style.setProperty("--cols", String(cols));
     box.style.setProperty("--cw", `${cw}px`);
@@ -811,8 +830,6 @@ export class Pane {
       box.innerHTML = this.cellHtml(0);
       this.rowH = box.firstElementChild!.getBoundingClientRect().height || cell;
       force = true;
-      // Gallery: the strip is one row of tiles tall.
-      if (this.isGallery) this.list.style.setProperty("--strip", `${Math.ceil(this.rowH + box.offsetTop + 20)}px`);
     }
     const h = this.rowH;
     const rows = Math.ceil(n / cols);
@@ -826,6 +843,45 @@ export class Pane {
     this.win = [a, b];
     box.style.height = `${rows * h}px`;
     box.style.paddingTop = `${(a / cols) * h}px`;
+    let html = "";
+    for (let i = a; i < b; i++) html += this.cellHtml(i);
+    box.innerHTML = html;
+    paneHooks.drawn(this);
+  }
+
+  /** Gallery: the folder's tiles in one row that scrolls sideways (design ref K12, 2026-12-08), only
+   * the tiles near the visible part in the DOM, like `drawRows`. `.rows` is as wide as all of them;
+   * its left padding stands for the tiles before the window. Tiles are `stripPx` + the cell's padding. */
+  private drawStrip(force: boolean) {
+    const box = this.rowsEl!;
+    const n = this.view.length;
+    const l = this.list;
+    const cw = this.stripPx + 12;
+    if (cw !== this.cw) ((this.cw = cw), (this.rowH = 0));
+    this.cols = 1; // ↑ ↓ step one file, like ← →
+    box.style.setProperty("--cw", `${cw}px`);
+    box.style.height = box.style.paddingTop = "";
+    if (!this.rowH) {
+      box.style.setProperty("--cols", "1");
+      box.innerHTML = this.cellHtml(0);
+      this.rowH = box.firstElementChild!.getBoundingClientRect().height || cw;
+      force = true;
+      // One row tall, plus room for a scrollbar that doesn't overlay.
+      l.style.setProperty(
+        "--strip",
+        `${Math.ceil(this.rowH + box.offsetTop + (l.offsetHeight - l.clientHeight) + 6)}px`,
+      );
+    }
+    this.boxTop = box.offsetTop;
+    const first = Math.max(0, Math.floor((l.scrollLeft - 8) / cw));
+    const end = Math.min(n, Math.ceil((l.scrollLeft + l.clientWidth) / cw));
+    if (!force && first >= this.win[0] && end <= this.win[1]) return;
+    const a = Math.max(0, first - STRIP_OVERSCAN);
+    const b = Math.min(n, end + STRIP_OVERSCAN);
+    this.win = [a, b];
+    box.style.width = `${n * cw + 16}px`;
+    box.style.paddingLeft = `${8 + a * cw}px`;
+    box.style.setProperty("--cols", String(Math.max(1, b - a)));
     let html = "";
     for (let i = a; i < b; i++) html += this.cellHtml(i);
     box.innerHTML = html;
@@ -862,6 +918,12 @@ export class Pane {
   /** The view indexes on screen now and the one in the middle, without touching layout (thumbs.ts
    * ranks loads by it on every finished one). */
   onScreen(): { first: number; last: number; mid: number } {
+    if (this.isGallery) {
+      const w = this.cw || 1;
+      const first = Math.max(0, Math.floor((this.list.scrollLeft - 8) / w));
+      const last = Math.ceil((this.list.scrollLeft + this.list.clientWidth) / w) - 1;
+      return { first, last, mid: (first + last) / 2 };
+    }
     const h = this.rowH || 1;
     const per = this.isGrid ? this.cols : 1;
     const top = this.list.scrollTop - this.boxTop;
@@ -874,10 +936,16 @@ export class Pane {
   private reveal(i: number) {
     if (!this.rowsEl || !this.rowH) return;
     const l = this.list;
+    if (this.isGallery) {
+      // The strip scrolls sideways just enough to show the tile, with a little of the next one.
+      const x = 8 + i * this.cw;
+      const pad = this.cw / 2;
+      if (x - pad < l.scrollLeft) l.scrollLeft = x - pad;
+      else if (x + this.cw + pad > l.scrollLeft + l.clientWidth) l.scrollLeft = x + this.cw + pad - l.clientWidth;
+      return this.drawRows();
+    }
     const top = this.rowsEl.offsetTop + (this.isGrid ? Math.floor(i / this.cols) : i) * this.rowH;
-    // Gallery: the strip shows exactly the chosen file's row.
-    if (this.isGallery) l.scrollTop = top;
-    else if (top < l.scrollTop) l.scrollTop = top;
+    if (top < l.scrollTop) l.scrollTop = top;
     else if (top + this.rowH > l.scrollTop + l.clientHeight) l.scrollTop = top + this.rowH - l.clientHeight;
     this.drawRows();
   }
@@ -889,6 +957,15 @@ export class Pane {
     const n = this.view.length;
     const h = this.rowH;
     if (!box || !h || !n) return [];
+    if (this.isGallery) {
+      // One row: what the box spans sideways, if it reaches the row at all.
+      if (y1 < box.offsetTop || y0 > box.offsetTop + h) return [];
+      const c0 = Math.max(0, Math.floor((x0 - 8) / this.cw));
+      const c1 = Math.min(n - 1, Math.ceil((x1 - 8) / this.cw) - 1);
+      const out: number[] = [];
+      for (let c = c0; c <= c1; c++) out.push(c);
+      return out;
+    }
     const rows = this.isGrid ? Math.ceil(n / this.cols) : n;
     const r0 = Math.max(0, Math.floor((y0 - box.offsetTop) / h));
     const r1 = Math.min(rows - 1, Math.ceil((y1 - box.offsetTop) / h) - 1);
@@ -1045,3 +1122,5 @@ function deniedMessage(path: string, e: unknown) {
     : "the folder's permissions";
   return `Can't open “${name}”: the system didn't allow it. Check ${where}. (${String(e)})`;
 }
+
+const clampStrip = (px: number) => Math.round(Math.max(STRIP.min, Math.min(STRIP.max, px)));
