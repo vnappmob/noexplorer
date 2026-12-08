@@ -26,6 +26,8 @@ export type MenuItem =
       sub?: string;
       /** Icon name from icons.ts, shown in a tinted square. */
       icon?: string;
+      /** A picture instead of the icon (a folder's cover in the gallery's folder menu); a trusted URL. */
+      img?: string;
       /** Extra classes for the icon square (e.g. "acct-ico"). */
       iconClass?: string;
       /** Inline CSS variables for the icon square (an account's color, colors.ts). */
@@ -117,9 +119,11 @@ function render(filter: string) {
           const sl = m.slider;
           return `<div class="mh mi-slider-h">${esc(sl.label)}<span>${esc(sl.names[sl.value] ?? "")}</span></div><label class="mi-slider" data-i="${items.indexOf(m)}">${icon(sl.ends[0])}<span class="mi-track" style="--f:${sl.value / sl.max}"><input type="range" min="0" max="${sl.max}" step="1" value="${sl.value}" aria-label="${esc(sl.label)}" /><span class="mi-stops">${"<i></i>".repeat(sl.max + 1)}</span></span><span class="big">${icon(sl.ends[1])}</span></label>${sl.hint ? `<div class="mi-hint">${esc(keys(sl.hint))}</div>` : ""}`;
         }
-        const ico = m.icon
-          ? `<span class="mi-ico ${m.iconClass ?? ""}"${m.iconStyle ? ` style="${esc(m.iconStyle)}"` : ""}>${icon(m.icon)}</span>`
-          : "";
+        const ico = m.img
+          ? `<span class="mi-ico mi-cover"><img src="${esc(m.img)}" alt="" draggable="false" /></span>`
+          : m.icon
+            ? `<span class="mi-ico ${m.iconClass ?? ""}"${m.iconStyle ? ` style="${esc(m.iconStyle)}"` : ""}>${icon(m.icon)}</span>`
+            : "";
         const sub = m.sub ? `<span class="mi-sub">${esc(m.sub)}</span>` : "";
         const meter =
           m.meter !== undefined

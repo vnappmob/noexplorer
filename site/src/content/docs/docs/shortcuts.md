@@ -29,6 +29,8 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | <kbd>⌃ Tab</kbd> · <kbd>⌃ ⇧ Tab</kbd> · <kbd>⌘ 1</kbd>…<kbd>⌘ 9</kbd> | Next · previous · that tab on this computer's side (<kbd>⌘ 9</kbd> = the last) |
 | <kbd>⌘ ⇧ T</kbd> | Reopen the last closed tab |
 | <kbd>⌥ ⌘ 1</kbd> · <kbd>⌥ ⌘ 2</kbd> · <kbd>⌥ ⌘ 3</kbd> | List · Grid · Gallery view (right-click the switch for the tile size) |
+| <kbd>⌥ ←</kbd> · <kbd>⌥ →</kbd> · <kbd>⌥ ↑</kbd> · <kbd>⌥ ↓</kbd> | In the gallery: the folder beside, up a level, the first subfolder |
+| <kbd>I</kbd> | In the gallery: show or hide the details |
 | <kbd>⌘ +</kbd> · <kbd>⌘ −</kbd> | Bigger · smaller grid tiles (or pinch on a trackpad) |
 | <kbd>⌘ N</kbd> | New window |
 | <kbd>⌘ F</kbd> | Filter the current folder; <kbd>↵</kbd> in the box searches all subfolders |

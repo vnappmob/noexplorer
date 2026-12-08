@@ -8,7 +8,7 @@ import { copyPath, editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
 import { back, forward } from "./history";
 import { zoomStep } from "./zoom";
-import { stepTile } from "./gallery";
+import { navKey, stepTile, toggleDetails } from "./gallery";
 import { $, IS_MAC } from "./util";
 import { newWindow } from "./windows";
 import { expand, type Side } from "./tabs";
@@ -69,6 +69,11 @@ function onKey(ev: KeyboardEvent) {
   // ⌥⌘1 / 2 / 3: List, Grid, Gallery (K12; ⌘1–9 are the tabs). ⌘+ / ⌘− change the grid's tile size.
   if (mod && ev.altKey && !inInput && /^Digit[123]$/.test(ev.code))
     return (ev.preventDefault(), active.setMode((["list", "grid", "gallery"] as const)[+ev.code.slice(5) - 1]));
+  // Gallery: ⌥← ⌥→ the folder before / after, ⌥↑ up, ⌥↓ the first folder inside; I shows the details.
+  if (active.isGallery && ev.altKey && !mod && !ev.shiftKey && !inInput && ev.key.startsWith("Arrow"))
+    return (ev.preventDefault(), navKey(active, ev.key));
+  if (active.isGallery && !mod && !ev.altKey && !inInput && ev.code === "KeyI")
+    return (ev.preventDefault(), toggleDetails(active));
   if (mod && !inInput && active.mode === "grid" && (ev.key === "=" || ev.key === "+" || ev.key === "-"))
     return (ev.preventDefault(), stepTile(active, ev.key === "-" ? -1 : 1));
   if (ev.key === "Tab" && !inInput) return (ev.preventDefault(), cyclePane(ev.shiftKey));

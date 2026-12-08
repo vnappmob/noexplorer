@@ -173,6 +173,8 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘[` | Up a level, back to the folder as you left it |
 | `⌘]` | Back down into the folder you came up out of |
 | `⌥⌘1` · `⌥⌘2` · `⌥⌘3` | List · Grid · Gallery view (right-click the switch for the tile size) |
+| `⌥←` · `⌥→` · `⌥↑` · `⌥↓` | In the gallery: the folder beside, up a level, the first subfolder |
+| `I` | In the gallery: show or hide the details |
 | `⌘+` · `⌘−` | Bigger · smaller grid tiles (or pinch on a trackpad) |
 | `⌘N` | New window |
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |

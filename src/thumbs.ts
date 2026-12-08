@@ -71,6 +71,12 @@ function thumbUrl(p: Pane, e: Item, kind: "image" | "video"): string | null {
   return `${NXR}/~thumb/${q(acct)}/${q(container)}/${q(e.key)}?${e.size}-${e.modified ?? 0}`;
 }
 
+/** A picture's or video's thumbnail URL for covers elsewhere (the gallery's folder bar), or null. */
+export function coverUrl(p: Pane, e: Item): string | null {
+  const k = kindOf(e.name);
+  return k === "image" || k === "video" ? thumbUrl(p, e, k) : null;
+}
+
 const idOf = (p: Pane, e: Item) =>
   `${p.isRemote ? p.account : "~local"}|${p.bucket}|${e.key}|${e.size}|${e.modified ?? ""}`;
 

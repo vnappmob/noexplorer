@@ -4,7 +4,7 @@
 import { invoke } from "./ipc";
 import { mark, watchScroll } from "./perf";
 import { cachedOrDisk, list as listRemote, prefetch, sigOf } from "./listcache";
-import { driveIcon, driveSpace, KIND_ICON, kindOf, placeOf } from "./files";
+import { driveIcon, driveSpace, isMedia, KIND_ICON, kindOf, placeOf } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
@@ -185,6 +185,8 @@ export class Pane {
   private cw = 0;
   /** Gallery: the big picture and details above the strip of tiles (gallery.ts fills it). */
   stage: HTMLElement | null = null;
+  /** Gallery: files of this folder it leaves out (not pictures or videos), for the column header. */
+  hiddenByGallery = 0;
   /** Keys being deleted in the background: shown dimmed until the job ends (actions.ts). */
   pending = new Set<string>();
   /** Bumped on every account switch, so a slow answer for the previous account is dropped. */
@@ -689,7 +691,10 @@ export class Pane {
   private renderNow() {
     // Search results are already the matches: the box holds the query, not a filter.
     const q = this.search ? "" : this.q<HTMLInputElement>(".filter").value.trim().toLowerCase();
-    this.view = this.entries.filter((e) => !q || e.name.toLowerCase().includes(q));
+    // The gallery shows pictures and videos only (design ref K12, 2026-12-08); folders are reached
+    // through the tree or the gallery's folder bar (gallerynav.ts).
+    this.view = this.entries.filter((e) => (!q || e.name.toLowerCase().includes(q)) && (!this.isGallery || isMedia(e)));
+    this.hiddenByGallery = this.isGallery ? this.entries.filter((e) => !e.dir && !isMedia(e)).length : 0;
     const { sortBy, sortDir } = this;
     this.order(this.view);
     this.el.querySelectorAll<HTMLElement>(".cols span").forEach((s) => {
@@ -698,6 +703,11 @@ export class Pane {
 
     this.rowsEl = null;
     const n = this.isRemote ? this.notice : null;
+    // Gallery of a folder with no pictures: the stage shows its folders instead, the strip goes.
+    this.el.classList.toggle(
+      "gallery-empty",
+      this.isGallery && !n && !this.search && !q && !this.view.length && this.entries.length > 0,
+    );
     const p = this.isRemote ? this.profile() : null;
     if (n && p) {
       const host =
@@ -1022,7 +1032,8 @@ export class Pane {
         ? "Size of the selection. Click to count the selected folders."
         : "Size of the selection";
     } else {
-      html = `· ${esc(plural(n, "item"))}`;
+      html = `· ${esc(plural(n, this.isGallery ? "picture" : "item"))}`;
+      if (this.hiddenByGallery) html += ` <i class="hid">+${this.hiddenByGallery.toLocaleString()} in List</i>`;
       const t = this.total;
       const files = this.view.reduce((s, e) => s + (e.dir ? 0 : e.size), 0);
       const dirs = this.view.filter((e) => e.dir);

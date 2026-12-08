@@ -1,15 +1,17 @@
 // Ways to look at a folder (design ref K12): the List · Grid · Gallery switch in each pane's line, its
 // right-click menu (the view and the grid's tile size), tile size from ⌘+ ⌘− and a trackpad pinch, and the
 // gallery's stage: the chosen file big with its details above the folder's tiles, a strip that scrolls
-// sideways (pane.ts draws it). The stage has two grips (the info column's width, the strip's size, both
-// per side). A swipe over the stage goes up / back down a folder like anywhere in the pane; over the strip
-// it only scrolls (main.ts).
+// sideways (pane.ts draws it), pictures and videos only. The stage has two grips (the details column's
+// width, the strip's size, both per side); the details column shows when a side is expanded and hides when
+// the panes are side by side, each changeable (ⓘ, I, the view menu). Folders: gallerynav.ts. A swipe over
+// the stage goes up / back down a folder like anywhere in the pane; over the strip it only scrolls (main.ts).
 
 import { invoke } from "./ipc";
 import { openPreview } from "./preview";
 import { KIND_ICON, kindOf, localSrc } from "./files";
 import { icon } from "./icons";
 import { openMenu, type MenuItem } from "./popover";
+import { folderCards, navKey, openFolderMenu, renderBar } from "./gallerynav";
 import { STRIP, TILE_NAMES, type Pane, type ViewMode } from "./pane";
 import type { Item } from "./types";
 import { esc, fmtDate, fmtSize, keys, store } from "./util";
@@ -48,6 +50,30 @@ function bindStrip(p: Pane) {
   );
 }
 
+/* ---------- details: shown expanded, hidden side by side ---------- */
+
+/** Kept per side and per layout: expanded ("x") or side by side ("s"). */
+const detailsKey = (p: Pane) => `${p.kind}.details.${p.el.classList.contains("expanded") ? "x" : "s"}`;
+
+export function detailsOn(p: Pane) {
+  const v = store.get(detailsKey(p));
+  return v === null || v === "" ? p.el.classList.contains("expanded") : v === "1";
+}
+
+/** The pane's class and the bar's ⓘ follow the setting (also after a side is expanded, tabs.ts). */
+export function applyDetails(p: Pane) {
+  p.el.classList.toggle("no-details", p.isGallery && !detailsOn(p));
+  if (p.isGallery) onSelection(p);
+}
+
+export function toggleDetails(p: Pane) {
+  if (!p.isGallery) return;
+  store.set(detailsKey(p), detailsOn(p) ? "0" : "1");
+  applyDetails(p);
+}
+
+export { navKey };
+
 /* ---------- the stage's grips ---------- */
 
 /** The info column's width in px: its range and the key it's kept under (per side). */
@@ -55,6 +81,7 @@ const INFO = { min: 150, max: 360 };
 const infoKey = (p: Pane) => `${p.kind}.galleryInfo`;
 
 const grips = new WeakMap<Pane, HTMLElement[]>();
+const bars = new WeakMap<Pane, HTMLElement>();
 
 /** Sets the info column's width (`undefined`: back to the default). */
 function setInfo(p: Pane, w: number | undefined) {
@@ -74,6 +101,27 @@ function setupStage(p: Pane) {
     g.innerHTML = "<i></i>";
     return g;
   };
+  // The folder bar above the stage (gallerynav.ts): its buttons go to folders, ▾ opens the menu.
+  const bar = document.createElement("div");
+  bar.className = "gnav";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Folders");
+  p.stage!.before(bar);
+  bars.set(p, bar);
+  bar.addEventListener("click", (ev) => {
+    const t = ev.target as HTMLElement;
+    const go = t.closest<HTMLElement>("[data-go]");
+    if (go) return void p.go(go.dataset.go!);
+    if (t.closest(".gn-here, .gn-more")) return openFolderMenu(p, bar.querySelector<HTMLElement>(".gn-here")!);
+    if (t.closest(".gn-info")) toggleDetails(p);
+  });
+  // The stage's folder covers (a folder with no pictures) and its "View as List".
+  p.stage!.addEventListener("click", (ev) => {
+    const t = ev.target as HTMLElement;
+    const go = t.closest<HTMLElement>(".gcard[data-go]");
+    if (go) return void p.go(go.dataset.go!);
+    if (t.closest("[data-list]")) p.setMode("list");
+  });
   const gx = make("gx", "Drag to resize the details · double-click to reset");
   const gy = make("gy", "Drag to resize the strip · double-click to reset");
   grips.set(p, [gx, gy]);
@@ -140,6 +188,12 @@ export function openViewMenu(p: Pane, anchor: HTMLElement) {
       row("list", "List", "list"),
       row("grid", "Grid", "grid"),
       row("gallery", "Gallery", "gallery"),
+      ...(p.isGallery
+        ? [
+            { sep: true } as MenuItem,
+            { label: "Show details", icon: "info", badge: "I", checked: detailsOn(p), run: () => toggleDetails(p) },
+          ]
+        : []),
       { sep: true },
       {
         slider: {
@@ -205,6 +259,8 @@ const timers = new WeakMap<Pane, number>();
 export function onSelection(p: Pane) {
   if (!p.isGallery || !p.stage) return;
   setupStage(p);
+  p.el.classList.toggle("no-details", !detailsOn(p));
+  renderBar(p, bars.get(p)!, detailsOn(p));
   clearTimeout(timers.get(p));
   timers.set(
     p,
@@ -221,14 +277,12 @@ function chosen(p: Pane): Item | undefined {
 async function draw(p: Pane) {
   const stage = p.stage!;
   const e = chosen(p);
-  const id = e ? `${p.account}|${p.bucket}|${e.key}` : "";
+  const id = e ? `${p.account}|${p.bucket}|${e.key}` : `~${p.account}|${p.bucket}|${p.cwd}|${p.entries.length}`;
   if (stage.dataset.id === id && stage.childElementCount) return;
   stage.dataset.id = id;
-  if (!e) {
-    stage.innerHTML = `<div class="stage-media"><span class="stage-ico">${icon("folder")}</span></div><div class="stage-info"><span class="hint">This folder is empty</span></div>`;
-    stage.append(...(grips.get(p) ?? []));
-    return;
-  }
+  stage.classList.toggle("folders", !e);
+  // No pictures here: the folders inside as covers to open (gallerynav.ts).
+  if (!e) return folderCards(p, stage);
   const k = e.dir ? "dir" : kindOf(e.name);
   const i = p.view.indexOf(e);
   // The tile's thumbnail shows at once; a picture's full size replaces it when it arrives.
@@ -249,7 +303,9 @@ async function draw(p: Pane) {
       : [["Size", fmtSize(e.size)] as [string, string]]),
     ...(e.modified ? [["Modified", fmtDate(e.modified)] as [string, string]] : []),
   ];
-  stage.innerHTML = `<div class="stage-media" title="${e.dir ? "Double-click to open" : "Double-click or Space to preview"}">${media}</div>
+  // With the details hidden (side by side), one line on the picture says what it is.
+  const cap = `<span class="stage-cap">${esc(e.name)} · ${esc(fmtSize(e.size))}<span class="dim"></span></span>`;
+  stage.innerHTML = `<div class="stage-media" title="${e.dir ? "Double-click to open" : "Double-click or Space to preview"}">${media}${cap}</div>
     <div class="stage-info"><b>${esc(e.name)}</b><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
     <span class="hint">${e.dir ? "Enter opens it" : "Space: preview · Enter: open"}</span></div>`;
   stage.append(...(grips.get(p) ?? []));
@@ -264,11 +320,11 @@ async function draw(p: Pane) {
     img.alt = "";
     img.onload = () => {
       if (stage.dataset.id !== id) return;
-      const box = stage.querySelector(".stage-media");
-      box?.replaceChildren(img);
-      stage
-        .querySelector("dl")
-        ?.insertAdjacentHTML("beforeend", `<dt>Dimensions</dt><dd>${img.naturalWidth} × ${img.naturalHeight}</dd>`);
+      stage.querySelector(".stage-media")?.querySelector("img, .stage-ico")?.replaceWith(img);
+      const dim = `${img.naturalWidth} × ${img.naturalHeight}`;
+      stage.querySelector("dl")?.insertAdjacentHTML("beforeend", `<dt>Dimensions</dt><dd>${dim}</dd>`);
+      const d = stage.querySelector(".stage-cap .dim");
+      if (d) d.textContent = ` · ${dim}`;
     };
     img.src = url;
   } catch {

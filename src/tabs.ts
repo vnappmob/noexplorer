@@ -17,6 +17,7 @@ import { active, closeView, local, MAX_VIEWS, remotes, setActive, switchTo } fro
 import { addAccount, splitView } from "./settings";
 import type { Pane } from "./pane";
 import { sideTree } from "./tree";
+import { applyDetails } from "./gallery";
 import { copyPath } from "./palette";
 import { $, store, wkey } from "./util";
 import { newWindow } from "./windows";
@@ -111,6 +112,7 @@ function applyTree(p: Pane) {
   grip(p).hidden = !on;
   if (on) sideTree(p, aside);
   p.fitCrumbs();
+  applyDetails(p); // the gallery's details: shown expanded, hidden side by side (gallery.ts)
 }
 
 // The tree's width: drag the grip on its inner edge (180–400 px), double-click for the default.

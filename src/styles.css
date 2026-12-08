@@ -1271,6 +1271,11 @@ body.resizing-tree * {
 .cols .count .tot.stale {
   opacity: 0.55;
 }
+/* Gallery: files it leaves out (not pictures or videos). */
+.cols .count .hid {
+  color: var(--muted);
+  opacity: 0.8;
+}
 .cols .count .sig {
   flex: none;
   color: var(--fg2);
@@ -1975,6 +1980,247 @@ body.resizing-stage.rows-resize {
   color: var(--muted);
   font-size: var(--fs-xs);
 }
+/* Details hidden (side by side by default): the picture takes the stage, one line says what it is. */
+.stage-cap {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.pane.no-details .stage-cap {
+  display: block;
+}
+.pane.no-details.gallery-mode .stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pane.no-details .stage-info,
+.pane.no-details .stage-grip.gx {
+  display: none;
+}
+
+/* The gallery's folder bar (gallerynav.ts): only side by side; an expanded side has its folder tree. */
+.gnav {
+  display: none;
+}
+.pane.gallery-mode:not(.with-tree) > .gnav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+.gnav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  white-space: nowrap;
+}
+.gnav button:hover {
+  background: var(--hover);
+}
+.gnav button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gnav .i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.gnav small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.gnav .gn-side {
+  flex: 0 1 auto;
+  max-width: 9em;
+  color: var(--muted);
+}
+.gnav .gn-here {
+  flex: 0 1 auto;
+  font-weight: 600;
+}
+.gnav .gn-here small {
+  font-weight: 400;
+}
+.gn-subs {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+.gnav .gn-chip {
+  flex: none;
+  height: 24px;
+  padding: 0 8px 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+}
+.gn-cov {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+.gn-cov img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gn-cov .i {
+  width: 12px;
+  height: 12px;
+}
+.gnav .gn-info {
+  flex: none;
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--muted);
+}
+.gnav .gn-info.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* A folder with no pictures: its folders as covers on the stage, no strip. */
+.pane.gallery-empty .list,
+.pane.gallery-empty .cols {
+  display: none;
+}
+.pane.gallery-mode .stage.folders {
+  display: block;
+  overflow: auto;
+}
+.pane.gallery-mode .stage.folders .stage-grip {
+  display: none;
+}
+.gcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 16px;
+}
+.gcards > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.gcards.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+}
+.gcards .linkish {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.gcards .linkish:hover {
+  text-decoration: underline;
+}
+.gcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gcard:hover {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.gcard b {
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcard small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.gc-cov {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--r);
+  overflow: hidden;
+  display: grid;
+  gap: 2px;
+  background: var(--bg2);
+  color: var(--muted);
+}
+.gc-cov.n2,
+.gc-cov.n3 {
+  grid-template-columns: 2fr 1fr;
+}
+.gc-cov.n3 img:first-child {
+  grid-row: 1 / 3;
+}
+.gc-cov.n2 img {
+  grid-row: 1 / 3;
+}
+.gc-cov img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gc-ico {
+  display: grid;
+  place-items: center;
+}
+.gc-ico .i {
+  width: 40%;
+  height: 40%;
+  stroke-width: 1.2;
+}
 @container (max-width: 520px) {
   .pane.gallery-mode .stage {
     grid-template-columns: minmax(0, 1fr);
@@ -2613,6 +2859,16 @@ body.hub-open #tabs {
   justify-content: center;
   background: var(--hover);
   flex: none;
+}
+/* A folder's cover in the gallery's folder menu (gallerynav.ts). */
+.mi-ico.mi-cover {
+  overflow: hidden;
+  padding: 0;
+}
+.mi-ico.mi-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .mi-ico .i {
   width: 1em;

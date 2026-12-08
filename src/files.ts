@@ -93,6 +93,13 @@ export function kindOf(name: string) {
   return "other";
 }
 
+/** A picture or a video: what the gallery shows (design ref K12, 2026-12-08). */
+export const isMedia = (e: { dir: boolean; name: string }) => {
+  if (e.dir) return false;
+  const k = kindOf(e.name);
+  return k === "image" || k === "video";
+};
+
 /** The app icon (icons.ts) for each kind: lists, grid tiles and the preview's "no preview" note. */
 export const KIND_ICON: Record<string, string> = {
   image: "image",

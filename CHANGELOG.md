@@ -5,6 +5,19 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The gallery shows pictures and videos only**: no folders, no other files (the count says "+N in List" when there
+  are some). Move between folders with the folder tree when the side is expanded.
+- **A folder bar over the gallery when both sides are shown**: ‹ the previous folder beside this one, this folder's
+  name and its picture count, the next one ›, then its subfolders with a cover each. Click the name for a menu with
+  up a level, the folders beside it and the ones inside, each with a cover and a count. <kbd>⌥</kbd><kbd>←</kbd>
+  <kbd>⌥</kbd><kbd>→</kbd> go to the folder beside, <kbd>⌥</kbd><kbd>↑</kbd> up a level, <kbd>⌥</kbd><kbd>↓</kbd>
+  into the first subfolder; folders known to have no pictures are skipped.
+- **A folder with no pictures** shows its subfolders as cards with their first pictures, and a link to the List.
+- **The gallery's details are hidden when both sides are shown**: a line on the picture gives its name, size and
+  dimensions instead. Show them with ⓘ in the folder bar, <kbd>I</kbd>, or **Show details** in the view menu; an
+  expanded side shows them. Each side and layout remembers its choice.
+
 ## [0.5.13] - 2026-12-08
 
 ### Changed
