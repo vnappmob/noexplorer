@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-08
+
 ### Changed
 - **The gallery shows pictures and videos only**: no folders, no other files (the count says "+N in List" when there
   are some). Move between folders with the folder tree when the side is expanded.
