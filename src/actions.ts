@@ -22,7 +22,7 @@ import { openPreview } from "./preview";
 import { copyPath } from "./palette";
 import { app } from "./state";
 import type { Item, SizeInfo } from "./types";
-import { askChoice, askText, confirmAsk, fail, fmtSize, plural, store, toast } from "./util";
+import { askChoice, askText, confirmAsk, DRIVES, fail, fmtSize, plural, store, toast } from "./util";
 
 /**
  * Copies `items` from `from` to `to`: local → remote uploads, remote → local downloads, and
@@ -35,6 +35,7 @@ export async function transfer(from: Pane, items: Item[], targetDir?: string, to
   if (!items.length) return;
   const dest = to ?? (from.isRemote ? local : remote);
   if (from === dest) return;
+  if (!dest.isRemote && (targetDir ?? dest.cwd) === DRIVES) return toast("Open a drive first", true);
   for (const v of [from, dest])
     if (v.isRemote && (!v.profile() || !v.bucket)) return toast("Add a remote account first", true);
   const list = items.map((e) => ({ key: e.key, size: e.size }));
@@ -271,6 +272,10 @@ export function paneAction(p: Pane, act: string) {
   // ☁ rows aren't on this disk: nothing but the sync actions can work on them.
   if (sel.some((e) => e.ghost) && !["refresh", "mkdir", "hidden", "end-search"].includes(act))
     return toast("Only on the server: choose Sync again (right-click) to bring it here", true);
+  // The page of drives (Windows) is no folder: the drives themselves can't be renamed, trashed or
+  // zipped, and nothing can be made in it.
+  const WRITES = ["delete", "rename", "move", "duplicate", "zip", "tgz", "extract", "mkdir", "paste"];
+  if (!p.isRemote && p.cwd === DRIVES && WRITES.includes(act)) return toast("Open a drive first", true);
   const actions: Record<string, () => unknown> = {
     transfer: () => transfer(p, sel),
     preview: () => one && !one.dir && openPreview(p, one),

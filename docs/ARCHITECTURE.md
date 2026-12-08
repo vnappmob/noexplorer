@@ -55,7 +55,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `sync.rs` | Sync folders | Pairs + per-pair state (`sync-pairs.json`, `sync/<id>.json`: base, versions, ☁ files, mass-deletion pending), three-way `plan` → `one_way` → `apply_modes`, `execute` (full or scoped to changed files; Nextcloud folder ETags reuse the saved listing; renames as `find_moves`/`folder_moves`; per-file run log, failed files with retries, `verify`), versions vault (`vault/<id>/`, server `.noexplorer-versions/`), scheduler (watcher with paths, server watch via Client Push or folder ETag polling, every N min, daily times), autosave/open-file hold-back (ADR-059); tests in `sync/tests.rs` |
 | `transfer.rs` | Transfer jobs | `upload`, `download`, `open_object`: expand files, schedule `FILE_CONCURRENCY` at a time, call `Remote::upload_file` / `download_file` |
 | `dragout.rs` | Drag out to other apps | `drag_out` (native AppKit drag session with file URLs, macOS only so far), `drag_foreign` (another app's window under the pointer), `drag_out_prepare` (remote files → `$TMP/noexplorer/drag-<uuid>/`) (ADR-053) |
-| `local.rs` | Local disk (left pane) | `list_local` (+ crumbs and Places roots; tells `sizes` which private folders were opened), `local_size`, `read_local_text`, `mkdir_local`, `open_local`, `reveal` |
+| `local.rs` | Local disk (left pane) | `list_local` (+ crumbs and Places roots; tells `sizes` which private folders were opened), `local_size`, `read_local_text`, `mkdir_local`, `eject_drive`, `open_local`, `reveal`; `drives()` lists disks with their kind and space |
 | `scan.rs` | Folder-size engine | Parallel scanner (`scan`, `Totals`, `Sink`), macOS `getattrlistbulk` fast path, generic `read_dir` (ADR-022) |
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023) |
@@ -152,9 +152,10 @@ means the active account (ADR-025).
 | `share_local` | `paths` | — | dragout | Share…: the system share sheet for local paths at the pointer (macOS; elsewhere an error). Remote items go through `drag_out_prepare` first |
 | `drag_out_prepare` | `bucket, keys` | `string[]` | dragout | Downloads remote files to `$TMP/noexplorer/drag-<uuid>/` for `drag_out`; returns their paths |
 | `cancel` | `id` | – | jobs | Sets the job's cancel flag. In-flight multipart uploads are aborted |
-| `list_local` | `path?, hidden` | `LocalListing` | local | No `path` means the home folder. Includes `crumbs`, `roots` (Places, with "☁ " cloud places), `cloud` (mount points of online-only cloud folders → service) and `online` (online-only placeholders) |
+| `list_local` | `path?, hidden` | `LocalListing` | local | No `path` means the home folder; `"::drives"` (`DRIVES`) is the page of drives, which is the parent of a drive's top on Windows. Includes `crumbs`, `roots` (Places, with "☁ " cloud places), `cloud` (mount points of online-only cloud folders → service) `online` (online-only placeholders) and `drives` (`Drive`: name, path, kind internal/external/removable/network, total, available, eject) |
 | `read_local_text` | `path, max` | string | local | |
 | `mkdir_local` | `path, name` | – | local | Rejects `/`, `\`, `.`, `..` |
+| `eject_drive` | `path` | – | local | Only a path `drives()` lists as ejectable; macOS NSWorkspace, Windows Shell "Eject" verb, Linux `gio mount -e` |
 | `open_local` | `path` | – | local | Opens with the OS default app |
 | `reveal` | `path` | – | local | Shows the item in Finder, Explorer or the Linux file manager |
 | `perf_push` | `lines: object[]` | – | perf | Appends the UI's measurements to perf.jsonl (dev builds, or a release started with `NOEXPLORER_PERF=1`; otherwise a no-op) |

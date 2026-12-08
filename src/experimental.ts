@@ -5,7 +5,7 @@
 import { invoke } from "./ipc";
 import { app } from "./state";
 import type { Experimental, Settings } from "./types";
-import { $, esc, fail } from "./util";
+import { $, esc, fail, keys } from "./util";
 
 export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string }[] = [
   {
@@ -34,7 +34,7 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
 export function renderExperimental() {
   const g = app.settings.general;
   $("exp-list").innerHTML = EXPERIMENTS.map(
-    (e) => `<label class="set-row"><span><b>${esc(e.title)}</b><small>${esc(e.desc)}</small></span>
+    (e) => `<label class="set-row"><span><b>${esc(e.title)}</b><small>${esc(keys(e.desc))}</small></span>
       <input type="checkbox" class="switch" name="${e.key}"${g.experimental?.[e.key] ? " checked" : ""} /></label>`,
   ).join("");
 }

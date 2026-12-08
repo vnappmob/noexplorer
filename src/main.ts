@@ -1,20 +1,21 @@
 // Entry point: wires DOM events to the modules and boots the app.
 // Module map: see docs/ARCHITECTURE.md ("Frontend").
 
-import { bindStar, favoritesMenuItems, renderStar } from "./favorites";
+import { bindStar, renderStar } from "./favorites";
 import { back, bindBack, canBack, canForward, forward, leaving, visited } from "./history";
 import { bindSwipe } from "./swipe";
 import { bindZoom, zoomed } from "./zoom";
 import { bindTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs, warmFirstScreen } from "./thumbs";
+import { bindViews, onSelection } from "./gallery";
 import { setupSync, openGhost } from "./sync";
 import { setupFileOps } from "./fileops";
 import { setupExperimental } from "./experimental";
 import { calcSize, canShare, canShareLink, mkdir, openItem, shareItems, shareLink } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
 import { setupDnd, armDrag } from "./dnd";
-import { kindOf, placeOf } from "./files";
+import { kindOf } from "./files";
 import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
@@ -57,8 +58,9 @@ import { maybeWelcome, setupTour } from "./tour";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
-import { $, fail, listenHere, store, toast, wkey } from "./util";
+import { $, fail, keys, listenHere, localizeKeys, store, toast, wkey } from "./util";
 import { invoke } from "./ipc";
+import { openDrivesMenu } from "./drives";
 import { prefetch } from "./listcache";
 import { mark } from "./perf";
 
@@ -105,6 +107,7 @@ treeHooks.newBucket = newBucket;
 treeHooks.canNewBucket = canCreateBuckets;
 paneHooks.listed = (p) => (p.isRemote ? remoteListed(p) : requestSizes());
 paneHooks.drawn = fillThumbs;
+paneHooks.selection = onSelection;
 paneHooks.visited = (p) => (renderStar(p), visited(p), record(p), refreshTree(p));
 paneHooks.leaving = leaving;
 // Each remote view (ADR-029): DOM events, its account/bucket chips, split/close buttons.
@@ -190,7 +193,7 @@ function bindPane(p: Pane) {
   bindTree(p); // ↑: the folder tree; ← goes up
   p.q(".mkdir-btn").onclick = () => mkdir(p);
   const upKey = navigator.userAgent.includes("Mac") ? "⌘↑" : "Backspace";
-  p.q(".back").title = `Up a level, as you left it (${upKey} or ⌘[)`;
+  p.q(".back").title = keys(`Up a level, as you left it (${upKey} or ⌘[)`);
   bindStar(p);
   bindBack(p);
   // Swipe right: up a level; left: back down where Back came from (General → Gestures).
@@ -199,10 +202,8 @@ function bindPane(p: Pane) {
     can: (d) => (d < 0 ? canBack(p) : canForward(p)),
     go: (d) => (d < 0 ? back(p) : forward(p)),
   });
-  // List / Grid: a two-button switch in the line's tools (v2).
-  p.q(".view-list").onclick = () => p.setMode("list");
-  p.q(".view-grid").onclick = () => p.setMode("grid");
-  p.applyMode();
+  // List · Grid · Gallery: a three-button switch in the line's tools; right-click for the tile size (K12).
+  bindViews(p);
   const filter = p.q<HTMLInputElement>(".filter");
   filter.addEventListener("input", () => {
     p.selected.clear();
@@ -234,26 +235,6 @@ function bindPane(p: Pane) {
     }),
   );
   p.q(".count").onclick = () => calcSize(p);
-}
-
-/** "This computer ▾": Home, common folders, disks and volumes, then the Cloud group (cloud.rs). */
-function openPlacesMenu() {
-  // Online-only cloud folders (OneDrive, Google Drive, iCloud Drive…) get a group of their own.
-  const all0 = local.roots.map((r) => ({
-    ...placeOf(r),
-    sub: r.path,
-    checked: local.cwd === r.path,
-    run: () => local.go(r.path),
-  }));
-  const cloud = all0.filter((m) => m.cloud);
-  const items = all0.filter((m) => !m.cloud);
-  const favs = favoritesMenuItems("local", (f) => local.go(f.path));
-  const all: MenuItem[] = [
-    ...(favs.length ? [{ header: "Favorites" }, ...favs, { sep: true as const }] : []),
-    ...items,
-    ...(cloud.length ? [{ sep: true as const }, { header: "Cloud" }, ...cloud] : []),
-  ];
-  openMenu($("tab-local"), all, { width: 280 });
 }
 
 function bindPreview() {
@@ -318,10 +299,11 @@ async function main() {
   applyAppearance();
   setupSplitter();
   if (/Mac/.test(navigator.userAgent)) document.body.classList.add("mac"); // room for the traffic lights
+  localizeKeys(); // ⌘ → Ctrl in the markup's tooltips and help text, off the Mac
   hydrateIcons();
   bindPane(local);
-  $("places-chip").onclick = (ev) => (ev.stopPropagation(), openPlacesMenu());
-  setupTabs(openPlacesMenu, (v) => openProfileMenu(v));
+  $("places-chip").onclick = (ev) => (ev.stopPropagation(), openDrivesMenu());
+  setupTabs(openDrivesMenu, (v) => openProfileMenu(v));
   setupLocalTabs();
   bindPreview();
   setupPopover();

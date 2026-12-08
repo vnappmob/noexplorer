@@ -5,6 +5,38 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Open an account in a new window** from the account menu (▾ on a remote tab): the window button at the end of an
+  account's row, or <kbd>⌘</kbd><kbd>↵</kbd> on it. This window keeps its own account. The menu also has **Add view below** (⌘\).
+- **The version you're running** in the top bar, beside Speed test; click it for Settings → About.
+- **This PC** (Windows): going up from the top of a drive, or **This PC** in the drives menu, lists every drive in one
+  place, each with a bar for how full it is and its free space.
+- **Eject external drives and memory cards** with ⏏ beside them in the drives menu; a tab inside the drive goes Home
+  first.
+- **How full each drive is** in the drives menu: a thin bar and "X free of Y" under its name.
+- **Gallery view**: the chosen file big with its details (kind, size, date, a picture's dimensions), the folder's
+  tiles in a strip below; ← → step through, Space opens the preview. The view switch is now **List · Grid · Gallery**
+  (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>1</kbd>…<kbd>3</kbd>).
+- **Tile size for the grid**: Small, Medium, Large or Extra large, from a right-click on the view switch, ⌘+ / ⌘−,
+  or a pinch. Each side remembers its view and tile size.
+
+### Changed
+- **Remote tabs show the account's name only**; the provider (S3, Nextcloud…) and its server are in the tab's tooltip.
+- **This computer's tab is named after the drive you're on** (Macintosh HD, T7 Shield, C:) instead of "This computer ·
+  Home", and its ▾ (now at the tab's left edge) lists the drives first, the one you're on ticked. The startup disk is no
+  longer listed twice on macOS.
+- **The folder tree starts with the drives** when this computer's side is expanded (on Windows under This PC), the
+  drive you're on unfolded down to the current folder, then Places and Cloud.
+- **Network shares mounted by the system (a NAS, SMB) are no longer listed as drives**: they belong on the remote side,
+  and the drives menu ends with **Add a NAS or server as remote…**.
+
+### Fixed
+- Grid tiles stay square: with few columns they used to stretch wide and flat, with small icons inside.
+- Clicking the startup disk ("/") in the folder tree opened Home instead of the disk's top.
+- **Windows and Linux show their own shortcuts**: menus, ⌘K, tooltips, the tour and Settings said ⌘, ⌥ and ⌃ there
+  too; they now say Ctrl, Alt and Del. Expanding a side is Ctrl+Alt+← → ↓ there, since Windows keeps Win+Ctrl+arrows
+  for its virtual desktops.
+
 ## [0.5.11] - 2026-12-07
 
 ### Added

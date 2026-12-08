@@ -2,6 +2,7 @@
 // both panes' current folders. Entries are built fresh each time it opens, so they always reflect
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
+import { stepTile, VIEW_KEYS } from "./gallery";
 import { expand, expandedSide } from "./tabs";
 import { newWindow } from "./windows";
 import { canReopen, closeTab, currentTab, openTab, reopenTab, selectTab, tabCount, tabList } from "./localtabs";
@@ -33,7 +34,7 @@ import {
 import { app, exp } from "./state";
 import { startTour } from "./tour";
 import { checkForUpdates } from "./updater";
-import { $, esc, fail, toast } from "./util";
+import { $, esc, fail, keys, toast } from "./util";
 
 type Entry = { group: string; label: string; sub?: string; icon: string; iconStyle?: string; run: () => unknown };
 
@@ -46,7 +47,7 @@ let hl = 0;
 function build(): Entry[] {
   const out: Entry[] = [];
   const cmd = (label: string, ic: string, run: () => unknown, sub?: string) =>
-    out.push({ group: "Commands", label, sub, icon: ic, run });
+    out.push({ group: "Commands", label, sub: sub && keys(sub), icon: ic, run });
   const sel = active.selectedItems();
   if (local.selectedItems().length)
     cmd(`Upload selection to ${remoteName()}`, "arrowRight", () => transfer(local, local.selectedItems()), "F5");
@@ -63,6 +64,16 @@ function build(): Entry[] {
       cmd(`Extract “${sel[0].name}” here`, "archive", () => paneAction(active, "extract"));
   }
   cmd("New folder", "folderPlus", () => mkdir(active));
+  for (const [m, label, ic] of [
+    ["list", "View as List", "list"],
+    ["grid", "View as Grid", "grid"],
+    ["gallery", "View as Gallery", "gallery"],
+  ] as const)
+    if (active.mode !== m) cmd(label, ic, () => active.setMode(m), VIEW_KEYS[m]);
+  if (active.mode === "grid") {
+    if (active.tile < 3) cmd("Bigger tiles", "zoomIn", () => stepTile(active, 1), "⌘+");
+    if (active.tile > 0) cmd("Smaller tiles", "zoomOut", () => stepTile(active, -1), "⌘−");
+  }
   if (canCreateBuckets(remote))
     cmd(remote.profile()?.kind === "azure" ? "New container…" : "New bucket…", "plus", () => newBucket(remote));
   if (canBackUp(remote)) {

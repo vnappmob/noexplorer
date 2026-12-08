@@ -24,6 +24,8 @@ pub struct LocalListing {
     parent: Option<String>,
     crumbs: Vec<Crumb>,
     roots: Vec<Crumb>,
+    /// This computer's disks ([`drives`]), for the drives menu, the side tree and This PC.
+    drives: Vec<Drive>,
     entries: Vec<Entry>,
     /// Entries that are an online-only cloud folder's mount point (cloud.rs): key → service.
     cloud: std::collections::HashMap<String, String>,
@@ -58,10 +60,10 @@ fn crumb_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.to_string_lossy().to_string())
 }
 
-/// Home, common folders, online-only cloud folders ("☁ …", cloud.rs), filesystem roots and mounted
-/// volumes for the "Places" picker. Cloud places come before disks, so Google Drive's virtual volume
-/// or drive letter is listed once, as cloud.
-fn local_roots() -> Vec<Crumb> {
+/// Home, common folders, online-only cloud folders ("☁ …", cloud.rs) and this computer's disks ("💽 …",
+/// network shares left out: they belong on the remote side) for the "Places" lists. Cloud places come
+/// before disks, so Google Drive's virtual volume or drive letter is listed once, as cloud.
+fn local_roots(drives: &[Drive]) -> Vec<Crumb> {
     let mut out: Vec<Crumb> = vec![];
     let mut push = |p: PathBuf, name: String| {
         let path = p.to_string_lossy().to_string();
@@ -82,16 +84,45 @@ fn local_roots() -> Vec<Crumb> {
     for c in crate::cloud::Places::new().list() {
         push(c.path, format!("☁ {}", c.name));
     }
+    for d in drives.iter().filter(|d| d.kind != "network") {
+        push(PathBuf::from(&d.path), format!("💽 {}", d.name));
+    }
+    out
+}
+
+/// One of this computer's disks: the drives menu, the side tree and This PC. Mirrors `Drive` in
+/// `src/types.ts`. Network shares are listed (so a tab inside one can be named) with kind "network",
+/// and the UI keeps them out of its drive lists.
+#[derive(Serialize, Clone, Debug)]
+pub struct Drive {
+    name: String,
+    path: String,
+    /// "internal", "external", "removable" (SD cards, USB sticks, discs) or "network".
+    kind: &'static str,
+    total: u64,
+    available: u64,
+    /// It can be ejected (or unmounted) from the drives menu.
+    eject: bool,
+}
+
+/// Where disks are mounted: drive letters on Windows; "/" and the mount folders elsewhere. The
+/// macOS startup disk's link in /Volumes is left out, so it shows once, as "/".
+fn disk_paths() -> Vec<PathBuf> {
     #[cfg(windows)]
-    for l in b'A'..=b'Z' {
-        push(PathBuf::from(format!("{}:\\", l as char)), format!("💽 {}:", l as char));
+    {
+        (b'A'..=b'Z').map(|l| PathBuf::from(format!("{}:\\", l as char))).filter(|p| p.is_dir()).collect()
     }
     #[cfg(not(windows))]
     {
-        push(PathBuf::from("/"), "💽 /".into());
+        let mut out = vec![PathBuf::from("/")];
         for base in ["/Volumes", "/media", "/mnt", "/run/media"] {
-            let mut found: Vec<PathBuf> =
-                std::fs::read_dir(base).into_iter().flatten().flatten().map(|e| e.path()).collect();
+            let mut found: Vec<PathBuf> = std::fs::read_dir(base)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|d| !std::fs::canonicalize(d).is_ok_and(|c| c == Path::new("/")))
+                .collect();
             // Linux mounts live one level deeper: /media/<user>/<volume>.
             if base != "/Volumes" {
                 let nested: Vec<PathBuf> = found
@@ -100,13 +131,162 @@ fn local_roots() -> Vec<Crumb> {
                     .collect();
                 found.extend(nested);
             }
-            for d in found {
-                let n = crumb_name(&d);
-                push(d, format!("💽 {n}"));
-            }
+            out.extend(found.into_iter().filter(|d| d.is_dir()));
         }
+        out
+    }
+}
+
+/// This computer's disks with their kind and space (network shares without space: asking a share
+/// that went away can hang).
+pub fn drives() -> Vec<Drive> {
+    let mut out: Vec<Drive> = vec![];
+    for p in disk_paths() {
+        let path = p.to_string_lossy().to_string();
+        if out.iter().any(|d| d.path == path) {
+            continue;
+        }
+        let Some((kind, eject)) = disk_kind(&p) else { continue };
+        let (name, total, available) = if kind == "network" {
+            (crumb_name(&p), 0, 0)
+        } else {
+            match volume(&p) {
+                Ok(v) => (if v.name.is_empty() { crumb_name(&p) } else { v.name }, v.total, v.available),
+                Err(_) => (crumb_name(&p), 0, 0),
+            }
+        };
+        out.push(Drive { name, path, kind, total, available, eject });
     }
     out
+}
+
+/// (kind, ejectable), or None for a volume Finder wouldn't show (macOS: not browsable).
+#[cfg(target_os = "macos")]
+fn disk_kind(p: &Path) -> Option<(&'static str, bool)> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{
+        NSNumber, NSString, NSURL, NSURLResourceKey, NSURLVolumeIsBrowsableKey, NSURLVolumeIsEjectableKey,
+        NSURLVolumeIsInternalKey, NSURLVolumeIsLocalKey, NSURLVolumeIsRemovableKey,
+    };
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
+    let flag = |key: &NSURLResourceKey| -> Option<bool> {
+        let mut v: Option<Retained<AnyObject>> = None;
+        // SAFETY: `v` receives whatever object type the key documents; we downcast before use.
+        unsafe { url.getResourceValue_forKey_error(&mut v, key) }.ok()?;
+        v?.downcast::<NSNumber>().ok().map(|n| n.boolValue())
+    };
+    // SAFETY: Foundation's constant keys, valid for the process lifetime.
+    let (k_local, k_internal, k_eject, k_removable, k_browse) = unsafe {
+        (
+            NSURLVolumeIsLocalKey,
+            NSURLVolumeIsInternalKey,
+            NSURLVolumeIsEjectableKey,
+            NSURLVolumeIsRemovableKey,
+            NSURLVolumeIsBrowsableKey,
+        )
+    };
+    if flag(k_browse) == Some(false) {
+        return None;
+    }
+    if flag(k_local) == Some(false) {
+        return Some(("network", true));
+    }
+    let root = p == Path::new("/");
+    let removable = flag(k_removable).unwrap_or(false);
+    let ejectable = flag(k_eject).unwrap_or(false);
+    let kind = if root || flag(k_internal).unwrap_or(false) && !removable {
+        "internal"
+    } else if removable {
+        "removable"
+    } else {
+        "external"
+    };
+    Some((kind, !root && (ejectable || removable || kind == "external")))
+}
+
+#[cfg(windows)]
+fn disk_kind(p: &Path) -> Option<(&'static str, bool)> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetDriveTypeW(root: *const u16) -> u32;
+    }
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: a NUL-terminated wide string that outlives the call.
+    match unsafe { GetDriveTypeW(wide.as_ptr()) } {
+        2 | 5 => Some(("removable", true)), // DRIVE_REMOVABLE, DRIVE_CDROM
+        4 => Some(("network", false)),      // DRIVE_REMOTE: a mapped share
+        0 | 1 => None,                      // unknown, no root directory
+        _ => Some(("internal", false)),     // fixed (USB SSDs report fixed too), RAM disk
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn disk_kind(p: &Path) -> Option<(&'static str, bool)> {
+    const NET: [&str; 9] = ["nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "fuse.rclone", "davfs", "9p"];
+    let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    let here = p.to_string_lossy();
+    let fs = mounts.lines().find_map(|l| {
+        let mut it = l.split_whitespace();
+        let (_, at, fs) = (it.next()?, it.next()?, it.next()?);
+        // /proc/mounts escapes spaces as \040.
+        (at.replace("\\040", " ") == here).then(|| fs.to_string())
+    });
+    if fs.as_deref().is_some_and(|f| NET.contains(&f)) {
+        return Some(("network", true));
+    }
+    if p == Path::new("/") {
+        return Some(("internal", false));
+    }
+    let removable = here.starts_with("/media/") || here.starts_with("/run/media/");
+    Some(if removable { ("removable", fs.is_some()) } else { ("external", false) })
+}
+
+/// Ejects (or unmounts) a disk from the drives menu: only one `drives()` offers to eject.
+#[tauri::command]
+pub async fn eject_drive(path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        if !drives().iter().any(|d| d.path == path && d.eject) {
+            return Err("This drive can't be ejected".to_string());
+        }
+        eject(&path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "macos")]
+fn eject(path: &str) -> Result<(), String> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSString, NSURL};
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    NSWorkspace::sharedWorkspace()
+        .unmountAndEjectDeviceAtURL_error(&url)
+        .map_err(|e| e.localizedDescription().to_string())
+}
+
+#[cfg(windows)]
+fn eject(path: &str) -> Result<(), String> {
+    // Explorer's own Eject verb on the drive (Shell.Application, namespace 17 = This PC). The letter
+    // is checked to be one letter, so nothing else reaches the command line.
+    let letter = path.trim_end_matches('\\').trim_end_matches(':');
+    if letter.len() != 1 || !letter.chars().all(|c| c.is_ascii_alphabetic()) {
+        return Err("Not a drive letter".into());
+    }
+    let script =
+        format!("(New-Object -ComObject Shell.Application).Namespace(17).ParseName('{letter}:').InvokeVerb('Eject')");
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn eject(path: &str) -> Result<(), String> {
+    let out = std::process::Command::new("gio").args(["mount", "-e", path]).output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
 }
 
 fn is_hidden(name: &str) -> bool {
@@ -127,7 +307,34 @@ pub async fn list_local(
     Ok(listing)
 }
 
+/// The page above every drive ("This PC"): Windows has no folder holding C:\\ and D:\\, so going up
+/// from a drive's top lands here, and its rows are the drives.
+pub const DRIVES: &str = "::drives";
+const DRIVES_NAME: &str = "This PC";
+
+fn drives_listing() -> LocalListing {
+    let drives = drives();
+    let entries = drives
+        .iter()
+        .filter(|d| d.kind != "network")
+        .map(|d| Entry { key: d.path.clone(), name: d.name.clone(), size: 0, modified: None, dir: true, hash: None })
+        .collect();
+    LocalListing {
+        path: DRIVES.into(),
+        parent: None,
+        crumbs: vec![Crumb { name: DRIVES_NAME.into(), path: DRIVES.into() }],
+        roots: local_roots(&drives),
+        drives,
+        entries,
+        cloud: Default::default(),
+        online: vec![],
+    }
+}
+
 fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, String> {
+    if path.as_deref() == Some(DRIVES) {
+        return Ok(drives_listing());
+    }
     let p = match path.filter(|p| !p.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
         None => dirs::home_dir().ok_or("Home folder not found")?,
@@ -178,11 +385,24 @@ fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, Stri
     let mut crumbs: Vec<Crumb> =
         p.ancestors().map(|a| Crumb { name: crumb_name(a), path: a.to_string_lossy().to_string() }).collect();
     crumbs.reverse();
+    // A disk's top is named as the disk is ("Macintosh HD", "Local Disk (C:)"), not "/" or "C:\\".
+    let drives = drives();
+    for c in crumbs.iter_mut() {
+        if let Some(d) = drives.iter().find(|d| d.path == c.path) {
+            c.name = d.name.clone();
+        }
+    }
+    // Windows: above a drive's top is the page of drives.
+    let top = if cfg!(windows) { Some(DRIVES.to_string()) } else { None };
+    if top.is_some() {
+        crumbs.insert(0, Crumb { name: DRIVES_NAME.into(), path: DRIVES.into() });
+    }
     Ok(LocalListing {
         path: p.to_string_lossy().to_string(),
-        parent: p.parent().map(|x| x.to_string_lossy().to_string()),
+        parent: p.parent().map(|x| x.to_string_lossy().to_string()).or(top),
         crumbs,
-        roots: local_roots(),
+        roots: local_roots(&drives),
+        drives,
         entries,
         cloud,
         online,
@@ -344,6 +564,9 @@ pub async fn mkdir_local(path: String, name: String) -> Result<(), String> {
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) {
         return Err("Invalid folder name".into());
     }
+    if path == DRIVES {
+        return Err("Open a drive first".into());
+    }
     tokio::fs::create_dir(PathBuf::from(path).join(name)).await.map_err(|e| e.to_string())
 }
 
@@ -402,6 +625,39 @@ mod tests {
     async fn mkdir_local_rejects_bad_names() {
         for bad in ["", "..", "a/b", "a\\b"] {
             assert!(mkdir_local("/tmp".into(), bad.into()).await.is_err(), "{bad:?}");
+        }
+        assert!(mkdir_local(DRIVES.into(), "x".into()).await.is_err());
+    }
+
+    #[test]
+    fn drives_page_lists_disks_only() {
+        let l = read_listing(Some(DRIVES.into()), false).unwrap();
+        assert_eq!(l.path, DRIVES);
+        assert!(l.parent.is_none());
+        assert!(!l.entries.is_empty() && l.entries.iter().all(|e| e.dir));
+        // Home and the common folders are places, not drives.
+        let home = dirs::home_dir().unwrap().to_string_lossy().to_string();
+        assert!(!l.entries.iter().any(|e| e.key == home));
+        // The startup disk once, not again through its /Volumes link.
+        let slash = l.entries.iter().filter(|e| e.key == "/" || e.key.ends_with(":\\")).count();
+        assert!(slash >= 1);
+        assert!(
+            !l.entries.iter().any(|e| std::fs::canonicalize(&e.key).is_ok_and(|c| c == Path::new("/")) && e.key != "/")
+        );
+    }
+
+    #[test]
+    fn startup_disk_is_internal_with_space_and_not_ejectable() {
+        let all = drives();
+        eprintln!("{all:#?}");
+        let sys = if cfg!(windows) { std::env::var("SystemDrive").unwrap_or("C:".into()) + "\\" } else { "/".into() };
+        let d = all.iter().find(|d| d.path == sys).expect("startup disk listed");
+        assert_eq!(d.kind, "internal");
+        assert!(!d.eject && d.total > 0 && !d.name.is_empty());
+        // Network shares stay out of the places lists.
+        let roots = local_roots(&all);
+        for n in all.iter().filter(|d| d.kind == "network") {
+            assert!(!roots.iter().any(|r| r.path == n.path));
         }
     }
 }

@@ -4,13 +4,13 @@
 import { invoke } from "./ipc";
 import { mark, watchScroll } from "./perf";
 import { cachedOrDisk, list as listRemote, prefetch, sigOf } from "./listcache";
-import { KIND_ICON, kindOf, placeOf } from "./files";
+import { driveIcon, driveSpace, KIND_ICON, kindOf, placeOf } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
 import { app, exp, profileOf } from "./state";
-import type { BucketInfo, Crumb, Item, LocalListing, Profile, SortBy, SyncCloudRow } from "./types";
-import { $, esc, fail, fmtDate, fmtSize, plural, store, wkey } from "./util";
+import type { BucketInfo, Crumb, Drive, Item, LocalListing, Profile, SortBy, SyncCloudRow } from "./types";
+import { DRIVES, esc, fail, fmtDate, fmtSize, plural, store, wkey } from "./util";
 
 /** Row icon per file kind (files.ts `kindOf`). */
 
@@ -18,6 +18,10 @@ import { $, esc, fail, fmtDate, fmtSize, plural, store, wkey } from "./util";
 const OVERSCAN = 15;
 /** Grid view: grid rows kept beyond the visible ones. */
 const GRID_OVERSCAN = 3;
+/** Grid tile sizes in text sizes: Small · Medium · Large · Extra large = 96 · 132 · 180 · 256 px at 14 px. */
+const TILE_K = [6.86, 9.4, 12.86, 18.3];
+export const TILE_NAMES = ["Small", "Medium", "Large", "Extra large"];
+export type ViewMode = "list" | "grid" | "gallery";
 
 export const paneHooks = {
   /** Enter / double-click on a file. */
@@ -40,6 +44,8 @@ export const paneHooks = {
   goingUp: (_p: Pane, _parent: string): void => {},
   /** Grid view: tiles were (re)drawn; fill their thumbnails (thumbs.ts). */
   drawn: (_p: Pane): void => {},
+  /** The selection or the listing changed (the gallery's big picture, gallery.ts). */
+  selection: (_p: Pane): void => {},
   /** A folder row's sync badge: the top folder of a sync pair, with its state (sync.ts). */
   syncBadge: (_p: Pane, _e: Item): string => "",
   /** The crumbs were drawn: mark the levels that are sync pairs' folders (sync.ts). */
@@ -122,6 +128,10 @@ export class Pane {
   crumbs: Crumb[] = [];
   /** Local only: Home, common folders, disks and volumes (the "This computer" menu). */
   roots: Crumb[] = [];
+  /** Local pane: this computer's disks (`list_local`). */
+  drives: Drive[] = [];
+  /** Local pane: the drive the folder is on, which names this computer's tab. */
+  drive = { name: "This computer", path: "", icon: "drive" };
   /** Everything in `cwd`. */
   entries: Item[] = [];
   /** Search results shown instead of the folder (search.ts); any normal load ends it. */
@@ -160,10 +170,15 @@ export class Pane {
   bucket = "";
   /** Containers of `account` (the bucket picker). */
   buckets: BucketInfo[] = [];
-  /** List or grid, per pane kind. */
-  mode: "list" | "grid";
-  /** Grid view: tiles per row (measured in `drawRows`). */
+  /** List, grid or gallery, per pane kind. */
+  mode: ViewMode;
+  /** Grid tile size, 0..3 = Small, Medium, Large, Extra large (per pane kind). */
+  tile: number;
+  /** Grid view: tiles per row and a column's width in px (measured in `drawGrid`). */
   cols = 1;
+  private cw = 0;
+  /** Gallery: the big picture and details above the strip of tiles (gallery.ts fills it). */
+  stage: HTMLElement | null = null;
   /** Keys being deleted in the background: shown dimmed until the job ends (actions.ts). */
   pending = new Set<string>();
   /** Bumped on every account switch, so a slow answer for the previous account is dropped. */
@@ -183,7 +198,9 @@ export class Pane {
     this.list.setAttribute("role", "listbox");
     this.list.setAttribute("aria-multiselectable", "true");
     this.list.setAttribute("aria-label", kind === "local" ? "Files on this computer" : "Remote files");
-    this.mode = store.get(`${kind}.view`) === "grid" ? "grid" : "list";
+    const m = store.get(`${kind}.view`);
+    this.mode = m === "grid" || m === "gallery" ? m : "list";
+    this.tile = Math.max(0, Math.min(3, Number(store.get(`${kind}.tile`) ?? 1) || 0));
     this.sortBy = (store.get(`${kind}.sortBy`) as SortBy) || "name";
     this.sortDir = store.get(`${kind}.sortDir`) === "desc" ? -1 : 1;
     // Called straight from the events (no rAF: it pauses in covered windows); drawRows returns
@@ -205,13 +222,18 @@ export class Pane {
     });
   }
 
-  /** Grid view is on (and allowed: the experiment can be turned off later). */
+  /** Tiles are on screen: the grid, or the gallery's strip (the same grid, one row tall). */
   get isGrid() {
-    return this.mode === "grid";
+    return this.mode !== "list";
   }
 
-  /** Switches between list and grid, keeping the selection in view. */
-  setMode(mode: "list" | "grid") {
+  get isGallery() {
+    return this.mode === "gallery";
+  }
+
+  /** Switches between list, grid and gallery, keeping the selection in view. */
+  setMode(mode: ViewMode) {
+    if (mode === this.mode) return;
     this.mode = mode;
     store.set(`${this.kind}.view`, mode);
     this.rowH = 0;
@@ -221,14 +243,39 @@ export class Pane {
     if (i >= 0) this.reveal(i);
   }
 
-  /** Header button and list class follow the mode. */
+  /** Grid tile size (0..3); applies to the grid, the gallery's strip stays small. */
+  setTile(t: number) {
+    t = Math.max(0, Math.min(3, t));
+    if (t === this.tile && this.mode === "grid") return;
+    this.tile = t;
+    store.set(`${this.kind}.tile`, String(t));
+    if (this.mode !== "grid") return this.setMode("grid");
+    this.rowH = 0;
+    this.applyMode();
+    this.drawRows(true);
+    const i = this.cursor();
+    if (i >= 0) this.reveal(i);
+  }
+
+  /** Header buttons, list classes and the tile size follow the mode. */
   applyMode() {
-    this.q(".view-list").classList.toggle("on", !this.isGrid);
-    this.q(".view-grid").classList.toggle("on", this.isGrid);
-    this.q(".view-list").setAttribute("aria-pressed", String(!this.isGrid));
-    this.q(".view-grid").setAttribute("aria-pressed", String(this.isGrid));
+    for (const m of ["list", "grid", "gallery"] as const) {
+      const b = this.el.querySelector(`.view-${m}`);
+      b?.classList.toggle("on", this.mode === m);
+      b?.setAttribute("aria-pressed", String(this.mode === m));
+    }
     this.list.classList.toggle("grid", this.isGrid);
     this.el.classList.toggle("grid-mode", this.isGrid);
+    this.el.classList.toggle("gallery-mode", this.isGallery);
+    this.list.style.setProperty("--tile-k", String(TILE_K[this.isGallery ? 0 : this.tile]));
+    if (this.isGallery && !this.stage) {
+      this.stage = document.createElement("div");
+      this.stage.className = "stage";
+      // Above the column header: the header sorts the strip of tiles below it.
+      this.q(".cols").before(this.stage);
+    }
+    if (!this.isGallery) this.list.style.removeProperty("--strip");
+    paneHooks.selection(this);
   }
 
   /** `.loading` on the pane (the bar under the column header), only for slow work. */
@@ -408,15 +455,36 @@ export class Pane {
     }
     store.set(wkey("localPath"), this.cwd);
     this.roots = l.roots;
-    // Chip subtitle: the place we're in (longest matching root), e.g. "Home", "Downloads", "T7 Shield".
+    this.drives = l.drives ?? [];
+    // The tab is named after the drive we're on, as a remote tab is after its account: the longest
+    // disk or online-only cloud root above the folder ("Macintosh HD", "T7 Shield", "OneDrive").
     const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
     const here = norm(this.cwd);
-    const place = l.roots
-      .filter((r) => here === norm(r.path) || here.startsWith(norm(r.path) + "/"))
-      .sort((a, b) => b.path.length - a.path.length)[0];
-    // Root names come with an emoji prefix from the backend ("🏠 Home"); the chip has its own icon.
-    $("places-sub").textContent = place ? place.name.replace(/^\p{Extended_Pictographic}\s*/u, "") : "";
+    const under = (p: string) => here === norm(p) || here.startsWith(norm(p) + "/") || norm(p) === "";
+    const cloud = l.roots
+      .filter((r) => placeOf(r).cloud)
+      .map((r) => ({ name: placeOf(r).label, path: r.path, icon: "cloud" }));
+    const disks = this.drives.map((d) => ({ name: d.name, path: d.path, icon: driveIcon(d) }));
+    const at = [...cloud, ...disks].filter((d) => under(d.path)).sort((a, b) => b.path.length - a.path.length)[0];
+    this.el.classList.toggle("drives-page", this.atDrives);
+    const sizeHead = this.q(".cols [data-sort=size]");
+    if (sizeHead) sizeHead.textContent = this.atDrives ? "Space" : "Size";
+    this.drive =
+      this.cwd === DRIVES
+        ? { name: "This PC", path: DRIVES, icon: "drive" }
+        : (at ?? { name: "This computer", path: "", icon: "drive" });
     this.renderCrumbs();
+  }
+
+  /** Windows' page of drives (This PC): its rows are drives. */
+  get atDrives() {
+    return !this.isRemote && this.cwd === DRIVES;
+  }
+
+  /** A folder row's icon: on the page of drives, the drive's own. */
+  dirIcon(key = "") {
+    const d = this.atDrives && this.drives.find((x) => x.path === key);
+    return d ? driveIcon(d) : this.atDrives ? "drive" : "folder";
   }
 
   /** Full location of `cwd`: an absolute local path, `s3://bucket/prefix`, or a WebDAV URL. */
@@ -576,12 +644,18 @@ export class Pane {
   render() {
     const t = performance.now();
     this.renderNow();
+    paneHooks.selection(this);
     mark("render", { side: this.kind, mode: this.mode, n: this.view.length, ms: performance.now() - t });
   }
 
   /** Sorts items the way this pane shows them: folders first, then the chosen column. */
   order(items: Item[]): Item[] {
     const { sortBy, sortDir } = this;
+    // This PC keeps the system's order (C:, D:, E:…), as Explorer does.
+    if (this.atDrives) {
+      const at = new Map(this.drives.map((d, i) => [d.path, i]));
+      return items.sort((a, b) => (at.get(a.key) ?? 0) - (at.get(b.key) ?? 0));
+    }
     return items.sort((a, b) => {
       if (a.dir !== b.dir) return a.dir ? -1 : 1; // folders first
       let r = 0;
@@ -662,6 +736,15 @@ export class Pane {
 
   private rowHtml(i: number) {
     const e = this.view[i];
+    // This PC: how full each drive is, in place of size and date (design W6).
+    const d = this.atDrives && this.drives.find((x) => x.path === e.key);
+    if (d) {
+      const u = d.total > 0 ? Math.max(0, d.total - d.available) / d.total : 0;
+      return `<div class="row${this.selected.has(e.key) ? " sel" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}" data-dir="${esc(e.key)}" title="${esc(d.path)}">
+      <span class="name">${this.iconHtml(e, driveIcon(d))}<span>${esc(e.name)}</span></span>
+      <span class="space"><span class="drive-meter${u > 0.8 ? " full" : ""}"><i style="width:${Math.round(u * 100)}%"></i></span><span>${esc(driveSpace(d, fmtSize))}</span></span>
+    </div>`;
+    }
     const known = !e.dir || e.calc;
     const skipped = !known && !e.cloud && this.sizesSettled;
     const size = e.cloud
@@ -685,7 +768,7 @@ export class Pane {
               : "Some folders inside were skipped. Click Σ to include them."
             : "";
     return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
-      <span class="name">${this.iconHtml(e, e.dir ? "folder" : KIND_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
+      <span class="name">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
       <span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>
       <span class="date">${fmtDate(e.modified)}</span>
     </div>`;
@@ -697,7 +780,7 @@ export class Pane {
     const k = e.dir ? "" : kindOf(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
     return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}>
-      <span class="tile">${this.iconHtml(e, e.dir ? "folder" : KIND_ICON[k])}</span>
+      <span class="tile">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[k])}</span>
       <span class="cname" title="${esc(e.name)}">${esc(e.name)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>
     </div>`;
@@ -707,14 +790,29 @@ export class Pane {
   private drawGrid(force: boolean) {
     const box = this.rowsEl!;
     const n = this.view.length;
-    const cell = parseFloat(getComputedStyle(this.list).getPropertyValue("--cell")) || 132;
-    const cols = Math.max(1, Math.floor((this.list.clientWidth - 16) / cell));
-    if (cols !== this.cols) ((this.cols = cols), (force = true));
+    // The smallest tile width: the text size times the tile size (`--cell` in styles.css says the same).
+    const fs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) || 14;
+    const cell = fs * TILE_K[this.isGallery ? 0 : this.tile];
+    // Tiles fill `.rows` minus its 8 px inline padding; each column is as wide as the tiles are tall.
+    const inner = Math.max(cell, box.clientWidth - 16);
+    const cols = Math.max(1, Math.floor(inner / cell));
+    const cw = Math.floor((inner / cols) * 10) / 10;
+    if (cols !== this.cols) {
+      this.cols = cols;
+      force = true;
+      // Gallery: the strip keeps showing the chosen file's row when the columns change.
+      const i = this.isGallery && this.rowH ? this.cursor() : -1;
+      if (i >= 0) queueMicrotask(() => this.reveal(i));
+    }
+    if (cw !== this.cw) ((this.cw = cw), (this.rowH = 0));
     box.style.setProperty("--cols", String(cols));
+    box.style.setProperty("--cw", `${cw}px`);
     if (!this.rowH) {
       box.innerHTML = this.cellHtml(0);
       this.rowH = box.firstElementChild!.getBoundingClientRect().height || cell;
       force = true;
+      // Gallery: the strip is one row of tiles tall.
+      if (this.isGallery) this.list.style.setProperty("--strip", `${Math.ceil(this.rowH + box.offsetTop + 20)}px`);
     }
     const h = this.rowH;
     const rows = Math.ceil(n / cols);
@@ -777,7 +875,9 @@ export class Pane {
     if (!this.rowsEl || !this.rowH) return;
     const l = this.list;
     const top = this.rowsEl.offsetTop + (this.isGrid ? Math.floor(i / this.cols) : i) * this.rowH;
-    if (top < l.scrollTop) l.scrollTop = top;
+    // Gallery: the strip shows exactly the chosen file's row.
+    if (this.isGallery) l.scrollTop = top;
+    else if (top < l.scrollTop) l.scrollTop = top;
     else if (top + this.rowH > l.scrollTop + l.clientHeight) l.scrollTop = top + this.rowH - l.clientHeight;
     this.drawRows();
   }
@@ -886,6 +986,7 @@ export class Pane {
       r.setAttribute("aria-selected", String(sel));
     });
     this.updateStatus();
+    paneHooks.selection(this);
   }
 
   selectIndex(i: number, extend = false) {

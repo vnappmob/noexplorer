@@ -152,11 +152,24 @@ export type DirSizes = {
 export type Crumb = { name: string; path: string };
 
 /** `local::LocalListing` */
+/** `local::Drive`: one of this computer's disks. */
+export type Drive = {
+  name: string;
+  path: string;
+  kind: "internal" | "external" | "removable" | "network";
+  total: number;
+  available: number;
+  /** It can be ejected from the drives menu (`eject_drive`). */
+  eject: boolean;
+};
+
 export type LocalListing = {
   path: string;
   parent: string | null;
   crumbs: Crumb[];
   roots: Crumb[];
+  /** This computer's disks (network shares too, kind "network", kept out of the drive lists). */
+  drives: Drive[];
   entries: Item[];
   /** Online-only cloud folders' mount points here: key → service ("OneDrive"). */
   cloud: Record<string, string>;

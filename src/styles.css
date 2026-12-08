@@ -728,10 +728,17 @@ body.resizing * {
   cursor: default;
   user-select: none;
 }
+/* ▾ comes first, on the window's outer edge, as the remote tab has it last (design W5). */
 #tab-local {
   align-items: center;
   gap: 8px;
-  padding: 0 4px 0 12px;
+  padding: 0 12px 0 4px;
+}
+#tab-local.multi {
+  padding-right: 4px;
+}
+#tab-local.collapsed {
+  padding-left: 12px;
 }
 .side-tab.active,
 .tab-seg.active {
@@ -1019,6 +1026,17 @@ body[data-expand="remote"] #remotes {
 }
 .pane.with-tree > .side-tree {
   grid-area: tree;
+}
+/* Gallery with the side tree: the stage takes the room, the strip of tiles keeps one row. */
+.pane.with-tree.gallery-mode {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "tree bar" "tree search" "tree stage" "tree cols" "tree list" "tree disk";
+}
+.pane.remote.with-tree.gallery-mode {
+  grid-template-areas: "bar tree" "search tree" "stage tree" "cols tree" "list tree" "disk tree";
+}
+.pane.with-tree > .stage {
+  grid-area: stage;
 }
 .side-tree {
   min-height: 0;
@@ -1722,9 +1740,11 @@ button:focus-visible,
   stroke: var(--star);
 }
 
-/* Grid view (experimental): tiles are `.row.cell`, laid out by `.rows` (pane.ts drawGrid). */
+/* Grid view: tiles are `.row.cell`, laid out by `.rows` (pane.ts drawGrid). `--tile-k` is the tile size
+   (Small · Medium · Large · Extra large, in text sizes: 96 · 132 · 180 · 256 px at 14 px); `--cw` is a
+   column's measured width, so tiles stay square whatever the number of columns (design ref K12). */
 .list.grid {
-  --cell: calc(var(--fs) * 9.4);
+  --cell: calc(var(--fs) * var(--tile-k, 9.4));
 }
 .list.grid .rows {
   display: grid;
@@ -1748,7 +1768,7 @@ button:focus-visible,
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  height: calc(var(--cell) * 1.08);
+  height: calc(var(--cw, var(--cell)) + 6px + var(--fs-sm) * 1.45 + var(--fs-xs) * 1.45);
   padding: 8px 6px 6px;
   border-radius: var(--r-md);
   text-align: center;
@@ -1756,17 +1776,17 @@ button:focus-visible,
 .cell .tile {
   position: relative;
   width: 100%;
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: calc(var(--cw, var(--cell)) - 12px);
   display: grid;
   place-items: center;
   border-radius: var(--r);
   overflow: hidden;
 }
-/* Icons fill about half the tile, so they read at the same weight as a thumbnail. */
+/* Icons fill about half the tile at every size, so they read at the same weight as a thumbnail. */
 .cell .tile .ico svg {
-  width: calc(var(--fs) * 4.6);
-  height: calc(var(--fs) * 4.6);
+  width: calc(var(--cw, var(--cell)) * 0.46);
+  height: calc(var(--cw, var(--cell)) * 0.46);
   stroke-width: 1;
 }
 .cell .tile .thumb {
@@ -1801,6 +1821,134 @@ button:focus-visible,
   font-size: var(--fs-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Gallery (design ref K12): the chosen file big with its details, the folder's tiles in a strip below
+   (the same grid, one row tall). */
+.stage {
+  display: none;
+}
+.pane.gallery-mode .stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13.5em;
+  border-block: 1px solid var(--line);
+  container-type: inline-size;
+}
+.pane.gallery-mode .list {
+  flex: none;
+  height: var(--strip, calc(var(--fs) * 10));
+}
+.stage-media {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: var(--bg2);
+  position: relative;
+}
+.stage-media img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--r);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+}
+.stage-media .stage-ico svg {
+  width: calc(var(--fs) * 7);
+  height: calc(var(--fs) * 7);
+  stroke-width: 1;
+  color: var(--muted);
+}
+.stage-media .stage-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: calc(var(--fs) * 3.4);
+  height: calc(var(--fs) * 3.4);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  pointer-events: none;
+}
+.stage-info {
+  padding: 12px 14px;
+  font-size: var(--fs-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+.stage-info b {
+  font-size: var(--fs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.stage-info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--muted);
+}
+.stage-info dd {
+  margin: 0;
+  color: var(--fg);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.stage-info .hint {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+@container (max-width: 520px) {
+  .pane.gallery-mode .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-info {
+    display: none;
+  }
+}
+
+/* The view menu's tile size (right-click on the List · Grid · Gallery switch). */
+.mi-slider-h {
+  display: flex;
+}
+.mi-slider-h span {
+  margin-left: auto;
+  color: var(--fg);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.mi-hint {
+  padding: 0 12px 6px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mi-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 8px;
+  color: var(--muted);
+}
+.mi-slider input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.mi-slider svg {
+  width: 13px;
+  height: 13px;
+}
+.mi-slider .big svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* Account form: trusted self-signed certificate (experimental). */
@@ -2367,6 +2515,84 @@ body.hub-open #tabs {
 .mi-check {
   color: var(--accent);
   display: inline-flex;
+}
+/* A row's second action (popover.ts `side`): the account menu's Open in new window. Shown while
+   the pointer or keyboard is on the row, so the list stays quiet. */
+.mi-side {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -3px -4px -3px 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg2);
+  cursor: pointer;
+  visibility: hidden;
+}
+.mi-side .i {
+  width: 1em;
+  height: 1em;
+}
+.mi.hl .mi-side,
+.mi:hover .mi-side,
+.mi.side-always .mi-side {
+  visibility: visible;
+}
+/* Windows' This PC page (pane.ts rowHtml): a drive's fullness in place of size and date. */
+.pane.drives-page .row:not(.cell),
+.pane.drives-page .cols {
+  grid-template-columns: minmax(0, 1fr) 17em;
+}
+.pane.drives-page .cols [data-sort="modified"],
+.pane.drives-page .cols .count {
+  display: none;
+}
+.pane.drives-page .cols [data-sort] {
+  pointer-events: none;
+}
+.row .space {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.row .space .drive-meter {
+  flex: none;
+  width: 5em;
+  margin: 0;
+  height: 4px;
+}
+/* How full a drive is (the drives menu, This PC): a thin bar under the free space. */
+.mi-meter,
+.drive-meter {
+  display: block;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.mi-meter i,
+.drive-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.mi-meter.full i,
+.drive-meter.full i {
+  background: var(--warn);
+}
+.mi-side:hover {
+  background: var(--bg);
+  color: var(--accent);
 }
 .menu-search {
   display: flex;
@@ -5084,6 +5310,26 @@ button.danger.subtle:hover:not(:disabled) {
   font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
+}
+/* The version running now, beside Speed test: quiet, mono, never a status color. */
+.ver-badge {
+  height: 22px;
+  padding: 0 7px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: 500 var(--fs-xs) / 1 var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ver-badge:empty {
+  display: none;
+}
+.ver-badge:hover {
+  color: var(--fg2);
+  background: var(--hover);
 }
 .upd-chip:hover,
 .upd-chip[aria-expanded="true"] {

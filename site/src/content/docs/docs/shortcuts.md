@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
+On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or <kbd>⌃</kbd>, <kbd>Alt</kbd> for <kbd>⌥</kbd>, and <kbd>Ctrl Alt</kbd> for <kbd>⌃ ⌘</kbd> (<kbd>Ctrl Alt ←</kbd>). The app shows every shortcut the way your system writes it.
 
 | Keys | Action |
 | --- | --- |
@@ -21,17 +21,19 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd>.
 | <kbd>⌘ K</kbd> | Command palette: commands, accounts, buckets, places, files |
 | <kbd>⌘ L</kbd> | Type a path |
 | <kbd>⌥ ⌘ C</kbd> | Copy the current folder's path (also: right-click empty space → **Copy folder path**, or <kbd>⌘ K</kbd>) |
-| <kbd>⌃ ⌘ ←</kbd> · <kbd>⌃ ⌘ →</kbd> · <kbd>⌃ ⌘ ↓</kbd> | This computer alone · the remote alone · both side by side (or double-click a tab) |
+| <kbd>⌃ ⌘ ←</kbd> · <kbd>⌃ ⌘ →</kbd> · <kbd>⌃ ⌘ ↓</kbd> (Windows, Linux: <kbd>Ctrl Alt</kbd> + arrow) | This computer alone · the remote alone · both side by side (or double-click a tab) |
 | <kbd>⌘ \\</kbd> | Split the remote side (another account below) |
 | <kbd>⌘ [</kbd> | Up a level, back to the folder as you left it |
 | <kbd>⌘ ]</kbd> | Back down into the folder you came up out of |
 | <kbd>⌘ W</kbd> | Close this computer's tab you're in (when there are several), or the remote view you're in |
 | <kbd>⌃ Tab</kbd> · <kbd>⌃ ⇧ Tab</kbd> · <kbd>⌘ 1</kbd>…<kbd>⌘ 9</kbd> | Next · previous · that tab on this computer's side (<kbd>⌘ 9</kbd> = the last) |
 | <kbd>⌘ ⇧ T</kbd> | Reopen the last closed tab |
+| <kbd>⌥ ⌘ 1</kbd> · <kbd>⌥ ⌘ 2</kbd> · <kbd>⌥ ⌘ 3</kbd> | List · Grid · Gallery view (right-click the switch for the tile size) |
+| <kbd>⌘ +</kbd> · <kbd>⌘ −</kbd> | Bigger · smaller grid tiles (or pinch on a trackpad) |
 | <kbd>⌘ N</kbd> | New window |
 | <kbd>⌘ F</kbd> | Filter the current folder; <kbd>↵</kbd> in the box searches all subfolders |
 | <kbd>⌘ R</kbd> | Refresh |
 | <kbd>⌘ ,</kbd> | Settings |
 | <kbd>F2</kbd> · <kbd>⌘ Z</kbd> | Rename · undo the last rename, move or duplicate |
-| <kbd>↑</kbd> <kbd>↓</kbd> · <kbd>↵</kbd> · <kbd>Esc</kbd> (in a menu) | Move through the right-click and account menus · choose · close |
+| <kbd>↑</kbd> <kbd>↓</kbd> · <kbd>↵</kbd> · <kbd>Esc</kbd> (in a menu) | Move through the right-click and account menus · choose · close (<kbd>⌘ ↵</kbd> on an account: open it in a new window) |
 | <kbd>↑</kbd> <kbd>↓</kbd> · <kbd>→</kbd> <kbd>←</kbd> · <kbd>↵</kbd> (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; <kbd>⇧ F10</kbd> opens its menu) |

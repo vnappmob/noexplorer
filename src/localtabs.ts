@@ -19,7 +19,7 @@ import { active, local, setActive } from "./panes";
 import { expand, expandedSide } from "./tabs";
 import { icon } from "./icons";
 import { newWindow } from "./windows";
-import { $, esc, store, toast, wkey } from "./util";
+import { $, DRIVES, esc, store, toast, wkey } from "./util";
 
 type Tab = { path: string; name: string; sel: string[]; scroll: number };
 
@@ -56,14 +56,23 @@ function keep() {
   Object.assign(t, { path: local.cwd, name: nameHere(), sel: [...local.selected], scroll: local.list.scrollTop });
 }
 
+/** The drive name the tab shows, to redraw when it changes. */
+let shown = "";
+
 function draw() {
+  shown = local.drive.name;
   const host = $("ltabs");
   host.querySelectorAll(".ltab").forEach((e) => e.remove());
   const big = $("tab-local");
   const many = tabs.length > 1;
   big.classList.toggle("multi", many);
-  $("ltab-name").textContent = many ? tabs[cur].name : "This computer";
-  big.title = `${many ? tabs[cur].path : "This computer"} · double-click to expand`;
+  // One tab: named after the drive it's on, like a remote tab after its account. Several: each its folder.
+  const d = local.drive;
+  $("ltab-name").textContent = many ? tabs[cur].name : d.name;
+  big.title = `${many ? tabs[cur].path : `${d.name} · ${local.cwd === DRIVES ? "all drives" : local.cwd}`} · double-click to expand`;
+  const ico = big.querySelector<HTMLElement>(".tab-ico")!;
+  const want = many ? "folder" : d.icon;
+  if (ico.dataset.icon !== want) ((ico.dataset.icon = want), (ico.innerHTML = icon(want)));
   $("ltab-x").hidden = !many;
   local.el.classList.toggle("tab-inset", cur > 0);
   tabs.forEach((t, i) => {
@@ -222,7 +231,7 @@ export function setupLocalTabs() {
   // The open tab follows the pane's folder.
   local.el.addEventListener("panechange", () => {
     const t = tabs[cur];
-    if (!local.cwd || (t.path === local.cwd && t.name === nameHere())) return;
+    if (!local.cwd || (t.path === local.cwd && t.name === nameHere() && shown === local.drive.name)) return;
     t.path = local.cwd;
     t.name = nameHere();
     draw();

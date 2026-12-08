@@ -53,6 +53,11 @@ export const ICONS: Record<string, string> = {
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   home: svg('<path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/>'),
   drive: svg('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13"/><path d="M7 16.5h.01"/>'),
+  // A memory card or USB stick (removable drives).
+  sdcard: svg('<path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M10 3v4M13 3v4"/>'),
+  // A network share (a NAS mounted by the system).
+  network: svg('<rect x="3" y="4" width="18" height="7" rx="2"/><path d="M7 7.5h.01M12 11v5M5 19h14M12 16v3"/>'),
+  eject: svg('<path d="M12 5 5 13h14z"/><path d="M5 18h14"/>'),
   desktop: svg('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
   download: svg('<path d="M12 4v10M8 10l4 4 4-4M5 20h14"/>'),
   doc: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
@@ -63,6 +68,13 @@ export const ICONS: Record<string, string> = {
   bucket: svg('<path d="M4 7h16l-2 12a2 2 0 0 1-2 1.7H8A2 2 0 0 1 6 19z"/><ellipse cx="12" cy="7" rx="8" ry="2.5"/>'),
   grid: svg('<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>'),
   list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+  // Gallery view: one big picture over a strip of small ones.
+  gallery: svg(
+    '<rect x="3" y="3" width="18" height="12" rx="2"/><rect x="3" y="18" width="5" height="3" rx="1"/><rect x="9.5" y="18" width="5" height="3" rx="1"/><rect x="16" y="18" width="5" height="3" rx="1"/>',
+  ),
+  // Tile size slider ends: a small and a big square.
+  tileS: svg('<rect x="8" y="8" width="8" height="8" rx="1.5"/>'),
+  tileL: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/>'),
   star: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8-4.3-4.1 5.9-.9z"/>'),
   folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   image: svg(

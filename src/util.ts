@@ -42,6 +42,43 @@ export const store = {
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** The local page above every drive ("This PC", Windows): its rows are the drives (local.rs `DRIVES`). */
+export const DRIVES = "::drives";
+
+export const IS_MAC = navigator.userAgent.includes("Mac");
+export const IS_WIN = navigator.userAgent.includes("Windows");
+
+/** A shortcut written the Mac way ("⌘W", "⌃⌘↓", "⌥⌘C") as this platform says it: unchanged on macOS,
+ *  "Ctrl+W", "Ctrl+Alt+↓", "Ctrl+Alt+C" elsewhere. ⌘ and ⌃ are both Ctrl there; ⌃⌘ together is
+ *  Ctrl+Alt (Win+Ctrl+arrows belong to Windows' virtual desktops), and ⌘⌫ is the Delete key. Works on
+ *  whole sentences too, so labels, tooltips and help text go through it as they are. */
+export function keys(s: string): string {
+  if (IS_MAC) return s;
+  return s.replace(/([⌃⌥⇧⌘]+)\s?(Tab|[^\s⌃⌥⇧⌘])?/g, (_, m: string, k = "") => {
+    if (m === "⌘" && k === "⌫") return "Del";
+    const ctrl = m.includes("⌘") || m.includes("⌃");
+    const alt = m.includes("⌥") || (m.includes("⌘") && m.includes("⌃"));
+    const mods = [ctrl && "Ctrl", alt && "Alt", m.includes("⇧") && "Shift"].filter(Boolean).join("+");
+    const key = ({ "↵": "Enter", "⌫": "Backspace" } as Record<string, string>)[k] ?? k;
+    return key ? `${mods}+${key}` : mods;
+  });
+}
+
+/** Once at boot: the shortcuts written into index.html (tooltips, <kbd>, help text) as this platform says them. */
+export function localizeKeys(root: ParentNode = document.body) {
+  if (IS_MAC) return;
+  // Templates (a remote view's markup) hold their own fragment, which the walk below doesn't enter.
+  for (const t of root.querySelectorAll("template")) localizeKeys(t.content);
+  const glyph = /[⌃⌥⇧⌘]/;
+  for (const el of root.querySelectorAll<HTMLElement>("[title], [aria-label], [placeholder]"))
+    for (const a of ["title", "aria-label", "placeholder"]) {
+      const v = el.getAttribute(a);
+      if (v && glyph.test(v)) el.setAttribute(a, keys(v));
+    }
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (glyph.test(n.nodeValue!)) n.nodeValue = keys(n.nodeValue!);
+}
+
 export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 /** Size units: "decimal" = 1 KB is 1000 bytes (macOS Finder and Storage, most Linux file

@@ -11,7 +11,7 @@
 import { hydrateIcons } from "./icons";
 import { Pane, paneHooks } from "./pane";
 import { isSample } from "./state";
-import { $, store, wkey } from "./util";
+import { $, keys, store, wkey } from "./util";
 
 export const MAX_VIEWS = 3;
 
@@ -60,7 +60,7 @@ export function addView(state: ViewState, after?: Pane): Pane {
   // Its own tab (W3): placed by applyLayout, on the tab row or on the view's top edge.
   const seg = document.createElement("div");
   seg.className = "tab-seg";
-  seg.innerHTML = `<span class="tab-ico acct-ico" data-icon="cloud"></span><span class="tab-name profile-label">Add account</span><span class="tab-sub profile-sub"></span><button class="tab-chev profile-chip" aria-haspopup="menu" aria-label="Switch account" title="Switch account"><span data-icon="chevDown"></span></button><button class="tab-x" aria-label="Close this view" title="Close this view (⌘W)"><span data-icon="x"></span></button>`;
+  seg.innerHTML = `<span class="tab-ico acct-ico" data-icon="cloud"></span><span class="tab-name profile-label">Add account</span><span class="tab-sub profile-sub"></span><button class="tab-chev profile-chip" aria-haspopup="menu" aria-label="Switch account" title="Switch account"><span data-icon="chevDown"></span></button><button class="tab-x" aria-label="Close this view" title="${keys("Close this view (⌘W)")}"><span data-icon="x"></span></button>`;
   seg.querySelector<HTMLElement>(".tab-x")!.onclick = (ev) => {
     ev.stopPropagation();
     closeView(p);

@@ -268,6 +268,7 @@ pub fn run() {
             trash::trash_local,
             local::read_local_text,
             local::mkdir_local,
+            local::eject_drive,
             local::open_local,
             local::reveal,
             diag::log_file,

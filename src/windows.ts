@@ -6,7 +6,7 @@
 
 import { invoke } from "./ipc";
 import type { Pane } from "./pane";
-import { local, remote, viewStates, type ViewState } from "./panes";
+import { lastPlace, local, remote, viewStates, type ViewState } from "./panes";
 import { fail, listenHere, store, WIN, wkey } from "./util";
 
 export const isMain = WIN === "main";
@@ -43,6 +43,21 @@ export async function newWindow(at?: { pane: Pane; dir: string }, expand?: "loca
     views,
     split: store.get(wkey("split")) ?? undefined,
     expand: expand ?? at?.pane.kind,
+  };
+  try {
+    await invoke("open_window", { init: JSON.stringify(init) });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** The account menu's Open in new window: a window on account `id` (where it was last), both sides
+ *  shown; this window keeps its own account. */
+export async function accountWindow(id: string) {
+  const last = lastPlace(id);
+  const init: Init = {
+    localPath: local.cwd,
+    views: [{ account: id, bucket: last?.bucket ?? "", prefix: last?.prefix ?? "" }],
   };
   try {
     await invoke("open_window", { init: JSON.stringify(init) });

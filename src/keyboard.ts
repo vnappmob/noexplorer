@@ -8,12 +8,11 @@ import { copyPath, editPath, openPalette } from "./palette";
 import { renameItem, undo } from "./fileops";
 import { back, forward } from "./history";
 import { zoomStep } from "./zoom";
-import { $ } from "./util";
+import { stepTile } from "./gallery";
+import { $, IS_MAC } from "./util";
 import { newWindow } from "./windows";
 import { expand, type Side } from "./tabs";
 import { closesTab, closeTab, cycleTab, nthTab, reopenTab, tabCount } from "./localtabs";
-
-const IS_MAC = navigator.userAgent.includes("Mac");
 
 function onKey(ev: KeyboardEvent) {
   const mod = ev.metaKey || ev.ctrlKey;
@@ -39,8 +38,9 @@ function onKey(ev: KeyboardEvent) {
     return;
   }
 
-  // ⌃⌘← / ⌃⌘→ expand this computer / the remote, ⌃⌘↓ both side by side (tabs.ts).
-  if (ev.ctrlKey && ev.metaKey && !inInput) {
+  // ⌃⌘← / ⌃⌘→ expand this computer / the remote, ⌃⌘↓ both side by side (tabs.ts). Ctrl+Alt elsewhere:
+  // Windows keeps Win+Ctrl+arrows for its virtual desktops.
+  if (ev.ctrlKey && (IS_MAC ? ev.metaKey : ev.altKey) && !inInput) {
     const to = { ArrowLeft: "local", ArrowRight: "remote", ArrowDown: "" }[ev.key] as Side | undefined;
     if (to !== undefined) return (ev.preventDefault(), expand(to));
   }
@@ -66,6 +66,11 @@ function onKey(ev: KeyboardEvent) {
   if (mod && !ev.altKey && !ev.shiftKey && /^[1-9]$/.test(ev.key) && tabCount() > 1)
     return (ev.preventDefault(), nthTab(Number(ev.key)));
   if (mod && ev.shiftKey && ev.key.toLowerCase() === "t") return (ev.preventDefault(), reopenTab());
+  // ⌥⌘1 / 2 / 3: List, Grid, Gallery (K12; ⌘1–9 are the tabs). ⌘+ / ⌘− change the grid's tile size.
+  if (mod && ev.altKey && !inInput && /^Digit[123]$/.test(ev.code))
+    return (ev.preventDefault(), active.setMode((["list", "grid", "gallery"] as const)[+ev.code.slice(5) - 1]));
+  if (mod && !inInput && active.mode === "grid" && (ev.key === "=" || ev.key === "+" || ev.key === "-"))
+    return (ev.preventDefault(), stepTile(active, ev.key === "-" ? -1 : 1));
   if (ev.key === "Tab" && !inInput) return (ev.preventDefault(), cyclePane(ev.shiftKey));
   // Remote views (ADR-029): ⌘\ splits the focused view, ⌘W closes it (never the last one). On this
   // computer's side ⌘W closes the tab instead (W4).

@@ -3,7 +3,6 @@
 // menus: never on text, buttons, selection or status badges. A color is a name saved in
 // `Profile.color`; an account without one gets the least-used color, in list order.
 
-import { guessProvider, LOOK } from "./providers";
 import { app } from "./state";
 import type { Profile } from "./types";
 
@@ -41,9 +40,6 @@ export function accountColorVars(p: Pick<Profile, "id" | "color" | "kind">) {
   const c = ACCOUNT_COLORS.find((x) => x.key === accountColor(p))!;
   return `--acc-l:${c.l};--acc-d:${c.d}`;
 }
-
-/** The provider's short name, for the tab's second line: "MinIO & self-hosted", "Nextcloud / ownCloud". */
-export const kindName = (p: Profile) => LOOK[guessProvider(p)].name;
 
 /** The tab's icon for an account. */
 export const providerIcon = (p: Profile) => (p.kind === "iphone" ? "phone" : "cloud");

@@ -4,6 +4,14 @@
 export const localSrc = (path: string) =>
   `${navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost"}/~local/f/${encodeURIComponent(path)}`;
 
+/** A drive's icon: a card for removable ones, a server for network shares, a disk otherwise. */
+export const driveIcon = (d: { kind: string }) =>
+  d.kind === "removable" ? "sdcard" : d.kind === "network" ? "network" : "drive";
+
+/** "124 GB free of 494 GB" (how full it is goes in a bar beside it). */
+export const driveSpace = (d: { total: number; available: number }, fmt: (n: number) => string) =>
+  d.total > 0 ? `${fmt(d.available)} free of ${fmt(d.total)}` : "";
+
 /** A place from `list_local`'s roots ("🏠 Home", "💽 T7 Shield", "☁ OneDrive") → its label and icon. */
 export function placeOf(r: { name: string }) {
   const cloud = r.name.startsWith("☁");

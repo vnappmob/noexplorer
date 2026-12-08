@@ -9,7 +9,7 @@ import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { app } from "./state";
 import type { Item } from "./types";
-import { esc, fail } from "./util";
+import { DRIVES, esc, fail, toast } from "./util";
 
 type SearchEvent = {
   id: string;
@@ -40,6 +40,7 @@ function whereOf(root: string, key: string) {
 export async function startSearch(p: Pane, raw: string) {
   const query = raw.trim();
   if (!query) return;
+  if (!p.isRemote && p.cwd === DRIVES) return toast("Open a drive first", true);
   if (p.search) p.endSearch();
   const root = p.cwd;
   let id: string;

@@ -30,10 +30,11 @@ import {
 } from "./providers";
 import { activeProfile, app, DEVICE_PREFIX, exp, isDevice, isSample, profileOf, rememberDevices } from "./state";
 import { icon } from "./icons";
-import { accountColor, accountColorVars, kindName, providerIcon, swatchesHtml } from "./colors";
+import { accountColor, accountColorVars, providerIcon, swatchesHtml } from "./colors";
 import { openMenu, type MenuItem } from "./popover";
 import type { BucketInfo, Experimental, General, IPhoneDevice, Profile, Settings } from "./types";
 import { renderExperimental } from "./experimental";
+import { accountWindow } from "./windows";
 import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
 import { remoteListed } from "./remotesizes";
@@ -726,9 +727,10 @@ export function renderPickers(v: Pane) {
   const p = v.profile();
   const seg = v.tab!;
   seg.querySelector(".profile-label")!.textContent = p ? p.name : "Add account";
-  // The tour's Sample storage says so on its tab, in place of the provider (tour.ts).
+  // The tab shows the account's name only; its provider is in the hover title. The tour's Sample
+  // storage still says so on its tab (tour.ts).
   const sub = seg.querySelector<HTMLElement>(".profile-sub")!;
-  sub.textContent = p ? (isSample(p.id) ? "SAMPLE" : kindName(p)) : "";
+  sub.textContent = p && isSample(p.id) ? "SAMPLE" : "";
   sub.classList.toggle("sample-badge", !!p && isSample(p.id));
   seg.title = p ? `${p.name} · ${describeAccount(p)} · double-click to expand` : "Add a remote account";
   // The account's own color, on the tab's icon only (v2, W2): never a state.
@@ -793,12 +795,15 @@ export function openProfileMenu(v: Pane, anchor: HTMLElement = v.tab!) {
       iconStyle: accountColorVars(p),
       checked: p.id === v.account,
       run: () => p.id !== v.account && setViewAccount(v, p.id),
+      side: { icon: "window", title: "Open in new window (⌘↵)", run: () => accountWindow(p.id) },
     });
   }
   items.push(...deviceMenuItems(v));
   const favs = favoritesMenuItems("remote", (f) => openFavorite(f, v));
   if (favs.length) items.push({ header: "Favorites" }, ...favs);
   if (app.settings.profiles.length) items.push({ sep: true });
+  if (v.account && remotes.length < MAX_VIEWS)
+    items.push({ label: "Add view below", icon: "split", badge: "⌘\\", run: () => splitView(v) });
   items.push({ label: "Add account…", icon: "plus", run: addAccount });
   items.push({ label: "Manage accounts", icon: "sliders", badge: "⌘,", run: () => openSettings("accounts") });
   openMenu(anchor, items, { width: 300 });
@@ -1014,6 +1019,9 @@ export async function splitView(after: Pane = remote) {
 }
 
 export function setupSettings() {
+  // The version badge in the top bar, beside Speed test.
+  getVersion().then((v) => v && ($("ver-badge").textContent = `v${v}`), fail);
+  $("ver-badge").onclick = () => openSettings("about");
   // "Try again" in a view's error: reconnect from scratch.
   paneHooks.retry = (v) => {
     knownBuckets.delete(v.account);

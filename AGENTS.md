@@ -34,6 +34,8 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   actions.ts         transfer / open / link / delete / mkdir + paneAction() dispatcher
   localtabs.ts       This computer's tabs (W4, ADR-061): one local Pane, a tab = folder + selection + scroll; menu, ⌃Tab/⌘1–9/⌘W/⌘⇧T, drops on tabs
   tabs.ts            Tab row (v2, ADR-061): this computer first, top remote view last (lower views' tabs sit on their own top edge); click/double-click/right-click, expand a side (150 ms slide) + its resizable side tree
+  gallery.ts         List · Grid · Gallery (K12): the view switch and its right-click menu (tile size), ⌘+ ⌘− and pinch, the gallery's stage
+  drives.ts          This computer's drives (W5/W6): the ▾ drives menu (space bars, ⏏ eject, Add a NAS as remote), This PC (`DRIVES`)
   colors.ts          Account colors (ADR-061): six names, automatic least-used, CSS vars for the tab icon and menu dots
   marquee.ts         Rubber-band selection: a drag from empty space selects what the box touches (Pane.hitBox, auto-scroll)
   dnd.ts             Drag between panes (mouse events) + drops from the OS (Tauri event)

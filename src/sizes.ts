@@ -9,10 +9,12 @@ import { listen } from "@tauri-apps/api/event";
 import { local } from "./panes";
 import { app } from "./state";
 import type { DirSizes, Totals, VolumeInfo } from "./types";
-import { fail, fmtSize, plural } from "./util";
+import { DRIVES, fail, fmtSize, plural } from "./util";
 
 /** Asks for the sizes of the local pane's folder. `manual` = the Σ button. */
 export function requestSizes(manual = false) {
+  // The page of drives: no folder to measure, and no one disk under it.
+  if (local.cwd === DRIVES) return void ((disk = null), (diskFor = DRIVES), drawDisk());
   if (!manual) refreshDisk();
   if (!manual && !app.settings.general.auto_sizes) return;
   const dirs = local.entries.filter((e) => e.dir).map((e) => e.key);

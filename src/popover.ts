@@ -3,11 +3,24 @@
 // in the optional search box filters the items.
 
 import { icon } from "./icons";
-import { $, esc } from "./util";
+import { $, esc, keys } from "./util";
 
 export type MenuItem =
   | { sep: true }
   | { header: string }
+  /** A stepped slider with a header that names its value (the view menu's tile size, gallery.ts). */
+  | {
+      slider: {
+        label: string;
+        value: number;
+        max: number;
+        names: string[];
+        /** Icons at the low and high ends. */
+        ends: [string, string];
+        hint?: string;
+        set: (v: number) => void;
+      };
+    }
   | {
       label: string;
       sub?: string;
@@ -20,6 +33,13 @@ export type MenuItem =
       badge?: string;
       checked?: boolean;
       run: () => unknown;
+      /** A second action as a small button at the row's end (shown on hover, or always with `always`;
+       *  ⌘↵ from the keyboard). */
+      side?: { icon: string; title: string; run: () => unknown; always?: boolean };
+      /** A thin bar under the label: how full a drive is (0..1; amber past 80 %). */
+      meter?: number;
+      /** The row's tooltip (a drive's path). */
+      title?: string;
     };
 
 type Runnable = Extract<MenuItem, { run: () => unknown }>;
@@ -93,13 +113,24 @@ function render(filter: string) {
       .map((m, i) => {
         if ("sep" in m) return "<hr/>";
         if ("header" in m) return `<div class="mh">${esc(m.header)}</div>`;
+        if ("slider" in m) {
+          const sl = m.slider;
+          return `<div class="mh mi-slider-h">${esc(sl.label)}<span>${esc(sl.names[sl.value] ?? "")}</span></div><label class="mi-slider" data-i="${items.indexOf(m)}">${icon(sl.ends[0])}<input type="range" min="0" max="${sl.max}" step="1" value="${sl.value}" aria-label="${esc(sl.label)}" /><span class="big">${icon(sl.ends[1])}</span></label>${sl.hint ? `<div class="mi-hint">${esc(keys(sl.hint))}</div>` : ""}`;
+        }
         const ico = m.icon
           ? `<span class="mi-ico ${m.iconClass ?? ""}"${m.iconStyle ? ` style="${esc(m.iconStyle)}"` : ""}>${icon(m.icon)}</span>`
           : "";
         const sub = m.sub ? `<span class="mi-sub">${esc(m.sub)}</span>` : "";
-        const badge = m.badge ? `<span class="mi-badge">${esc(m.badge)}</span>` : "";
+        const meter =
+          m.meter !== undefined
+            ? `<span class="mi-meter${m.meter > 0.8 ? " full" : ""}"><i style="width:${Math.round(Math.min(1, Math.max(0, m.meter)) * 100)}%"></i></span>`
+            : "";
+        const badge = m.badge ? `<span class="mi-badge">${esc(keys(m.badge))}</span>` : "";
         const check = m.checked ? `<span class="mi-check">${icon("check")}</span>` : "";
-        return `<div class="mi${m.checked ? " checked" : ""}" role="menuitem" data-i="${items.indexOf(m)}" data-s="${i}">${ico}<span class="mi-text"><span>${esc(m.label)}</span>${sub}</span>${badge}${check}</div>`;
+        const side = m.side
+          ? `<button class="mi-side" tabindex="-1" title="${esc(keys(m.side.title))}" aria-label="${esc(keys(m.side.title))}">${icon(m.side.icon)}</button>`
+          : "";
+        return `<div class="mi${m.checked ? " checked" : ""}${m.side ? " has-side" : ""}${m.side?.always ? " side-always" : ""}" role="menuitem" data-i="${items.indexOf(m)}" data-s="${i}"${m.title ? ` title="${esc(m.title)}"` : ""}>${ico}<span class="mi-text"><span>${esc(m.label)}</span>${sub}${meter}</span>${badge}${check}${side}</div>`;
       })
       .join("") || `<div class="mh">No matches</div>`;
   paintHl();
@@ -114,14 +145,30 @@ function paintHl(scroll = true) {
   if (scroll) rows()[hl]?.scrollIntoView({ block: "nearest" });
 }
 
-function choose(el: HTMLElement | undefined) {
+function choose(el: HTMLElement | undefined, side = false) {
   const m = el ? items[+el.dataset.i!] : undefined;
+  if (side && !(m && isRunnable(m) && m.side)) return;
   closeMenu();
-  if (m && isRunnable(m)) m.run();
+  if (m && isRunnable(m)) (side ? m.side!.run : m.run)();
 }
 
 export function setupPopover() {
-  pop().addEventListener("click", (ev) => choose((ev.target as HTMLElement).closest<HTMLElement>(".mi") ?? undefined));
+  pop().addEventListener("click", (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t.closest(".mi-slider")) return; // the slider changes as it moves; the menu stays open
+    choose(t.closest<HTMLElement>(".mi") ?? undefined, !!t.closest(".mi-side"));
+  });
+  pop().addEventListener("input", (ev) => {
+    const t = ev.target as HTMLInputElement;
+    const row = t.closest<HTMLElement>(".mi-slider");
+    const m = row ? items[+row.dataset.i!] : undefined;
+    if (!m || !("slider" in m)) return;
+    const v = Number(t.value);
+    m.slider.value = v;
+    m.slider.set(v);
+    const name = row!.previousElementSibling?.querySelector("span");
+    if (name) name.textContent = m.slider.names[v] ?? "";
+  });
   // The pointer moves the keyboard highlight too: one gray row, never two.
   pop().addEventListener("mousemove", (ev) => {
     const i = rows().indexOf((ev.target as HTMLElement).closest<HTMLElement>(".mi")!);
@@ -141,7 +188,8 @@ export function setupPopover() {
       if (ev.key === "Escape") closeMenu();
       else if (ev.key === "ArrowDown") hl = n ? (hl + 1) % n : -1;
       else if (ev.key === "ArrowUp") hl = n ? (hl < 0 ? n - 1 : (hl - 1 + n) % n) : -1;
-      else if (ev.key === "Enter") return (ev.preventDefault(), ev.stopPropagation(), choose(rows()[hl]));
+      else if (ev.key === "Enter")
+        return (ev.preventDefault(), ev.stopPropagation(), choose(rows()[hl], ev.metaKey || ev.ctrlKey));
       else return;
       ev.preventDefault();
       ev.stopPropagation();

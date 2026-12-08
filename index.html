@@ -19,6 +19,8 @@
         <button id="upd-chip" class="upd-chip" aria-haspopup="dialog" hidden>
           <span data-icon="arrowUp"></span><span id="upd-chip-text"></span>
         </button>
+        <!-- The version running now; click for Settings → About. -->
+        <button id="ver-badge" class="ver-badge" title="NoExplorer version · About" aria-label="NoExplorer version"></button>
         <button class="ib" id="btn-speed" title="Speed test" aria-label="Speed test" hidden>
           <span data-icon="gauge"></span>
         </button>
@@ -53,11 +55,10 @@
           role="tab"
           title="This computer · double-click to expand"
         >
-          <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span
-          ><span class="tab-sub" id="places-sub"></span>
-          <button class="tab-chev" id="places-chip" aria-haspopup="menu" aria-label="Places" title="Places">
+          <button class="tab-chev" id="places-chip" aria-haspopup="menu" aria-label="Drives and places" title="Drives and places">
             <span data-icon="chevDown"></span>
           </button>
+          <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span>
           <button class="tab-x" id="ltab-x" aria-label="Close tab" title="Close tab (⌘W)" hidden>
             <span data-icon="x"></span>
           </button>
@@ -128,6 +129,8 @@
                 <span data-icon="list"></span></button
               ><button class="ib view-grid" title="Grid view" aria-label="Grid view">
                 <span data-icon="grid"></span></button
+              ><button class="ib view-gallery" title="Gallery view" aria-label="Gallery view">
+                <span data-icon="gallery"></span></button
             ></span>
             <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
               <span data-icon="folderPlus"></span>
@@ -221,6 +224,8 @@
                 <span data-icon="list"></span></button
               ><button class="ib view-grid" title="Grid view" aria-label="Grid view">
                 <span data-icon="grid"></span></button
+              ><button class="ib view-gallery" title="Gallery view" aria-label="Gallery view">
+                <span data-icon="gallery"></span></button
             ></span>
             <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
               <span data-icon="folderPlus"></span>

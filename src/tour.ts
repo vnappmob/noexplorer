@@ -13,7 +13,7 @@ import { SAMPLE_BUCKET, startSample, stopSample } from "./sample";
 import { addAccount, loadBuckets, renderPickers } from "./settings";
 import { SAMPLE_ID, app, isSample, sampleMode } from "./state";
 import { expand, expandedSide } from "./tabs";
-import { $, esc, store } from "./util";
+import { $, esc, keys, store } from "./util";
 
 type Step = {
   short: string;
@@ -68,7 +68,7 @@ const STEPS: Step[] = [
     ic: "expand",
     title: "The folder tree comes with it",
     text: () => "Fold, unfold, drop files on a folder, right-click it. One side full size, or both side by side.",
-    tryIt: () => "Try it: double-click the tab again (or <kbd>⌃⌘↓</kbd>) for both sides.",
+    tryIt: () => keys("Try it: double-click the tab again (or <kbd>⌃⌘↓</kbd>) for both sides."),
     target: () => [$("tabs"), $("panes")],
     done: () => expandedSide() !== since.expand,
   },
@@ -109,12 +109,12 @@ const STEPS: Step[] = [
     done: () => seen.ring > since.ring,
   },
   {
-    short: "⌘K finds everything",
+    short: keys("⌘K finds everything"),
     ic: "search",
     title: "Commands, accounts, buckets, folders, files",
     text: () =>
       "Type a few letters of anything. Every menu item and shortcut is in here too, so you never have to hunt.",
-    tryIt: () => "Try it: press <kbd>⌘K</kbd>.",
+    tryIt: () => keys("Try it: press <kbd>⌘K</kbd>."),
     target: () => $("palette-btn"),
     done: () => $<HTMLDialogElement>("palette").open,
   },
@@ -390,7 +390,7 @@ function finish(skipped: boolean) {
       `<div class="hero"><span class="ic">${icon(skipped ? "cloud" : "check")}</span><div><h3>${skipped ? "Connect your storage" : "That's the tour"}</h3>` +
         `<small>${skipped ? "Or just use NoExplorer for this computer." : "The sample storage is gone. Connect your own, or just use NoExplorer for this computer."}</small></div></div>` +
         `<div class="tr-kinds">${["MinIO", "AWS S3", "Cloudflare R2", "Backblaze B2", "Nextcloud", "OneDrive", "SFTP", "Azure", "Google Cloud"].map((k) => `<span>${k}</span>`).join("")}</div>` +
-        `<div class="tr-acts"><span class="tr-q">${icon("search")}<span>⌘K → <b>Take the tour</b> shows it again</span></span><span class="sp"></span>` +
+        `<div class="tr-acts"><span class="tr-q">${icon("search")}<span>${keys("⌘K")} → <b>Take the tour</b> shows it again</span></span><span class="sp"></span>` +
         `<button class="tr-next ghost" data-a="explorer">Not now</button><button class="tr-big" data-a="add">${icon("plus")}Add account…</button></div>`,
     );
     return;
@@ -399,7 +399,7 @@ function finish(skipped: boolean) {
   card(
     `<div class="hero"><span class="ic">${icon("check")}</span><div><h3>You're all set</h3><small>${tried.size} of ${STEPS.length} tried. The rest is waiting whenever you need it.</small></div></div>` +
       `<div class="tr-list">${STEPS.map((s, i) => (tried.has(i) ? li("check", esc(s.short), "Tried", "ok") : li(s.ic, esc(s.short), "Skipped"))).join("")}</div>` +
-      `<div class="tr-acts"><span class="tr-q">${icon("search")}<span>⌘K → <b>Take the tour</b> shows it again</span></span><span class="sp"></span>` +
+      `<div class="tr-acts"><span class="tr-q">${icon("search")}<span>${keys("⌘K")} → <b>Take the tour</b> shows it again</span></span><span class="sp"></span>` +
       `<button class="tr-big" data-a="close">Start using NoExplorer</button></div>`,
   );
 }
@@ -450,7 +450,7 @@ export function maybeWelcome() {
       li("arrowUp", "One transfer ring", "Replaces the activity card and lanes") +
       li("eye", "Preview", "Pictures, videos and PDFs open full window") +
       li("gauge", "Speed test", "Its own button, a gauge, a History that scrolls") +
-      li("window", "More windows", "⌘N, each with its own sides") +
+      li("window", "More windows", keys("⌘N, each with its own sides")) +
       `</div><div class="tr-acts"><span class="sp"></span><button class="tr-next ghost" data-a="close">Close</button>` +
       `<button class="tr-big" data-a="go">${icon("play")}Show me (1 min)</button></div>`,
   );

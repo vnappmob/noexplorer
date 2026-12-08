@@ -61,7 +61,7 @@ Nextcloud) over Wi-Fi.
 - **Search** every folder below the current one (↵ in the filter box): words, `*`/`?` wildcards and
   `ext:pdf`, ~5× faster than `find`.
 - **Rename, move, duplicate** (F2, drag onto a folder) with ⌘Z undo; **zip and unzip** (.zip,
-  .tar.gz, .7z); **grid view** with thumbnails; **favorites**; a **folder tree** when a side is
+  .tar.gz, .7z); **grid view** with thumbnails in four tile sizes and a **gallery view**; **favorites**; a **folder tree** when a side is
   expanded; **Share…** (macOS share sheet).
 - **Safe by design**: the app never permanently deletes or overwrites local files. Downloads that
   would collide become `name (1).ext`, partial downloads never look complete, and removing local
@@ -167,15 +167,17 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘K` | Command palette: commands, accounts, buckets, places, files |
 | `⌘L` | Type a path |
 | `⌥⌘C` | Copy the current folder's path |
-| `⌃⌘←` · `⌃⌘→` · `⌃⌘↓` | This computer alone · the remote alone · both side by side (or double-click a tab) |
+| `⌃⌘←` · `⌃⌘→` · `⌃⌘↓` (Windows, Linux: `Ctrl+Alt` + arrow) | This computer alone · the remote alone · both side by side (or double-click a tab) |
 | `⌘\` · `⌘W` | Split the remote side (another account below) · close this computer's tab, or the focused remote view |
 | `⌃Tab` · `⌃⇧Tab` · `⌘1`…`⌘9` · `⌘⇧T` | This computer's tabs: next · previous · that tab · reopen the last closed one |
 | `⌘[` | Up a level, back to the folder as you left it |
 | `⌘]` | Back down into the folder you came up out of |
+| `⌥⌘1` · `⌥⌘2` · `⌥⌘3` | List · Grid · Gallery view (right-click the switch for the tile size) |
+| `⌘+` · `⌘−` | Bigger · smaller grid tiles (or pinch on a trackpad) |
 | `⌘N` | New window |
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |
 | `F2` · `⌘Z` | Rename · undo the last rename / move / duplicate |
-| `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close |
+| `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close (`⌘↵` on an account: open it in a new window) |
 | `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; `⇧F10` opens its menu) |
 
 ## Limitations

@@ -10,7 +10,7 @@ import { pickMoveTarget } from "./movepick";
 import type { Pane } from "./pane";
 import { local, remotes } from "./panes";
 import type { Item, JobEvent } from "./types";
-import { askText, fail, plural, toast } from "./util";
+import { askText, DRIVES, fail, plural, toast } from "./util";
 
 type OpResult = { done: [string, string][]; errors: string[] };
 
@@ -78,6 +78,7 @@ export async function renameItem(p: Pane, e: Item) {
 
 export async function moveItems(p: Pane, items: Item[], dest?: string) {
   if (!items.length) return;
+  if (!p.isRemote && (dest ?? p.cwd) === DRIVES) return toast("Open a drive first", true);
   if (p.isRemote) {
     const target = dest ?? (await pickMoveTarget(p, items));
     if (target == null) return;

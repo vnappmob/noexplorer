@@ -19,7 +19,8 @@ import type { Pane } from "./pane";
 import { showFolderMenu } from "./menu";
 import { app, isSample } from "./state";
 import type { Item, LocalListing } from "./types";
-import { esc } from "./util";
+import { DRIVES, esc, IS_WIN } from "./util";
+import { driveIcon, placeOf } from "./files";
 
 export type Folder = { name: string; path: string };
 
@@ -33,7 +34,16 @@ const trim = (s: string) => s.replace(/[\\/]+$/, "");
 /** The cache a pane's folders live in: the local disk, or one remote account + bucket. */
 export const rootOf = (p: Pane) => (p.isRemote ? `${p.account}|${p.bucket}` : "local");
 /** A path as the pane navigates to it: remote prefixes end in "/" (the bucket root is ""). */
-const target = (p: Pane, path: string) => (p.isRemote && path ? `${trim(path)}/` : path);
+/** The path to open for a row: a remote prefix ends in "/"; locally "" is "/" and a Windows drive's
+ *  top is "C:\\" ("C:" alone would be that drive's working folder). */
+const target = (p: Pane, path: string) =>
+  p.isRemote
+    ? path && `${trim(path)}/`
+    : path === ""
+      ? "/" // the chain's name for "/" (an empty path would list Home)
+      : /^[A-Za-z]:$/.test(path)
+        ? `${path}\\`
+        : path;
 
 /** Folder path (no trailing slash; a remote bucket's top is "") → its subfolders, for one root.
  * Shared with the Move to picker (movepick.ts), which also fills it. */
@@ -94,7 +104,7 @@ async function load(p: Pane, path: string) {
   try {
     const list = p.isRemote
       ? await invoke<Item[]>("list", { ...p.where(), prefix: target(p, path) })
-      : (await invoke<LocalListing>("list_local", { path, hidden: app.showHidden })).entries;
+      : (await invoke<LocalListing>("list_local", { path: target(p, path), hidden: app.showHidden })).entries;
     remember(root, path, list);
   } catch (e) {
     failed.set(k, String(e));
@@ -221,6 +231,8 @@ function children(p: Pane, path: string, chainNext?: Folder): Folder[] | undefin
 
 /** While drawing a side tree that lists buckets: the bucket's root row gets the bucket icon. */
 let bucketTop = false;
+/** While drawing this computer's side tree: the icons of the drive and place rows, by path. */
+let topIcons = new Map<string, string>();
 
 function row(p: Pane, n: Folder, depth: number, kids: Folder[] | undefined, expanded: boolean) {
   const here = n.path === trim(p.cwd);
@@ -236,16 +248,28 @@ function row(p: Pane, n: Folder, depth: number, kids: Folder[] | undefined, expa
   const top = bucketTop && n.path === "";
   const name = n.name || n.path || "/";
   const aria = `role="treeitem" aria-level="${depth + 1}" aria-selected="${here}"${expandable ? ` aria-expanded="${expanded}"` : ""}`;
-  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}" title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon("folder")}<span class="tn">${esc(name)}</span></button>`;
+  const ico = topIcons.get(n.path);
+  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}" title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon(ico ?? "folder")}<span class="tn">${esc(name)}</span></button>`;
 }
 
 function drawTree(p: Pane): string {
   const chain = chainOf(p);
   if (!chain.length) return "";
+  // The top of the chain, with its siblings when its parent was listed too.
+  const top = chain[0];
+  const parentPath = p.isRemote ? null : trim(top.path.slice(0, top.path.length - top.name.length)) || "/";
+  const tops = (parentPath && folders(p).has(parentPath) && children(p, parentPath, top)) || [top];
+  return walkFrom(p, tops, 0);
+}
+
+/** Rows for `tops` and what's unfolded below them: the way to the current folder (unless
+ *  `followChain` is off, for Places that would repeat it), and folders unfolded by hand. */
+function walkFrom(p: Pane, tops: Folder[], depth0: number, followChain = true): string {
+  const chain = chainOf(p);
   const onChain = new Map(chain.map((c, i) => [c.path, i]));
   const out: string[] = [];
   const walk = (n: Folder, depth: number) => {
-    const i = onChain.get(n.path);
+    const i = followChain ? onChain.get(n.path) : undefined;
     const kids = children(p, n.path, i !== undefined ? chain[i + 1] : undefined);
     const k = id(p, n.path);
     const want = !closed.has(k) && (i !== undefined || open.has(k));
@@ -253,12 +277,54 @@ function drawTree(p: Pane): string {
     out.push(row(p, n, depth, kids, expanded));
     if (want && kids) for (const c of kids) walk(c, depth + 1);
   };
-  // The top of the chain, with its siblings when its parent was listed too.
-  const top = chain[0];
-  const parentPath = p.isRemote ? null : trim(top.path.slice(0, top.path.length - top.name.length)) || "/";
-  const tops = (parentPath && folders(p).has(parentPath) && children(p, parentPath, top)) || [top];
-  for (const t of tops) walk(t, 0);
+  for (const t of tops) walk(t, depth0);
   return out.join("");
+}
+
+/** This computer's side tree (design W5/W6), like a bucket remote's: the drives on top, the one
+ *  holding the folder unfolded down to it, then Home and the common folders, then cloud folders.
+ *  On Windows the drives sit inside a This PC row, as in Explorer. Network shares aren't listed. */
+function driveRows(p: Pane): string {
+  const drives = p.drives.filter((d) => d.kind !== "network");
+  const places = p.roots.filter((r) => !/^💽/u.test(r.name));
+  topIcons = new Map([
+    ...drives.map((d) => [trim(d.path), driveIcon(d)] as [string, string]),
+    ...places.map((r) => [trim(r.path), placeOf(r).icon] as [string, string]),
+  ]);
+  // Paths as the chain has them (trimmed: "/" is "", "C:\\" is "C:"), so the way to the folder unfolds.
+  const asFolder = (name: string, path: string) => ({ name, path: trim(path) });
+  const disks = drives.map((d) => asFolder(d.name, d.path));
+  const head = (t: string, n?: number) =>
+    `<div class="tree-head" aria-hidden="true">${esc(t)}${n !== undefined ? `<span>${n}</span>` : ""}</div>`;
+  let out = "";
+  if (IS_WIN) {
+    topIcons.set(DRIVES, "drive");
+    const here = p.cwd === DRIVES;
+    out += `<button type="button" class="tree-row${here ? " here" : ""}" role="treeitem" aria-level="1" aria-selected="${here}" aria-expanded="true" tabindex="-1" data-go="${DRIVES}" title="All drives" style="--d:0"><span class="tw"></span>${icon("drive")}<span class="tn">This PC</span></button>`;
+    out += walkFrom(p, disks, 1);
+  } else out += head("Drives", disks.length) + walkFrom(p, disks, 0);
+  const folders = places.filter((r) => !placeOf(r).cloud);
+  const cloud = places.filter((r) => placeOf(r).cloud);
+  if (folders.length)
+    out +=
+      head("Places") +
+      walkFrom(
+        p,
+        folders.map((r) => asFolder(placeOf(r).label, r.path)),
+        0,
+        false,
+      );
+  if (cloud.length)
+    out +=
+      head("Cloud") +
+      walkFrom(
+        p,
+        cloud.map((r) => asFolder(placeOf(r).label, r.path)),
+        0,
+        false,
+      );
+  topIcons = new Map();
+  return out;
 }
 
 function drawFound(p: Pane, q: string): string {
@@ -591,7 +657,7 @@ function bindSide(p: Pane, el: HTMLElement) {
 /** Draws `p`'s folder tree into `el` (the pane's aside), when something it shows changed. */
 export function sideTree(p: Pane, el: HTMLElement) {
   const withBuckets = listsBuckets(p);
-  const sig = `${rootOf(p)}|${p.cwd}|${ver}|${withBuckets ? p.buckets.map((b) => b.name).join("/") : ""}`;
+  const sig = `${rootOf(p)}|${p.cwd}|${ver}|${withBuckets ? p.buckets.map((b) => b.name).join("/") : ""}|${p.isRemote ? "" : p.drives.map((d) => d.path).join("/")}`;
   if (sideSig.get(el) === sig) return;
   sideSig.set(el, sig);
   if (!el.dataset.bound) {
@@ -605,7 +671,11 @@ export function sideTree(p: Pane, el: HTMLElement) {
   el.dataset.cwd = where;
   // Going somewhere unfolds the way there; folding a folder on the way stays folded until then.
   if (moved) for (const c of chainOf(p)) closed.delete(id(p, c.path));
-  el.innerHTML = withBuckets ? bucketRows(p) : drawTree(p) || `<p class="tree-empty">Folders you open show here.</p>`;
+  el.innerHTML = withBuckets
+    ? bucketRows(p)
+    : !p.isRemote && p.drives.length
+      ? driveRows(p)
+      : drawTree(p) || `<p class="tree-empty">Folders you open show here.</p>`;
   restoreFocus(el, had);
   if (moved) el.querySelector<HTMLElement>(".tree-row.here")?.scrollIntoView({ block: "nearest" });
 }

@@ -36,9 +36,12 @@ Compare how fast your storage services really are, the way NoExplorer moves file
 
 Between two remotes the data goes the way a copy between them goes: on the server within one account when the provider can, otherwise through this computer. Test data is random, goes in a temporary `.noexplorer-speedtest-…` folder in the place you picked, and is deleted afterwards (also when you cancel); the deletion is checked, and test folders an interrupted run left behind are removed before the next run there. The results show as one card per direction, with ★ when a route beats its earlier runs. **History** keeps your runs on this computer, one row each: the speed there and back, the response time, ★ for the fastest, and ✓ or ▲ for the cleanup. Filter it by route, and click a row for every number, what was cleaned up, **Remove** and **Run again**. The setup you used last is remembered.
 
-## Grid view
+## Grid and gallery views
 
-The list / grid switch in each pane's line switches to big tiles with thumbnails of images and videos, on this computer and remote. Arrow keys move around the grid. Name, Size and Modified above the tiles sort them, as in the list.
+The **List · Grid · Gallery** switch in each pane's line (⌥⌘1, ⌥⌘2, ⌥⌘3) changes how a folder looks, on this computer and remote; each side remembers its own.
+
+- **Grid** shows square tiles with thumbnails of images and videos. Right-click the switch for the **tile size**: Small, Medium, Large or Extra large (⌘+ and ⌘−, or pinch on a trackpad, do the same). The tiles stay square and as many columns fit as the pane allows. Arrow keys move around the grid. Name, Size and Modified above the tiles sort them, as in the list.
+- **Gallery** shows the chosen file big, with its kind, size, date and a picture's dimensions beside it, over a strip of the folder's tiles. ← → go to the previous or next file, Space opens the full preview and double-clicking the picture does too.
 
 Image thumbnails are made once and kept in your system's cache folder, so scrolling back and reopening a folder is instant. The tiles on screen load first, nearest the middle first; tiles you've scrolled past are skipped. **Settings → General → Thumbnails** sets how much room they get (512 MB by default, about 20,000 pictures); when it's full, the ones you haven't looked at for the longest go first, and **Clear** empties it. Photos and videos you open in the preview aren't kept on disk. On macOS a video's thumbnail is a still frame about one second in, made once and kept like a picture. OneDrive and Nextcloud send their own thumbnails, so the originals aren't downloaded. Resting the pointer on a folder fetches its first screen of thumbnails, and while nothing else is loading NoExplorer prepares the rest of the folder you're in (on this computer, and on servers that don't charge per request). Other remote images over 25 MB keep their icon.
 
