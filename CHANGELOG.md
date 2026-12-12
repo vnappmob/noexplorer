@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-12
+
 ### Added
 - **Drag a tab out to give it a window of its own**: drag one of this computer's tabs, or a remote view's tab when
   the remote side is split, out of the tab row: the window behind shrinks and blurs, and the tab becomes a small
