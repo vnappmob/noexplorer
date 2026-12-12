@@ -312,7 +312,7 @@ type Hit = { label: string; x: number; y: number };
 /** Where the dragged items come from, as the other window needs it (a Pane can't cross windows). */
 type Source = { remote: boolean; account: string; bucket: string; cwd: string };
 type XDrag = {
-  phase: "over" | "leave" | "drop";
+  phase: "over" | "leave" | "drop" | "tab" | "tabover";
   x: number;
   y: number;
   payload: { src: Source; items: Item[]; label: string; icon?: string };
@@ -404,6 +404,7 @@ function setupCrossDrop() {
     $("ghost").hidden = true;
   };
   listenHere<XDrag>("xdrag", ({ payload: ev }) => {
+    if (ev.phase === "tab" || ev.phase === "tabover") return; // a torn-off tab (tearoff.ts), not files
     if (ev.phase === "leave") return clear();
     if (ev.phase === "over") {
       at = { x: ev.x, y: ev.y };
@@ -482,6 +483,13 @@ const movable = (paths: string[], dir: string) =>
 async function uploadDropped(paths: string[], t: DropTarget) {
   const from = sharedParent(paths);
   let items: Item[] = [];
+  // This computer's pane shows an iPhone: it's the destination, so it stays where it is, and the files
+  // go by path from a stand-in for their folder.
+  if (local.isRemote) {
+    const src = { isRemote: false, onRight: false, account: "", bucket: "", cwd: from ?? "", profile: () => null };
+    const list = paths.map((p) => ({ key: p, name: baseName(p), size: 0, modified: null, dir: false }));
+    return transfer(src as unknown as Pane, list, t.dir, t.pane);
+  }
   if (from) {
     if (trim(local.cwd) !== trim(from) || local.search) await local.go(from);
     if (trim(local.cwd) === trim(from)) items = local.selectKeys(paths);

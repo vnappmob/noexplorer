@@ -64,7 +64,12 @@ export function isMenuOpenFor(el: HTMLElement) {
 }
 
 /** Opens a menu under `anchor`. `search` adds a filter box (for long lists like buckets). */
-export function openMenu(anchor: HTMLElement, list: MenuItem[], opts: { search?: string; width?: number } = {}) {
+/** `grid`: the rows as cards in that many columns (the gallery's subfolders, gallerynav.ts). */
+export function openMenu(
+  anchor: HTMLElement,
+  list: MenuItem[],
+  opts: { search?: string; width?: number; grid?: number } = {},
+) {
   if (isMenuOpenFor(anchor)) return closeMenu(); // second click toggles it closed
   closeMenu();
   anchorEl = anchor;
@@ -72,6 +77,8 @@ export function openMenu(anchor: HTMLElement, list: MenuItem[], opts: { search?:
   hostIn(anchor);
   anchor.setAttribute("aria-expanded", "true");
   const p = pop();
+  p.classList.toggle("pop-grid", !!opts.grid);
+  p.style.setProperty("--pg-cols", String(opts.grid ?? 1));
   p.style.minWidth = `${Math.max(opts.width ?? 0, anchor.offsetWidth, 220)}px`;
   p.innerHTML =
     (opts.search

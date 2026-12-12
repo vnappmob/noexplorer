@@ -1,11 +1,13 @@
-// The gallery's way between folders (design ref K12, 2026-12-08). The gallery shows pictures and
-// videos only; folders are reached through the folder tree when a side is expanded, and through this
-// folder bar when the panes are side by side: ‹ previous folder · this folder ▾ · next folder ›, then
-// the folders inside as chips with a cover. The ▾ menu lists the folder above, the folders beside and
-// inside, with covers and counts. ⌥← ⌥→ ⌥↑ ⌥↓ do the same from the keyboard. A folder with no
-// pictures shows its subfolders as covers on the stage instead (gallery.ts).
+// The gallery's way between folders (design ref K14, 2026-12-12). The gallery shows pictures and videos
+// only. A folder with subfolders gets a folder tile pinned at the start of the strip: with one inside,
+// its name, and a click opens it; with more, a stack of folders, and hovering it for 300 ms or clicking
+// it opens the subfolders in a grid of cards that pops up above it, with counts. ⌥↓ opens the list, ⌥↑ goes up, ⌥← ⌥→ go to the folders beside. A
+// folder with no pictures shows its subfolders in the strip instead, as folder icons with their names
+// (pane.ts `galleryFolders`), one click opening one; the stage then shows no preview and nothing
+// slides, it only says there are no pictures (gallery.ts). Folders never show their
+// pictures as covers (maintainer, 2026-12-12: it made the UI busy).
 //
-// Counts and covers come from listings already known: on this computer a few folders are listed (it
+// Counts come from listings already known: on this computer a few folders are listed (it
 // costs nothing), on a remote only kept listings are used (listcache.ts), except the parent, which
 // the app prefetches anyway. A folder not listed yet shows a folder icon and no count.
 
@@ -14,31 +16,32 @@ import { icon } from "./icons";
 import { invoke } from "./ipc";
 import { cachedOrDisk, prefetch } from "./listcache";
 import type { Pane } from "./pane";
-import { closeMenu, openMenu, type MenuItem } from "./popover";
+import { closeMenu, isMenuOpenFor, openMenu, type MenuItem } from "./popover";
 import { app } from "./state";
-import { coverUrl } from "./thumbs";
 import type { Item, LocalListing } from "./types";
-import { esc, plural } from "./util";
+import { $, esc, plural } from "./util";
 
-/** Folders beside or inside this one that are listed for covers and counts (local only). */
+/** Folders listed for counts in one go (local only). */
 const LOCAL_LOOKS = 10;
-/** Subfolder chips in the bar. */
-const CHIPS = 8;
+/** Rows in the subfolder list (more scroll). */
+const LIST_MAX = 60;
 const LOCAL_FRESH = 60_000;
+/** Hovering the folder tile this long opens the list; leaving it and the list this long closes it. */
+const HOVER = 300;
 
 const localKept = new Map<string, { items: Item[]; at: number }>();
 
-/** What the bar knows about a folder: how many pictures, and up to three covers. */
-type Look = { n: number; covers: string[] };
+/** What's known about a folder: how many pictures and folders. */
+export type Look = { n: number; dirs: number };
 
-type NavState = { cwd: string; sibs: Item[] | null; looks: Map<string, Look>; sig: string };
+type NavState = { cwd: string; sibs: Item[] | null; looks: Map<string, Look> };
 const states = new WeakMap<Pane, NavState>();
 
 const byName = (a: Item, b: Item) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
 
 function state(p: Pane): NavState {
   let s = states.get(p);
-  if (!s || s.cwd !== p.cwd) states.set(p, (s = { cwd: p.cwd, sibs: null, looks: new Map(), sig: "" }));
+  if (!s || s.cwd !== p.cwd) states.set(p, (s = { cwd: p.cwd, sibs: null, looks: new Map() }));
   return s;
 }
 
@@ -84,14 +87,8 @@ async function listing(p: Pane, key: string, ask: boolean): Promise<Item[] | nul
   });
 }
 
-function lookOf(p: Pane, items: Item[]): Look {
-  const media = items.filter(isMedia);
-  const covers = media
-    .slice(0, 6)
-    .map((e) => coverUrl(p, e))
-    .filter((u): u is string => !!u)
-    .slice(0, 3);
-  return { n: media.length, covers };
+function lookOf(items: Item[]): Look {
+  return { n: items.filter(isMedia).length, dirs: items.filter((e) => e.dir).length };
 }
 
 /** Fills in the looks of `keys` (those not known yet), then calls `then` if anything changed. */
@@ -103,155 +100,165 @@ async function look(p: Pane, keys: string[], then: () => void) {
     if (s.looks.has(k)) continue;
     const items = await listing(p, k, !p.isRemote && asked++ < LOCAL_LOOKS);
     if (state(p) !== s) return; // the pane moved on
-    if (items) (s.looks.set(k, lookOf(p, items)), (changed = true));
+    if (items) (s.looks.set(k, lookOf(items)), (changed = true));
   }
   if (changed) then();
 }
 
 export const lookAt = (p: Pane, key: string) => state(p).looks.get(key);
 
-/** Folders inside this one, by name. */
-const subs = (p: Pane) => p.entries.filter((e) => e.dir).sort(byName);
-
-/** The nearest folder beside this one in direction `d` that may have pictures (unknown counts). */
-function beside(p: Pane, d: -1 | 1): Item | null {
-  const s = state(p);
-  if (!s.sibs) return null;
-  const here = s.sibs.findIndex((e) => e.key === p.cwd);
-  if (here < 0) return null;
-  for (let i = here + d; i >= 0 && i < s.sibs.length; i += d) if (s.looks.get(s.sibs[i].key)?.n !== 0) return s.sibs[i];
-  return null;
+/** Learns `key`'s look if it isn't known, then calls `then` (the stage's caption, gallery.ts). */
+export function needLook(p: Pane, key: string, then: () => void) {
+  if (!state(p).looks.has(key)) void look(p, [key], then);
 }
 
-/** ⌥← ⌥→ ⌥↑ ⌥↓ in the gallery: the folder before / after, up a level, the first folder inside. */
-export function navKey(p: Pane, key: string) {
+/** Folders inside this one, by name. */
+export const subs = (p: Pane) => p.entries.filter((e) => e.dir).sort(byName);
+
+/** The folders beside this one (the parent's folders), listed once per folder. */
+async function siblings(p: Pane): Promise<Item[]> {
+  const s = state(p);
+  if (s.sibs) return s.sibs;
+  const parent = parentOf(p);
+  const items = parent === null ? null : await listing(p, parent, true);
+  if (state(p) !== s) return [];
+  return (s.sibs = (items ?? []).filter((e) => e.dir).sort(byName));
+}
+
+/** ⌥← ⌥→ ⌥↑ ⌥↓ in the gallery: the folder before / after, up a level, the list of folders inside. */
+export async function navKey(p: Pane, key: string) {
   if (key === "ArrowUp") return p.up();
-  if (key === "ArrowDown") {
-    const s = state(p);
-    const first = subs(p).find((e) => s.looks.get(e.key)?.n !== 0);
-    return first && p.go(first.key);
-  }
-  const to = beside(p, key === "ArrowLeft" ? -1 : 1);
+  if (key === "ArrowDown") return openFolderMenu(p);
+  const sibs = await siblings(p);
+  const here = sibs.findIndex((e) => e.key === p.cwd);
+  const to = here < 0 ? null : sibs[here + (key === "ArrowLeft" ? -1 : 1)];
   if (to) p.go(to.key);
 }
 
-/** Draws the folder bar (only shown side by side, styles.css) and fills what it learns later. */
-export function renderBar(p: Pane, bar: HTMLElement, detailsOn: boolean) {
-  const s = state(p);
-  const dirs = subs(p);
-  const sig = `${p.cwd}|${p.entries.length}|${p.view.length}|${detailsOn}|${s.sibs?.length ?? -1}|${s.looks.size}`;
-  if (s.sig === sig && bar.childElementCount) return;
-  s.sig = sig;
-  const prev = beside(p, -1);
-  const next = beside(p, 1);
-  const cover = (k: string) => {
-    const c = s.looks.get(k)?.covers[0];
-    return c ? `<img src="${esc(c)}" alt="" draggable="false" />` : icon("folder");
-  };
-  const count = (k: string) => {
-    const n = s.looks.get(k)?.n;
-    return n === undefined ? "" : `<small>${n.toLocaleString()}</small>`;
-  };
-  const side = (e: Item | null, d: string) =>
-    e
-      ? `<button type="button" class="gn-side" data-go="${esc(e.key)}" title="${d === "prev" ? "Previous folder (⌥←)" : "Next folder (⌥→)"}">${d === "prev" ? icon("chevLeft") : ""}<span>${esc(e.name)}</span>${d === "next" ? icon("chevRight") : ""}</button>`
-      : "";
-  const chips = dirs
-    .slice(0, CHIPS)
-    .map(
-      (e) =>
-        `<button type="button" class="gn-chip" data-go="${esc(e.key)}" title="${esc(e.name)}"><span class="gn-cov">${cover(e.key)}</span>${esc(e.name)}${count(e.key)}</button>`,
-    )
-    .join("");
-  const more = dirs.length > CHIPS ? `<button type="button" class="gn-more">+${dirs.length - CHIPS}</button>` : "";
-  bar.innerHTML = `${side(prev, "prev")}<button type="button" class="gn-here" title="Folders beside and inside (⌥↑ ⌥↓)" aria-haspopup="menu">${icon("folder")}<span>${esc(nameOf(p, p.cwd) || "Top")}</span><small>${esc(plural(p.view.length, "picture"))}</small>${icon("chevDown")}</button>${side(next, "next")}
-    ${dirs.length ? `<span class="gn-subs">${chips}${more}</span>` : `<span class="gn-subs"></span>`}
-    <button type="button" class="gn-info${detailsOn ? " on" : ""}" title="Show details (I)" aria-pressed="${detailsOn}">${icon("info")}</button>`;
-  // What comes later: the folders beside (the parent's listing), then counts and covers.
-  const redraw = () => ((s.sig = ""), renderBar(p, bar, detailsOn));
-  const parent = parentOf(p);
-  if (!s.sibs && parent !== null)
-    void listing(p, parent, true).then((items) => {
-      if (state(p) !== s || !items) return;
-      s.sibs = items.filter((e) => e.dir).sort(byName);
-      const i = s.sibs.findIndex((e) => e.key === p.cwd);
-      const near = s.sibs.slice(Math.max(0, i - 3), i + 4).map((e) => e.key);
-      void look(p, near, redraw);
-      redraw();
-    });
-  void look(
-    p,
-    dirs.slice(0, CHIPS).map((e) => e.key),
-    redraw,
-  );
+/* ---------- the folder tile pinned at the start of the strip ---------- */
+
+const tiles = new WeakMap<Pane, HTMLElement>();
+let hoverTimer = 0;
+let leaveTimer = 0;
+/** The list was opened by hovering: it closes again when the pointer leaves it and the tile. */
+let byHover = false;
+
+/** Once per pane: the tile, before the strip (styles.css lays it beside it). */
+export function setupTile(p: Pane) {
+  if (tiles.has(p)) return;
+  const t = document.createElement("button");
+  t.type = "button";
+  t.className = "gtile";
+  t.setAttribute("aria-haspopup", "menu");
+  p.list.before(t);
+  tiles.set(p, t);
+  t.addEventListener("click", () => {
+    clearTimeout(hoverTimer);
+    // A click on a list the hover opened keeps it open (and makes it stay).
+    if (byHover && isMenuOpenFor(t)) return void (byHover = false);
+    byHover = false;
+    openFolderMenu(p);
+  });
+  t.addEventListener("mouseenter", () => {
+    clearTimeout(leaveTimer);
+    if (isMenuOpenFor(t) || onlyOne(p)) return;
+    hoverTimer = window.setTimeout(() => {
+      byHover = true;
+      openFolderMenu(p);
+    }, HOVER);
+  });
+  t.addEventListener("mouseleave", () => (clearTimeout(hoverTimer), closeLater(t)));
+  if (!popWatched) {
+    popWatched = true;
+    const pop = $("popover");
+    pop.addEventListener("mouseenter", () => clearTimeout(leaveTimer));
+    pop.addEventListener("mouseleave", () => hoverTile && closeLater(hoverTile));
+  }
 }
 
-/** The ▾ menu: up a level, the folders beside, the folders inside, with covers and counts. */
-export function openFolderMenu(p: Pane, anchor: HTMLElement) {
+let popWatched = false;
+/** The tile whose list the hover opened. */
+let hoverTile: HTMLElement | null = null;
+
+function closeLater(t: HTMLElement) {
+  clearTimeout(leaveTimer);
+  if (!byHover) return;
+  hoverTile = t;
+  leaveTimer = window.setTimeout(() => {
+    if (byHover && isMenuOpenFor(t)) closeMenu();
+    byHover = false;
+  }, HOVER);
+}
+
+/** The tile's count and title follow the folder; the pane's `has-subs` shows it (styles.css). */
+export function renderTile(p: Pane) {
+  setupTile(p);
+  const dirs = subs(p);
+  const n = dirs.length;
+  p.el.classList.toggle("has-subs", n > 0 && !p.galleryFolders);
+  const t = tiles.get(p)!;
+  // One folder inside: its name, and a click opens it (no list of one). More: a stack of folders,
+  // the count in the tooltip (maintainer, 2026-12-12: no number on the tile).
+  const one = n === 1 ? dirs[0] : undefined;
+  const text = one ? `Open ${one.name} (⌥↓)` : `${n.toLocaleString()} folders inside (⌥↓)`;
+  t.classList.toggle("one", !!one);
+  if (one) t.removeAttribute("aria-haspopup");
+  else t.setAttribute("aria-haspopup", "menu");
+  if (t.title === text) return;
+  t.title = text;
+  t.setAttribute("aria-label", text);
+  t.innerHTML = one ? `${icon("folder")}<small>${esc(one.name)}</small>` : icon("folders");
+}
+
+/** The tile's one folder, when there's only one (it opens instead of listing). */
+const onlyOne = (p: Pane) => {
+  const dirs = subs(p);
+  return dirs.length === 1 ? dirs[0] : undefined;
+};
+
+/** The subfolders, with counts: a grid of cards that pops up above the tile. */
+export function openFolderMenu(p: Pane) {
+  const t = tiles.get(p);
+  const dirs = subs(p);
+  if (!t || !dirs.length || p.galleryFolders) return;
+  const one = onlyOne(p);
+  if (one) return void p.go(one.key);
   const s = state(p);
-  const parent = parentOf(p);
-  const row = (e: Item, here = false): MenuItem => {
+  const items: MenuItem[] = [{ header: `In ${nameOf(p, p.cwd) || "Top"} · ${plural(dirs.length, "folder")}` }];
+  for (const e of dirs.slice(0, LIST_MAX)) {
     const l = s.looks.get(e.key);
-    return {
-      label: e.name,
-      img: l?.covers[0],
-      icon: "folder",
-      sub: l ? plural(l.n, "picture") : undefined,
-      checked: here,
-      run: () => (here ? undefined : p.go(e.key)),
-    };
-  };
-  const items: MenuItem[] = [];
-  if (parent !== null)
+    const what = l ? [l.n ? plural(l.n, "picture") : "", l.dirs ? plural(l.dirs, "folder") : ""].filter(Boolean) : [];
     items.push({
-      label: nameOf(p, parent) || "Top",
-      sub: "Up a level",
-      icon: "arrowUp",
-      badge: "⌥↑",
-      run: () => p.up(),
+      label: e.name,
+      icon: "folder",
+      sub: l ? what.join(" · ") || "Empty" : undefined,
+      run: () => p.go(e.key),
     });
-  if (s.sibs?.length) {
-    items.push({ sep: true }, { header: `In ${nameOf(p, parent) || "Top"}` });
-    for (const e of s.sibs.slice(0, 60)) items.push(row(e, e.key === p.cwd));
   }
-  const dirs = subs(p);
-  if (dirs.length) {
-    items.push({ sep: true }, { header: `Inside ${nameOf(p, p.cwd) || "Top"}` });
-    for (const e of dirs.slice(0, 60)) items.push(row(e));
-  }
-  if (items[0] && "sep" in items[0]) items.shift();
-  closeMenu();
-  openMenu(anchor, items, { width: 280 });
-  // Covers of the folders listed in the menu, for the next time it opens.
+  if (isMenuOpenFor(t)) closeMenu();
+  // A grid of cards, three across from five folders on (maintainer, 2026-12-12); up a level is ⌥↑ or Back.
+  const cols = dirs.length >= 5 ? 3 : 2;
+  openMenu(t, items, { width: cols * 112, grid: cols });
+  // Counts it didn't know yet: the list again once they're in, if it's still open.
   void look(
     p,
-    [...(s.sibs ?? []), ...dirs].slice(0, 40).map((e) => e.key),
-    () => {},
+    dirs.slice(0, LIST_MAX).map((e) => e.key),
+    () => {
+      if (!isMenuOpenFor(t)) return;
+      const hover = byHover;
+      closeMenu();
+      openFolderMenu(p);
+      byHover = hover;
+    },
   );
 }
 
-/** A folder with no pictures of its own: its folders as covers on the stage (`fill` adds covers later). */
-export function folderCards(p: Pane, stage: HTMLElement) {
-  const s = state(p);
-  const dirs = subs(p).slice(0, 24);
+/** A folder with nothing to show: say so, and offer the list (its other files). */
+export function emptyStage(p: Pane, stage: HTMLElement, folders = 0) {
   const others = p.entries.filter((e) => !e.dir && !isMedia(e)).length;
-  const card = (e: Item) => {
-    const l = s.looks.get(e.key);
-    const cov = l?.covers.length
-      ? l.covers.map((c) => `<img src="${esc(c)}" alt="" draggable="false" />`).join("")
-      : `<span class="gc-ico">${icon("folder")}</span>`;
-    return `<button type="button" class="gcard" data-go="${esc(e.key)}" title="${esc(e.name)}"><span class="gc-cov n${l?.covers.length ?? 0}">${cov}</span><b>${esc(e.name)}</b><small>${l ? esc(plural(l.n, "picture")) : "&nbsp;"}</small></button>`;
-  };
   const note = others
-    ? `<span class="hint">${esc(plural(others, "other file"))} here · <button type="button" class="linkish" data-list>View as List</button></span>`
+    ? `<p class="hint">${esc(plural(others, "other file"))} here · <button type="button" class="linkish" data-list>View as List</button></p>`
     : "";
-  stage.innerHTML = dirs.length
-    ? `<div class="gcards"><p class="hint">No pictures or videos in this folder. Open one inside:</p>${dirs.map(card).join("")}${note ? `<p>${note}</p>` : ""}</div>`
-    : `<div class="gcards empty"><p><b>No pictures or videos here</b></p>${note ? `<p>${note}</p>` : ""}</div>`;
-  const id = stage.dataset.id;
-  void look(
-    p,
-    dirs.map((e) => e.key),
-    () => stage.dataset.id === id && folderCards(p, stage),
-  );
+  const sub = folders ? `<p class="hint">${esc(plural(folders, "folder"))} below · click one to open it</p>` : "";
+  stage.innerHTML = `<div class="gcards empty">${folders ? icon("folder") : ""}<p><b>No pictures or videos here</b></p>${sub}${note}</div>`;
 }

@@ -136,7 +136,7 @@ export function savedViews(): ViewState[] {
 
 export function setActive(p: Pane) {
   active = p;
-  if (p.isRemote && p !== remote) {
+  if (p.onRight && p !== remote) {
     remote = p;
     applyLayout();
   }
@@ -222,7 +222,7 @@ export function forgetPlace(account: string) {
 
 paneHooks.moved = (p: Pane) => {
   saveViews();
-  if (p.isRemote && p.account && p.bucket && !isSample(p.account))
+  if (p.onRight && p.account && p.bucket && !isSample(p.account))
     store.set(placeKey(p.account), JSON.stringify({ bucket: p.bucket, prefix: p.cwd }));
 };
 setupHandles();

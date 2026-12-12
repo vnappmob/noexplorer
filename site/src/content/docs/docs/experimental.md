@@ -26,7 +26,7 @@ Your access key needs permission to read and change bucket policies. Works with 
 
 ## iPhone and iPad
 
-Plug in an iPhone or iPad and it shows up by itself in the account menu (the account name at the top of a remote view), under **Devices**. There's no account to add. Unplugging it takes it out of the list again, unless NoExplorer has a backup of it (below): then it stays there as **Not connected**, and you can still read that backup. Pick it, and it opens like a drive, with these folders at the top:
+Plug in an iPhone or iPad and it shows up by itself in this computer's drives menu (the ▾ on the left tab), under **Devices**, like a memory card. There's no account to add. Unplugging it takes it out of the list again, unless NoExplorer has a backup of it (below): then it stays there as **Not connected**, and you can still read that backup. Pick it, and it opens on this computer's side like a drive (the tab takes its name), with these folders at the top. Copy from it to the remote side, or drag files onto it from the remote side or from Finder / File Explorer:
 
 - **Media**: the phone's media area, the one Image Capture and Windows see. Photos and videos are in `DCIM`, along with `Downloads`, `Books` and others. You can copy files out, preview them and delete them. Files copied *into* it don't appear in the Photos app (only importing does that); use an app's folder for files you want to open on the phone.
 - **Apps**: a folder per app that shares files, such as VLC or Documents: the files you see under Files → On My iPhone → that app, or in Finder's **Files** tab. Copy files in and out, make folders, rename and delete.

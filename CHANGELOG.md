@@ -5,6 +5,52 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Drag a tab out to give it a window of its own**: drag one of this computer's tabs, or a remote view's tab when
+  the remote side is split, out of the tab row: the window behind shrinks and blurs, and the tab becomes a small
+  window showing its folder. Let go and a new window opens there with that folder or view, and it leaves this
+  window. Over another NoExplorer window (outlined green) it moves into that one; back over the tab row it all
+  runs backwards, and Esc cancels. A view's right-click menu also has **Move to new window**.
+- **Jump to a folder from the Dock and the tray**: right-click NoExplorer's Dock icon (macOS), or open the tray menu,
+  for every open window with its panes (this computer and each remote view) and the folder each one shows. Each
+  pane opens the folders around it, a few levels deep, and choosing one opens it in that pane of that window.
+  **Recent** lists the last five folders opened in any window. The lists hold what NoExplorer has already seen;
+  nothing is asked of a server or the disk.
+- **Gallery: a folder tile at the start of the strip**: when a folder has folders inside, the tile shows them. With
+  only one, it shows that folder's name and a click opens it. With more, it shows a stack of folders; rest the
+  pointer on it or click it for those folders as a grid of cards, with how many pictures each has (⌥↓
+  opens it; ⌥↑ goes up). It replaces the folder bar over the gallery. A folder with no pictures shows its folders in the strip
+  instead, as folder icons with their names; one click opens one (no preview of the folder above, nothing slides). Folders no longer show their pictures as
+  covers.
+- **Gallery: ⓘ in the pane's line**, beside the view switch, shows or hides the details (it no longer covers a
+  corner of the picture). The line with the name and size shows while the pointer is over the picture.
+- **Videos play in the gallery**: click ▶ on a video to play it right there; it stops when you move on. Before
+  you press ▶, the gallery and the preview show a sharp still of the video (macOS) instead of its blurred tile. Double-click a
+  video that's playing to watch it in the full-window preview, where it carries on from the same moment; close the
+  preview and the gallery waits there.
+
+### Changed
+- **iPhones and iPads open on this computer's side** (experimental), like a memory card: they're under **Devices** in
+  this computer's drives menu (the ▾ on its tab) instead of the account menu, the tab is named after the device, and
+  copying goes to the remote side. Anything reached over the network stays on the remote side.
+- **Pictures slide in the gallery**: over the big picture a two-finger swipe moves it with your fingers, the next
+  one coming in beside it at full size (soft until the full picture loads). Nothing changes while your fingers are
+  on the trackpad; when they lift it slides on if it's past a third of the way or your fingers were still moving
+  (a flick), at their speed, otherwise back. On macOS the momentum after a swipe no longer moves it on a second
+  picture. Touching the trackpad in the middle of a slide catches the picture where it is, and a new swipe,
+  back the other way too, carries on from there; it can't be left half way. On macOS it reads the trackpad
+  itself, as the Photos app does, instead of the page's scroll events. Press and drag with the mouse does the same, and a quick throw is enough. At the first
+  or last picture it pulls like a rubber band. ← → and clicks on the strip slide too (not with reduced motion). The swipe follows the files setting in Settings →
+  General → Gestures; over the strip it only scrolls the strip, and in the gallery a swipe no longer changes
+  folders.
+- **Pictures slide in the preview too**, the same way as in the gallery: with two fingers, a mouse drag, ← → and
+  the ‹ › buttons. The file beside it shows its thumbnail as it slides in, then the full picture, the video or the
+  text once it's chosen.
+- **Fewer hints**: the gallery no longer shows "Double-click or Space to preview" and "Space: preview · Enter:
+  open" over every picture.
+- **120 frames a second on ProMotion screens** (macOS): the app used to draw at 60 like every web view, so slides
+  and scrolling looked less smooth than in Apple's own apps.
+
 ## [0.5.14] - 2026-12-08
 
 ### Changed

@@ -20,7 +20,12 @@
           <span data-icon="arrowUp"></span><span id="upd-chip-text"></span>
         </button>
         <!-- The version running now; click for Settings → About. -->
-        <button id="ver-badge" class="ver-badge" title="NoExplorer version · About" aria-label="NoExplorer version"></button>
+        <button
+          id="ver-badge"
+          class="ver-badge"
+          title="NoExplorer version · About"
+          aria-label="NoExplorer version"
+        ></button>
         <button class="ib" id="btn-speed" title="Speed test" aria-label="Speed test" hidden>
           <span data-icon="gauge"></span>
         </button>
@@ -55,7 +60,13 @@
           role="tab"
           title="This computer · double-click to expand"
         >
-          <button class="tab-chev" id="places-chip" aria-haspopup="menu" aria-label="Drives and places" title="Drives and places">
+          <button
+            class="tab-chev"
+            id="places-chip"
+            aria-haspopup="menu"
+            aria-label="Drives and places"
+            title="Drives and places"
+          >
             <span data-icon="chevDown"></span>
           </button>
           <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span>
@@ -132,6 +143,9 @@
               ><button class="ib view-gallery" title="Gallery view" aria-label="Gallery view">
                 <span data-icon="gallery"></span></button
             ></span>
+            <button class="ib info-btn" title="Details (I)" aria-label="Details" aria-pressed="false">
+              <span data-icon="info"></span>
+            </button>
             <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
               <span data-icon="folderPlus"></span>
             </button>
@@ -227,6 +241,9 @@
               ><button class="ib view-gallery" title="Gallery view" aria-label="Gallery view">
                 <span data-icon="gallery"></span></button
             ></span>
+            <button class="ib info-btn" title="Details (I)" aria-label="Details" aria-pressed="false">
+              <span data-icon="info"></span>
+            </button>
             <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
               <span data-icon="folderPlus"></span>
             </button>
@@ -533,8 +550,7 @@
                 ><span
                   ><b>Swipe between files in the preview</b
                   ><small
-                    >Swipe with two fingers to see the previous or next file. Pinch to zoom a picture either
-                    way.</small
+                    >Swipe with two fingers to see the previous or next file. Pinch to zoom a picture either way.</small
                   ></span
                 ><input type="checkbox" class="switch" name="swipe_files"
               /></label>

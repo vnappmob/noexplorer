@@ -7,6 +7,7 @@ import {
   deleteRemote,
   paneAction,
   remoteName,
+  transferLabel,
   transfer,
   trashLocal,
   TRASH_LABEL,
@@ -48,7 +49,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
   if (sel.length) {
     // Open · share · copy, then the transfer right below Copy path (design ref M1, 2026-12-06).
     if (one?.dir) items.push(["open-dir", "Open folder", "folder"]);
-    if (one?.dir && !p.isRemote) items.push(["new-tab", "Open in new tab", "tabs"]);
+    if (one?.dir && !p.onRight) items.push(["new-tab", "Open in new tab", "tabs"]);
     if (one?.dir && !p.search && (!p.isRemote || p.bucket)) items.push(["new-window", "Open in new window", "window"]);
     if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
     if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open", "Open with default app", "external"]);
@@ -59,11 +60,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (one && !one.dir && canShareLink(p)) items.push(["share-link", "Share link…", "link"]);
     if (one && !one.dir && canManagePolicy(p)) items.push(["public-link", "Copy public link", "link"]);
     if (one) items.push(["copy-path", "Copy path", "copy"]);
-    items.push([
-      "transfer",
-      p.isRemote ? "Download to this computer" : `Upload to ${remoteName()}`,
-      p.isRemote ? "arrowLeft" : "arrowRight",
-    ]);
+    items.push(["transfer", transferLabel(p), p.onRight ? "arrowLeft" : "arrowRight"]);
     // Search results come from many folders: folder-level actions belong to a folder view.
     if (!p.search) {
       items.push("-");
@@ -84,7 +81,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     items.push(["mkdir", "New folder", "folderPlus"], ["refresh", "Refresh", "refresh"]);
     if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
     items.push(["copy-path", "Copy folder path", "copy"]);
-    if (!p.isRemote) items.push(["new-tab", "Open this folder in a new tab", "tabs"]);
+    if (!p.onRight) items.push(["new-tab", "Open this folder in a new tab", "tabs"]);
     if (!p.isRemote || p.bucket) items.push(["new-window", "Open this folder in a new window", "window"]);
     items.push("-", ["size", "Total size, subfolders included", "sigma"]);
     if (remote.bucket)
@@ -117,15 +114,11 @@ export function showFolderMenu(
   done?: (act: string) => void,
 ) {
   const items: (Item | "-")[] = [["open-dir", "Open folder", "folder"]];
-  if (!p.isRemote) items.push(["new-tab", "Open in new tab", "tabs"]);
+  if (!p.onRight) items.push(["new-tab", "Open in new tab", "tabs"]);
   if (!p.isRemote || p.bucket) items.push(["new-window", "Open in new window", "window"]);
   if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
   items.push(["copy-path", "Copy path", "copy"]);
-  items.push([
-    "transfer",
-    p.isRemote ? "Download to this computer" : `Upload to ${remoteName()}`,
-    p.isRemote ? "arrowLeft" : "arrowRight",
-  ]);
+  items.push(["transfer", transferLabel(p), p.onRight ? "arrowLeft" : "arrowRight"]);
   if (!keep) items.push("-", ["delete", p.isRemote ? `Delete from ${remoteName(p)}` : TRASH_LABEL, "trash"]);
   draw(p, items, x, y, false);
   folder = { item, done };

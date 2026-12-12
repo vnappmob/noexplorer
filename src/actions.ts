@@ -33,7 +33,7 @@ import { askChoice, askText, confirmAsk, DRIVES, fail, fmtSize, plural, store, t
 export async function transfer(from: Pane, items: Item[], targetDir?: string, to?: Pane) {
   items = items.filter((e) => !e.ghost); // ☁ rows: only on the server, nothing here to send
   if (!items.length) return;
-  const dest = to ?? (from.isRemote ? local : remote);
+  const dest = to ?? (from.onRight ? local : remote);
   if (from === dest) return;
   if (!dest.isRemote && (targetDir ?? dest.cwd) === DRIVES) return toast("Open a drive first", true);
   for (const v of [from, dest])
@@ -149,6 +149,10 @@ export async function shareLink(p: Pane, e: Item) {
 
 /** A remote view's account name, for labels ("Upload to Home NAS"). */
 export const remoteName = (v: Pane = remote) => v.profile()?.name || "the remote";
+
+/** The right-click menu's transfer row: to the other side (an iPhone on this computer's side copies). */
+export const transferLabel = (p: Pane) =>
+  p.onRight ? "Download to this computer" : p.isRemote ? `Copy to ${remoteName()}` : `Upload to ${remoteName()}`;
 
 /** "Move to Trash" / "Recycle Bin" on Windows: the label the OS uses. */
 export const TRASH_LABEL = navigator.userAgent.includes("Windows") ? "Delete (to Recycle Bin)" : "Move to Trash";
@@ -282,7 +286,7 @@ export function paneAction(p: Pane, act: string) {
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),
     "new-window": () => newWindow({ pane: p, dir: one?.dir ? one.key : p.cwd }),
-    "new-tab": () => !p.isRemote && openTab(one?.dir ? one.key : p.cwd),
+    "new-tab": () => !p.onRight && openTab(p.placeOf(one?.dir ? one.key : p.cwd)),
     "show-in-folder": () => one && showInFolder(p, one),
     "end-search": () => p.load(),
     share: () => canShare() && shareItems(p, sel),

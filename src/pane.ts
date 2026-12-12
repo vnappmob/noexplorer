@@ -8,7 +8,7 @@ import { driveIcon, driveSpace, isMedia, KIND_ICON, kindOf, placeOf } from "./fi
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
-import { app, exp, profileOf } from "./state";
+import { app, DEVICE_ROOT, devicePlace, exp, isFsPath, parseDevicePlace, profileOf } from "./state";
 import type { BucketInfo, Crumb, Drive, Item, LocalListing, Profile, SortBy, SyncCloudRow } from "./types";
 import { DRIVES, esc, fail, fmtDate, fmtSize, plural, store, wkey } from "./util";
 
@@ -187,6 +187,8 @@ export class Pane {
   stage: HTMLElement | null = null;
   /** Gallery: files of this folder it leaves out (not pictures or videos), for the column header. */
   hiddenByGallery = 0;
+  /** Gallery of a folder with no pictures but folders inside: the strip shows those folders (K14). */
+  galleryFolders = false;
   /** Keys being deleted in the background: shown dimmed until the job ends (actions.ts). */
   pending = new Set<string>();
   /** Bumped on every account switch, so a slow answer for the previous account is dropped. */
@@ -224,10 +226,18 @@ export class Pane {
     window.addEventListener("textsize", () => ((this.rowH = 0), this.drawRows(true)));
     // KB = 1000 or 1024 bytes changed: redraw sizes (the local pane re-lists for its totals too).
     window.addEventListener("sizeunits", () => (this.isRemote ? this.repaintRows() : this.load(true)));
+    // Gallery of a folder with no pictures: its folders in the strip open on one click (K14, maintainer
+    // 2026-12-12), unless the press was the start of a drag or picked more than one.
+    let down: [number, number] | null = null;
+    this.list.addEventListener("mousedown", (ev) => (down = [ev.clientX, ev.clientY]));
     this.list.addEventListener("click", (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-notice]");
       if (b?.dataset.notice === "retry") paneHooks.retry(this);
       else if (b?.dataset.notice === "top") this.go("");
+      const cell = (ev.target as HTMLElement).closest<HTMLElement>(".row.cell[data-dir]");
+      const still = down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) < 5;
+      if (this.galleryFolders && cell && still && !(ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey))
+        this.go(cell.dataset.dir!);
     });
   }
 
@@ -296,7 +306,7 @@ export class Pane {
       // Above the column header: the header sorts the strip of tiles below it.
       this.q(".cols").before(this.stage);
     }
-    if (!this.isGallery) this.list.style.removeProperty("--strip");
+    if (!this.isGallery) this.el.style.removeProperty("--strip");
     paneHooks.selection(this);
   }
 
@@ -328,8 +338,47 @@ export class Pane {
     return this.el.querySelector(sel) as T;
   }
 
+  /** Reads remote storage: a remote view, or this computer's pane while it shows an iPhone / iPad
+   *  (drives.ts), which lists, copies and previews like a remote view. Which side a pane is on is
+   *  `onRight`. */
   get isRemote() {
+    return this.kind === "remote" || !!this.account;
+  }
+
+  /** The right-hand side (the remote views), whatever it shows. */
+  get onRight() {
     return this.kind === "remote";
+  }
+
+  /** This computer's pane on an iPhone / iPad. */
+  get onDevice() {
+    return this.kind === "local" && !!this.account;
+  }
+
+  /** Where this computer's pane is, as tabs, windows and the saved layout keep it: a path, or a
+   *  device's `::device/…` place. */
+  get place() {
+    return this.onDevice ? devicePlace(this.account, this.cwd) : this.cwd;
+  }
+
+  /** The place of row `key` here (a tab or window opened on it). */
+  placeOf(key: string) {
+    return this.onDevice ? devicePlace(this.account, key) : key;
+  }
+
+  /** This computer's pane: a device's place goes onto the device; a file-system path leaves it. */
+  private resolvePlace() {
+    if (this.kind !== "local") return;
+    const dev = parseDevicePlace(this.cwd);
+    if (dev) {
+      this.account = dev.account;
+      this.bucket = DEVICE_ROOT;
+      this.cwd = dev.prefix;
+    } else if (this.account && isFsPath(this.cwd)) {
+      this.account = "";
+      this.bucket = "";
+      this.notice = null;
+    }
   }
 
   /** Remote views: this view's account, or null when it has none (or it was removed). */
@@ -348,6 +397,8 @@ export class Pane {
     const seq = ++this.seq;
     const t0 = performance.now();
     this.fromCache = false;
+    this.resolvePlace();
+    if (this.kind === "local") this.el.classList.toggle("on-device", this.onDevice);
     this.setBusy(true);
     try {
       if (this.isRemote) await this.loadRemote(seq);
@@ -394,7 +445,25 @@ export class Pane {
 
   private async loadRemote(seq: number) {
     paneHooks.moved(this);
-    this.crumbs = [{ name: this.bucket || "—", path: "" }];
+    // On this computer's side a device is named like a drive: its name, a phone for its icon.
+    const dev = this.onDevice ? this.profile()?.name || "iPhone" : "";
+    if (this.onDevice) {
+      this.drive = { name: dev, path: devicePlace(this.account), icon: "phone" };
+      this.parent = null;
+      this.el.classList.remove("drives-page");
+      store.set(wkey("localPath"), this.place);
+      // Started on a device (a restart, a tab): the drives menu and the tree still need this
+      // computer's disks and places, which only a listing of its own brings.
+      if (!this.drives.length)
+        void invoke<LocalListing>("list_local", { path: null, hidden: false }).then(
+          (l) => {
+            this.roots = l.roots;
+            this.drives = l.drives ?? [];
+          },
+          () => {},
+        );
+    }
+    this.crumbs = [{ name: dev || this.bucket || "—", path: "" }];
     let acc = "";
     for (const p of this.cwd.split("/").filter(Boolean)) {
       acc += p + "/";
@@ -692,8 +761,18 @@ export class Pane {
     // Search results are already the matches: the box holds the query, not a filter.
     const q = this.search ? "" : this.q<HTMLInputElement>(".filter").value.trim().toLowerCase();
     // The gallery shows pictures and videos only (design ref K12, 2026-12-08); folders are reached
-    // through the tree or the gallery's folder bar (gallerynav.ts).
-    this.view = this.entries.filter((e) => (!q || e.name.toLowerCase().includes(q)) && (!this.isGallery || isMedia(e)));
+    // through the tree or the folder tile at the start of its strip (gallerynav.ts). A folder with no
+    // pictures shows its folders in the strip instead (K14).
+    const match = (e: Item) => !q || e.name.toLowerCase().includes(q);
+    const media = this.isGallery ? this.entries.filter((e) => match(e) && isMedia(e)) : [];
+    this.galleryFolders =
+      this.isGallery && !media.length && !this.search && this.entries.some((e) => e.dir && match(e));
+    this.view = !this.isGallery
+      ? this.entries.filter(match)
+      : this.galleryFolders
+        ? this.entries.filter((e) => e.dir && match(e))
+        : media;
+    this.el.classList.toggle("gallery-folders", this.galleryFolders);
     this.hiddenByGallery = this.isGallery ? this.entries.filter((e) => !e.dir && !isMedia(e)).length : 0;
     const { sortBy, sortDir } = this;
     this.order(this.view);
@@ -869,6 +948,7 @@ export class Pane {
     const cw = this.stripPx + 12;
     if (cw !== this.cw) ((this.cw = cw), (this.rowH = 0));
     this.cols = 1; // ↑ ↓ step one file, like ← →
+    this.el.style.setProperty("--stile", `${this.stripPx}px`); // the pinned folder tile matches a thumbnail
     box.style.setProperty("--cw", `${cw}px`);
     box.style.height = box.style.paddingTop = "";
     if (!this.rowH) {
@@ -877,7 +957,7 @@ export class Pane {
       this.rowH = box.firstElementChild!.getBoundingClientRect().height || cw;
       force = true;
       // One row tall, plus room for a scrollbar that doesn't overlay.
-      l.style.setProperty(
+      this.el.style.setProperty(
         "--strip",
         `${Math.ceil(this.rowH + box.offsetTop + (l.offsetHeight - l.clientHeight) + 6)}px`,
       );
@@ -1032,7 +1112,7 @@ export class Pane {
         ? "Size of the selection. Click to count the selected folders."
         : "Size of the selection";
     } else {
-      html = `· ${esc(plural(n, this.isGallery ? "picture" : "item"))}`;
+      html = `· ${esc(plural(n, this.galleryFolders ? "folder" : this.isGallery ? "picture" : "item"))}`;
       if (this.hiddenByGallery) html += ` <i class="hid">+${this.hiddenByGallery.toLocaleString()} in List</i>`;
       const t = this.total;
       const files = this.view.reduce((s, e) => s + (e.dir ? 0 : e.size), 0);

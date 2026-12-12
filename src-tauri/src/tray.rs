@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 use tauri::image::Image;
-use tauri::menu::{IconMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IconMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
@@ -269,7 +269,11 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
                 let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-open-account", &id[5..]);
             }
             id if id.starts_with("sync:") => crate::sync::run_from_tray(app, &id[5..]),
-            id if id.starts_with("win:") => crate::windows::focus(app, &id[4..]),
+            id if id.starts_with("jump:") => {
+                if let Ok(i) = id[5..].parse() {
+                    crate::jumpmenu::open(app, i);
+                }
+            }
             "new-window" => {
                 show_main(app);
                 let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "tray-new-window", ());
@@ -301,6 +305,58 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
     Ok(())
 }
 
+/// A row of a menu built from data: an item, a submenu or a separator.
+enum Entry {
+    Item(MenuItem<Wry>),
+    Sub(Submenu<Wry>),
+    Sep(PredefinedMenuItem<Wry>),
+    Check(CheckMenuItem<Wry>),
+}
+
+fn refs(v: &[Entry]) -> Vec<&dyn IsMenuItem<Wry>> {
+    v.iter()
+        .map(|e| match e {
+            Entry::Item(i) => i as &dyn IsMenuItem<Wry>,
+            Entry::Sub(i) => i,
+            Entry::Sep(i) => i,
+            Entry::Check(i) => i,
+        })
+        .collect()
+}
+
+/// The windows, their panes and recent folders (jumpmenu.rs) as tray rows. Submenus need ids of their
+/// own: `jumpm:<n>`.
+fn jump_entries(app: &AppHandle, rows: &[crate::jumpmenu::Row], subs: &mut usize) -> tauri::Result<Vec<Entry>> {
+    use crate::jumpmenu::Row;
+    let mut out = vec![];
+    for r in rows {
+        match r {
+            Row::Sep => out.push(Entry::Sep(PredefinedMenuItem::separator(app)?)),
+            Row::Head(t) => out.push(Entry::Item(MenuItem::with_id(app, "jumph", t, false, None::<&str>)?)),
+            Row::Item { title, act, checked, kids } if kids.is_empty() => {
+                let id = act.map_or("jumph".to_string(), |i| format!("jump:{i}"));
+                out.push(if *checked {
+                    Entry::Check(CheckMenuItem::with_id(app, &id, title, act.is_some(), true, None::<&str>)?)
+                } else {
+                    Entry::Item(MenuItem::with_id(app, &id, title, act.is_some(), None::<&str>)?)
+                });
+            }
+            Row::Item { title, kids, .. } => {
+                *subs += 1;
+                let id = format!("jumpm:{subs}");
+                let kids = jump_entries(app, kids, subs)?;
+                out.push(Entry::Sub(Submenu::with_id_and_items(app, id, title, true, &refs(&kids))?));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A window's folders changed (jumpmenu.rs): the window rows follow.
+pub fn jump_changed(app: &AppHandle) {
+    rebuild(app);
+}
+
 fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
     let st = app.state::<TrayState>();
     let status = row(app, "status", &summary(lines), false, summary_icon(lines))?;
@@ -315,21 +371,16 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
         .iter()
         .map(|(id, name, _, ic)| row(app, format!("acct:{id}"), name, true, ic))
         .collect::<tauri::Result<_>>()?;
+    // The windows, each with its panes and their folders, and recent folders (design ref M7).
+    let jump_rows = crate::jumpmenu::current(app, false);
+    let mut subs = 0;
+    let jump_items = jump_entries(app, &jump_rows, &mut subs)?;
     let syncs = st.syncs.lock().unwrap().clone();
     let sync_header = MenuItem::with_id(app, "syncs", "Sync Folders", false, None::<&str>)?;
     let sync_items: Vec<IconMenuItem<Wry>> = syncs
         .iter()
         .map(|(id, ic, text)| row(app, format!("sync:{id}"), text, true, ic))
         .collect::<tauri::Result<_>>()?;
-    let windows = st.windows.lock().unwrap().clone();
-    let window_items: Vec<IconMenuItem<Wry>> = if windows.len() > 1 {
-        windows
-            .iter()
-            .map(|(l, t)| row(app, format!("win:{l}"), if t.is_empty() { "NoExplorer" } else { t }, true, "window"))
-            .collect::<tauri::Result<_>>()?
-    } else {
-        vec![]
-    };
     let new_window = row(app, "new-window", "New Window", true, "window-new")?;
     let open_sync = row(app, "open-sync", "Open Sync Folders…", true, "sync-open")?;
     let sep_sync = PredefinedMenuItem::separator(app)?;
@@ -343,8 +394,12 @@ fn build_menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<Wry>> {
     // Open first; transfers only while there are some (running or just finished); then accounts,
     // sync pairs, and the app's own items last, each group between separators.
     let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show];
-    // More windows: each one by its title, then New Window.
-    items.extend(window_items.iter().map(|i| i as &dyn IsMenuItem<Wry>));
+    // Each window with its panes and their folders, recent folders, then New Window.
+    let sep0 = PredefinedMenuItem::separator(app)?;
+    if !jump_items.is_empty() {
+        items.push(&sep0);
+        items.extend(refs(&jump_items));
+    }
     items.push(&new_window);
     items.push(&sep1);
     if !lines.is_empty() {

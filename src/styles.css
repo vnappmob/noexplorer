@@ -1670,6 +1670,128 @@ body.dragging,
 body.dragging * {
   cursor: copy !important;
 }
+/* this computer's pane on an iPhone / iPad (pane.ts onDevice): no disk bar from the drive it left */
+.pane.on-device .disk {
+  display: none;
+}
+/* a tab being torn off into its own window (tearoff.ts) */
+body.tearing,
+body.tearing * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+#ghost small {
+  font-weight: 500;
+  opacity: 0.8;
+}
+/* Out of the tab row (design ref V6): the page shrinks and blurs, the tab grows into a small window
+   that follows the pointer (tearoff.ts). The card lives outside <body>, so it stays sharp. */
+html.tear-away {
+  background: #1d2b55;
+}
+body {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 0.8, 0.3, 1),
+    filter 0.22s,
+    border-radius 0.22s;
+}
+html.tear-away body {
+  transform: scale(0.9);
+  transform-origin: 50% 40%;
+  filter: blur(5px) saturate(0.8) brightness(0.92);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.4);
+}
+.tear-card {
+  position: fixed;
+  z-index: 1000;
+  left: 0;
+  top: 0;
+  width: 440px;
+  height: 290px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow:
+    0 24px 60px rgb(0 0 0 / 0.45),
+    0 0 0 0.5px rgb(255 255 255 / 0.4);
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.4 0.12;
+  transform-origin: 140px 14px;
+  transition:
+    opacity 0.22s,
+    scale 0.22s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.tear-card.on {
+  opacity: 1;
+  scale: 1;
+}
+.tear-card .tear-mini {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tear-card.bare {
+  height: 120px;
+  display: grid;
+  place-items: center;
+}
+.tear-bare {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs);
+}
+.tear-bare .i {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+.tear-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.tear-card.join .tear-tag {
+  background: var(--ok, #1f9d55);
+}
+/* Another window's tab is over this one: a green outline says it can be let go here. */
+html.tab-target::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--ok, #1f9d55);
+  background: color-mix(in srgb, var(--ok, #1f9d55) 8%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  html.tear-away body {
+    transform: none;
+    filter: none;
+    box-shadow: none;
+  }
+  html.tear-away {
+    background: none;
+  }
+  .tear-card {
+    transition: none;
+  }
+}
 
 /* transfer beam: animated arc between the panes while a transfer runs (jobs.ts) */
 #beam {
@@ -1917,27 +2039,44 @@ body.resizing-stage.rows-resize {
 .stage-media {
   min-width: 0;
   min-height: 0;
+  background: var(--bg2);
+  position: relative;
+  overflow: hidden;
+}
+/* The picture (K13): absolutely placed so the one before or after can slide in beside it. */
+.stage-pic {
+  position: absolute;
+  inset: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
-  background: var(--bg2);
-  position: relative;
+  will-change: transform;
 }
-.stage-media img {
-  max-width: 100%;
-  max-height: 100%;
+/* The picture fills the frame whatever it is: a 256 px thumbnail is scaled up (soft) until the full
+   picture replaces it, so the one sliding in is never smaller than the one it replaces. The shadow
+   follows the picture, not the letterbox around it. */
+.stage-pic img {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  border-radius: var(--r);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+  filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.18));
 }
-.stage-media .stage-ico svg {
+.stage-media {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+.stage.dragging .stage-media {
+  cursor: grabbing;
+}
+.stage-pic .stage-ico svg {
   width: calc(var(--fs) * 7);
   height: calc(var(--fs) * 7);
   stroke-width: 1;
   color: var(--muted);
 }
-.stage-media .stage-play {
+.stage-pic .stage-play {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -1946,9 +2085,19 @@ body.resizing-stage.rows-resize {
   display: grid;
   place-items: center;
   border-radius: 50%;
+  padding: 0;
+  border: 0;
   background: rgb(0 0 0 / 0.45);
   color: #fff;
-  pointer-events: none;
+  cursor: pointer;
+}
+.stage-pic .stage-play:hover {
+  background: rgb(0 0 0 / 0.65);
+}
+.stage-pic video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .stage-info {
   padding: 12px 14px;
@@ -1976,10 +2125,6 @@ body.resizing-stage.rows-resize {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.stage-info .hint {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
 /* Details hidden (side by side by default): the picture takes the stage, one line says what it is. */
 .stage-cap {
   display: none;
@@ -1998,8 +2143,14 @@ body.resizing-stage.rows-resize {
   text-overflow: ellipsis;
   pointer-events: none;
 }
+/* Shown while the pointer is over the picture, not over every photo all the time. */
 .pane.no-details .stage-cap {
   display: block;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pane.no-details .stage-media:hover .stage-cap {
+  opacity: 1;
 }
 .pane.no-details.gallery-mode .stage {
   grid-template-columns: minmax(0, 1fr);
@@ -2008,115 +2159,124 @@ body.resizing-stage.rows-resize {
 .pane.no-details .stage-grip.gx {
   display: none;
 }
-
-/* The gallery's folder bar (gallerynav.ts): only side by side; an expanded side has its folder tree. */
-.gnav {
+/* ⓘ in the pane's line: the gallery's details column (K14); only in the gallery. */
+.pane:not(.gallery-mode) .info-btn {
   display: none;
 }
-.pane.gallery-mode:not(.with-tree) > .gnav {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  padding: 4px 8px;
-  border-top: 1px solid var(--line);
-  font-size: var(--fs-sm);
-}
-.gnav button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  min-width: 0;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  white-space: nowrap;
-}
-.gnav button:hover {
-  background: var(--hover);
-}
-.gnav button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.gnav .i {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-.gnav small {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.gnav .gn-side {
-  flex: 0 1 auto;
-  max-width: 9em;
-  color: var(--muted);
-}
-.gnav .gn-here {
-  flex: 0 1 auto;
-  font-weight: 600;
-}
-.gnav .gn-here small {
-  font-weight: 400;
-}
-.gn-subs {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  margin-left: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
-  mask-image: linear-gradient(90deg, #000 85%, transparent);
-}
-.gnav .gn-chip {
-  flex: none;
-  height: 24px;
-  padding: 0 8px 0 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: var(--fs-xs);
-}
-.gn-cov {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  flex: none;
-}
-.gn-cov img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.gn-cov .i {
+.stage-cap .i {
+  display: inline-block;
   width: 12px;
   height: 12px;
+  vertical-align: -2px;
+  margin-right: 4px;
 }
-.gnav .gn-info {
-  flex: none;
-  width: 28px;
-  padding: 0;
+/* The folder tile pinned at the start of the strip (K14): icon + how many folders inside; the
+   strip of tiles sits beside it. Shown when the folder has folders and pictures. */
+.gtile {
+  display: none;
+}
+.pane.gallery-mode.has-subs:not(.gallery-empty) > .gtile {
+  --gt: var(--stile, 64px);
+  display: flex;
+  align-items: center;
   justify-content: center;
-  color: var(--muted);
+  gap: 5px;
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: var(--gt);
+  height: var(--gt);
+  margin: 8px 0 calc(-1 * var(--gt) - 8px) 10px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--bg2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
 }
-.gnav .gn-info.on {
+.gtile .i {
   color: var(--accent);
+  width: 26px;
+  height: 26px;
+}
+/* One folder inside: its icon over its name; a click opens it. */
+.pane.gallery-mode.has-subs > .gtile.one {
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 4px;
+}
+.gtile.one .i {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.gtile small {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.gtile:hover,
+.gtile[aria-expanded="true"] {
   background: var(--accent-soft);
 }
+.gtile[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* The line between the tile and the strip. */
+.gtile::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  right: -11px;
+  width: 1px;
+  background: var(--line2, var(--line));
+}
+.pane.gallery-mode.has-subs:not(.gallery-empty) > .list {
+  margin-left: calc(var(--stile, 64px) + 20px);
+}
+.pane.with-tree.gallery-mode > .gtile {
+  grid-area: list;
+  margin-bottom: 0;
+  justify-self: start;
+}
+/* A folder with no pictures: its folders in the strip, each a folder icon with its name below. */
+.pane.gallery-folders .row.cell {
+  position: relative;
+  cursor: pointer;
+}
+.pane.gallery-folders .row.cell .tile {
+  padding-bottom: 14px;
+  box-sizing: border-box;
+}
+.pane.gallery-folders .row.cell .cname {
+  display: block;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 9px;
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  pointer-events: none;
+}
 
-/* A folder with no pictures: its folders as covers on the stage, no strip. */
+/* A folder with nothing to show in the gallery (no pictures, no folders): a note, no strip. */
 .pane.gallery-empty .list,
 .pane.gallery-empty .cols {
   display: none;
@@ -2149,6 +2309,13 @@ body.resizing-stage.rows-resize {
   height: 100%;
   text-align: center;
 }
+.gcards.empty > .i,
+.gcards.empty > svg {
+  width: 40px;
+  height: 40px;
+  color: var(--muted);
+  opacity: 0.6;
+}
 .gcards .linkish {
   border: 0;
   padding: 0;
@@ -2159,67 +2326,6 @@ body.resizing-stage.rows-resize {
 }
 .gcards .linkish:hover {
   text-decoration: underline;
-}
-.gcard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--r-md);
-  background: var(--bg);
-  box-shadow: 0 0 0 1px var(--line);
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.gcard:hover {
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.gcard b {
-  font-weight: 600;
-  font-size: var(--fs-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.gcard small {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.gc-cov {
-  aspect-ratio: 4 / 3;
-  border-radius: var(--r);
-  overflow: hidden;
-  display: grid;
-  gap: 2px;
-  background: var(--bg2);
-  color: var(--muted);
-}
-.gc-cov.n2,
-.gc-cov.n3 {
-  grid-template-columns: 2fr 1fr;
-}
-.gc-cov.n3 img:first-child {
-  grid-row: 1 / 3;
-}
-.gc-cov.n2 img {
-  grid-row: 1 / 3;
-}
-.gc-cov img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.gc-ico {
-  display: grid;
-  place-items: center;
-}
-.gc-ico .i {
-  width: 40%;
-  height: 40%;
-  stroke-width: 1.2;
 }
 @container (max-width: 520px) {
   .pane.gallery-mode .stage {
@@ -3155,8 +3261,36 @@ html[data-asleep] *::after {
   align-items: center;
   justify-content: center;
   background: var(--bg);
-  overflow: auto;
+  position: relative;
+  overflow: hidden;
   padding: 40px 0 0; /* the drag strip (and on macOS the traffic lights) */
+}
+/* The preview's slides (track.ts): each fills the stage, keeping its padding, and slides by transform. */
+.pv-slide {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  will-change: transform;
+}
+.pv-slide.media {
+  background: #111214;
+}
+.pv-slide.media .note {
+  color: #a9adb4;
+}
+.pv-slide.text {
+  overflow: auto;
+  align-items: flex-start;
+}
+/* A slide's thumbnail fills the frame (soft) until the full picture replaces it. */
+#pv-body img.ph {
+  width: 100%;
+  height: 100%;
 }
 .preview-box:not(.bar-off) #pv-body {
   padding-bottom: 68px; /* room for the bar, so it never covers text or a picture's edge */
@@ -8017,4 +8151,47 @@ html[data-nohover] .row:hover {
   #tour .tr-ghost {
     animation: none;
   }
+}
+
+/* A menu laid out as cards (the gallery's subfolders, gallerynav.ts): icon over name over count. */
+#popover.pop-grid #pop-items {
+  display: grid;
+  grid-template-columns: repeat(var(--pg-cols, 3), minmax(0, 1fr));
+  gap: 4px;
+  max-height: calc(var(--fs) * 26);
+  overflow-y: auto;
+}
+#popover.pop-grid .mh {
+  grid-column: 1 / -1;
+}
+#popover.pop-grid .mi {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  height: auto;
+  min-height: 0;
+  padding: 10px 6px 8px;
+  text-align: center;
+}
+#popover.pop-grid .mi .mi-ico {
+  width: 34px;
+  height: 34px;
+  margin: 0 0 2px;
+  background: none;
+  color: var(--accent);
+}
+#popover.pop-grid .mi .mi-ico svg {
+  width: 30px;
+  height: 30px;
+}
+#popover.pop-grid .mi .mi-text {
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+#popover.pop-grid .mi .mi-text > span:first-child {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

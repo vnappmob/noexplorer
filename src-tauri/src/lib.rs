@@ -29,9 +29,11 @@ mod devices;
 mod diag;
 mod dragout;
 mod fileops;
+mod framerate;
 mod iphone;
 mod iphone_backup;
 mod jobs;
+mod jumpmenu;
 mod local;
 mod oauth;
 mod onedrive;
@@ -43,6 +45,7 @@ mod remote;
 mod resume;
 mod s3;
 mod scan;
+mod scrollphase;
 mod search;
 mod secrets;
 mod sftp;
@@ -96,6 +99,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
         // Right after single-instance: only the running app trims its webview cache (thumbs.rs).
         .plugin(thumbs::web_cache_plugin())
+        // 120 frames a second on ProMotion screens instead of WebKit's 60 (framerate.rs).
+        .plugin(framerate::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -122,6 +127,8 @@ pub fn run() {
             resume::set_speed_limit(g.speed_limit_kbps);
             thumbs::set_cache_mb(g.thumb_cache_mb);
             app.state::<state::AppState>().set_settings(settings.clone());
+            jumpmenu::setup(app.handle()); // before the tray: its account rows read the places
+            scrollphase::install(app.handle());
             tray::setup(app.handle(), &settings)?;
             // After set_settings: the schedulers start only when the sync experiment is on. After the
             // tray: it lists the pairs.
@@ -173,6 +180,7 @@ pub fn run() {
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => winstate::track(window),
                 WindowEvent::Destroyed if windows::is_extra(window.label()) => {
+                    jumpmenu::forget(app, window.label());
                     tray::windows_changed(app);
                     // The last window closed while the main one was hidden and background running is off.
                     let shown = app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false));
@@ -236,6 +244,7 @@ pub fn run() {
             transfer::download,
             transfer::open_object,
             dragout::drag_out,
+            jumpmenu::set_jump_menu,
             dragout::drag_foreign,
             dragout::drag_out_prepare,
             local::list_local,

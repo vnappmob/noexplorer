@@ -1889,3 +1889,60 @@ listings of ADR-067. A tree restored from disk may show a folder that was since 
 parent is listed again (opening or unfolding it does). Checked in a browser mock: bucket per account
 across switches, and the tree (unfolded folders included) across reloads.
 
+
+## ADR-070: iPhones and iPads on this computer's side
+
+Accepted · 2026-12-12
+
+**Context.** A device plugged in by cable (ADR-054) was a remote account with no profile, picked in
+a remote view's account menu. The maintainer asked for it to come in like any peripheral, on this
+computer's side; only what's reached over the network belongs on the remote side (as with NAS
+shares, 0.5.12). The local pane only read the file system, and `isRemote` meant both "which side"
+and "reads remote storage" (about 140 places).
+
+**Decision.** The two meanings are split. `Pane.isRemote` is "reads remote storage": a remote view,
+or this computer's pane while it has an account (`onDevice`, the device's `iphone:<UDID>` and its one
+container). `Pane.onRight` is the side: layout, tab menus, the beam's end, "the other side" of a
+transfer. The device is reached through the same `Remote` as before (no backend change). Its place
+is kept as `::device/<UDID>/<folder>` in tabs, windows and the saved layout (`Pane.place`); `load()`
+turns such a place into account + prefix, and a file-system path (absolute, or `::drives`) leaves the
+device. Devices are listed under Devices in the drives menu and gone from the account menu; saved
+remote views on a device aren't restored. Copies from the device go to the remote side
+(`copy_remote`, relayed); drops from Finder onto it upload from a stand-in source.
+
+**Consequences.** On a device the folder tree shows the device's folders, not the drives; the drives
+menu still lists the disks (a listing of Home fetches them when the pane starts on the device). The
+storage bar hides there. Favorites made on a device keep its place. Checked in a browser mock (open,
+browse, copy to a remote, restart on the device, back to a disk); not yet with a real iPhone.
+
+## ADR-071: Dock and tray menus of remote folders
+
+Accepted · 2026-12-12
+
+**Context.** The maintainer asked for the Dock icon's right-click menu to list the active remote
+accounts' folders, several levels deep, and the same in the tray if it works out. Tauri 2 has no
+Dock menu API, and its menus don't expose their NSMenu.
+
+**Decision.** `jumpmenu.rs` adds `applicationDockMenu:` to the class of tao's app delegate at launch
+(`class_addMethod`: it leaves the class alone if a later tao has the method) and hands out an NSMenu
+it builds itself, whose items carry an index into the list of places and call a small target object.
+The tray's account rows become submenus of the same places (Tauri `Submenu`), with "Open <account>"
+first. The places come from the UI (`set_jump_menu`): for each account in the main window's views,
+its buckets and the folders tree.ts knows, three levels, twenty per level, at most 400. Nothing asks
+a server when a menu opens. The main window sends the list when it loses focus or hides and once
+after launch, never per navigation: rebuilding the tray menu on every folder was removed in 0.5.11.
+
+**Consequences.** A folder appears once the app has listed it (or kept it from an earlier launch,
+ADR-069). Folders seen while the window has focus reach the menus when it loses focus. Windows'
+taskbar jump lists aren't used (they don't nest). Not yet seen on the real Dock or tray.
+
+**Update 2026-12-12 (design ref M7).** By account, other windows' views were missing and nothing said
+which window showed which folder. Now **every window** sends its own part (`set_jump_menu` takes the
+calling window): its title, its panes in order (this computer, then each remote view) with the folder
+each shows, the folders around it (from two levels up, as far as the tree knows), and the last five
+folders it opened. `jumpmenu::rows` turns all windows' parts into one list of rows and actions shared
+by the Dock menu and the middle of the tray menu (which no longer turns account rows into
+submenus): a window row brings it forward, a pane's submenu opens a folder in that pane of that
+window, "Recent" (the five newest of all windows) opens in the window that was in front (the one that
+sent last), and New Window is always the last action so both menus number alike. A closed window's
+part goes (`forget`, on `Destroyed`).

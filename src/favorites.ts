@@ -12,7 +12,8 @@ export type Loc = { path: string; account?: string; bucket?: string };
 export type Favorite = Loc & { name: string };
 
 const trim = (s: string) => s.replace(/[\\/]+$/, "");
-const locOf = (p: Pane): Loc => (p.isRemote ? { account: p.account, bucket: p.bucket, path: p.cwd } : { path: p.cwd });
+// An iPhone on this computer's side is kept by its place, so it opens there again.
+const locOf = (p: Pane): Loc => (p.onRight ? { account: p.account, bucket: p.bucket, path: p.cwd } : { path: p.place });
 const same = (a: Loc, b: Loc) => a.account === b.account && a.bucket === b.bucket && trim(a.path) === trim(b.path);
 
 /** A location's short name: the folder, or the bucket / account at a root. */

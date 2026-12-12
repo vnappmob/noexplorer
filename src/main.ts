@@ -4,6 +4,9 @@
 import { bindStar, renderStar } from "./favorites";
 import { back, bindBack, canBack, canForward, forward, leaving, visited } from "./history";
 import { bindSwipe, type SwipeOpts } from "./swipe";
+import { bindDrag } from "./track";
+import { setupTearOff } from "./tearoff";
+import { noteVisit, setupJumpMenu } from "./jumpmenu";
 import { bindZoom, zoomed } from "./zoom";
 import { bindTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
@@ -35,6 +38,7 @@ import {
   closePreview,
   openPreview,
   previewStep,
+  previewTrack,
   pv,
   pvItem,
   canStep,
@@ -108,7 +112,7 @@ treeHooks.canNewBucket = canCreateBuckets;
 paneHooks.listed = (p) => (p.isRemote ? remoteListed(p) : requestSizes());
 paneHooks.drawn = fillThumbs;
 paneHooks.selection = onSelection;
-paneHooks.visited = (p) => (renderStar(p), visited(p), record(p), refreshTree(p));
+paneHooks.visited = (p) => (renderStar(p), visited(p), record(p), refreshTree(p), noteVisit(p));
 paneHooks.leaving = leaving;
 // Each remote view (ADR-029): DOM events, its account/bucket chips, split/close buttons.
 paneHooks.created = (p) => {
@@ -196,16 +200,17 @@ function bindPane(p: Pane) {
   p.q(".back").title = keys(`Up a level, as you left it (${upKey} or ⌘[)`);
   bindStar(p);
   bindBack(p);
-  // Swipe right: up a level; left: back down where Back came from (General → Gestures).
-  // Never over the folder tree, nor over the gallery's strip, which scrolls sideways itself; the gallery's
-  // big picture swipes folders like the rest of the pane (design ref K12, 2026-12-08).
+  // Swipe right: up a level; left: back down where Back came from (General → Gestures). Never over the
+  // folder tree. In the gallery a swipe never changes folders (design ref K12, 2026-12-12): over the big
+  // picture it shows the previous / next one, over the strip it only scrolls the strip.
   const folders: SwipeOpts = {
-    on: () => app.settings.general.swipe_folders,
+    on: () => app.settings.general.swipe_folders && !p.isGallery,
     can: (d) => (d < 0 ? canBack(p) : canForward(p)),
     go: (d) => (d < 0 ? back(p) : forward(p)),
   };
   bindSwipe(p.el, folders);
-  bindSwipe(p.list, { ...folders, on: () => folders.on() && !p.isGallery });
+  bindSwipe(p.list, folders);
+  // The gallery's big picture has its own zone: previous / next picture (gallery.ts setupStage).
   bindSwipe(p.q(".side-tree"), { on: () => false, can: () => false, go: () => {} });
   // List · Grid · Gallery: a three-button switch in the line's tools; right-click for the tile size (K12).
   bindViews(p);
@@ -245,12 +250,20 @@ function bindPane(p: Pane) {
 function bindPreview() {
   $("pv-close").onclick = closePreview;
   bindZoom();
-  // A sideways swipe steps through the files (General → Gestures); a zoomed picture pans instead.
+  // A sideways swipe slides through the files with the fingers, as in the gallery (General →
+  // Gestures; track.ts); a mouse drag does too. A zoomed picture pans instead.
   bindSwipe($("pv-stage"), {
     on: () => app.settings.general.swipe_files && !zoomed(),
     can: canStep,
     go: previewStep,
+    follow: {
+      width: () => $("pv-body").clientWidth,
+      move: (x) => previewTrack()?.follow(x),
+      release: () => previewTrack()?.letGo(0),
+      commit: (d, v) => previewTrack()?.letGo(d, v),
+    },
   });
+  bindDrag($("pv-stage"), previewTrack, (t) => !!t.closest("#pv-body"));
   // ⋯: the tools that don't need a button of their own (design ref M4, 2026-12-06).
   // ⋯: the file's own right-click items that make sense while looking at it (design ref M4, 2026-12-06).
   $("pv-more").onclick = (ev) => {
@@ -310,6 +323,8 @@ async function main() {
   $("places-chip").onclick = (ev) => (ev.stopPropagation(), openDrivesMenu());
   setupTabs(openDrivesMenu, (v) => openProfileMenu(v));
   setupLocalTabs();
+  setupTearOff(); // drag a tab out of the row: a window of its own
+  setupJumpMenu(); // the Dock and tray menus' folders
   bindPreview();
   setupPopover();
   setupPalette();

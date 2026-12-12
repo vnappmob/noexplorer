@@ -35,6 +35,9 @@ pub fn has_preview(label: &str) -> bool {
 
 /// Offset of a new window from the one it was opened from.
 const CASCADE: f64 = 28.0;
+/// Where a torn-off tab's window opens, from the point it was let go: about where its tab sits.
+const TEAR_DX: f64 = 120.0;
+const TEAR_DY: f64 = 30.0;
 
 /// Labels of the extra windows: `w2`, `w3`… (the first window is `main`).
 pub fn is_extra(label: &str) -> bool {
@@ -87,21 +90,24 @@ pub fn closed(app: &AppHandle, label: &str) {
 }
 
 /// Opens another window. `label` = an earlier window to bring back (restored at launch), else a
-/// new one. Returns its label.
+/// new one. `x`/`y`: a point on the screen (logical) to open it at, a tab torn off there (tearoff.ts);
+/// otherwise it cascades from `window`. Returns its label.
 #[tauri::command]
 pub async fn open_window(
     app: AppHandle,
     window: WebviewWindow,
     label: Option<String>,
     init: Option<String>,
+    x: Option<f64>,
+    y: Option<f64>,
 ) -> Result<String, String> {
-    open(&app, &window, label, init)
+    open(&app, &window, label, init, x.zip(y))
 }
 
 /// At launch (the main window, with the experiment on): the windows open when the app last quit.
 #[tauri::command]
 pub async fn restore_windows(app: AppHandle, window: WebviewWindow) -> Vec<String> {
-    saved(&app).into_iter().filter_map(|l| open(&app, &window, Some(l), None).ok()).collect()
+    saved(&app).into_iter().filter_map(|l| open(&app, &window, Some(l), None, None).ok()).collect()
 }
 
 fn open(
@@ -109,6 +115,7 @@ fn open(
     window: &WebviewWindow,
     label: Option<String>,
     init: Option<String>,
+    at: Option<(f64, f64)>,
 ) -> Result<String, String> {
     // Coming back at launch: where it was (winstate.rs). New windows cascade instead.
     let restoring = label.is_some();
@@ -138,8 +145,11 @@ fn open(
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(18.0, 24.0));
     }
-    // Cascade from the window it was opened from, as document apps do.
-    if let (Ok(pos), Ok(scale)) = (window.outer_position(), window.scale_factor()) {
+    // A torn-off tab: the new window's tab row under the pointer, where the tab was let go.
+    // Otherwise cascade from the window it was opened from, as document apps do.
+    if let Some((x, y)) = at {
+        b = b.position((x - TEAR_DX).max(0.0), (y - TEAR_DY).max(0.0));
+    } else if let (Ok(pos), Ok(scale)) = (window.outer_position(), window.scale_factor()) {
         let p = pos.to_logical::<f64>(scale);
         b = b.position(p.x + CASCADE, p.y + CASCADE);
     }
@@ -241,7 +251,9 @@ fn contains(w: &WebviewWindow, x: f64, y: f64) -> Option<(f64, f64)> {
 }
 
 /// A drag between windows, relayed from the window that holds the mouse to the one under it.
-/// `phase`: "over" (hover at x/y), "leave", "drop" (with the items), "cancel".
+/// `phase`: "over" (hover at x/y), "leave", "drop" (with the items), "cancel", "tab" (a tab torn off
+/// another window and let go over this one: it moves here, tearoff.ts), "tabover" (such a tab is over
+/// this window, or left it: `payload.on`; the window shows a green outline).
 #[derive(Serialize, Deserialize, Clone)]
 pub struct XDrag {
     pub phase: String,
@@ -257,7 +269,7 @@ pub fn xdrag(app: AppHandle, to: String, ev: XDrag) -> Result<(), String> {
     if to != "main" && !is_extra(&to) {
         return Err("Not a window label".into());
     }
-    if ev.phase == "drop" {
+    if ev.phase == "drop" || ev.phase == "tab" {
         // The drop target takes over: bring it forward, as a drop between apps does.
         if let Some(w) = app.get_webview_window(&to) {
             let _ = w.set_focus();

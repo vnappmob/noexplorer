@@ -3128,6 +3128,7 @@ dependencies = [
  "aws-smithy-runtime-api",
  "aws-smithy-types",
  "base64 0.22.1",
+ "block2",
  "chrono",
  "dirs 7.0.0",
  "dispatch2",

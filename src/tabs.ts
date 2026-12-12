@@ -5,7 +5,8 @@
 // - Click: work in that pane. While one side is expanded, a click on the other (collapsed) tab shows
 //   both side by side again (comment on V3, 2026-12-06).
 // - Double-click: expand that side to the whole window; double-click it again: both side by side.
-// - Right-click: Expand / Show both, Open in new window, Places / Switch account, Copy path.
+// - Right-click: Expand / Show both, Open (or Move) to new window, Places / Switch account, Copy path.
+// - Drag a tab out of the row: it tears off into a window of its own (tearoff.ts).
 // - ⌃⌘← / ⌃⌘→ / ⌃⌘↓ expand left / right / show both (keyboard.ts), and the same in ⌘K.
 //
 // An expanded side is a full file browser: a folder tree on its outer edge (left for this computer,
@@ -42,8 +43,8 @@ export function expand(side: Side) {
   apply();
   slide(was, side, before);
   // Keep working on the side that's on screen.
-  if (side === "local" && active.isRemote) switchTo(local);
-  if (side === "remote" && !active.isRemote) switchTo(remotes[0]);
+  if (side === "local" && active.onRight) switchTo(local);
+  if (side === "remote" && !active.onRight) switchTo(remotes[0]);
   window.dispatchEvent(new Event("resize")); // the lists measure their new size
 }
 
@@ -142,7 +143,7 @@ function grip(p: Pane) {
     const aside = p.q<HTMLElement>(".side-tree");
     const w0 = aside.getBoundingClientRect().width;
     const x0 = ev.clientX;
-    const dir = p.isRemote ? -1 : 1; // the remote's tree is on the right: dragging left widens it
+    const dir = p.onRight ? -1 : 1; // the remote's tree is on the right: dragging left widens it
     let w = w0;
     document.body.classList.add("resizing-tree");
     const move = (e: MouseEvent) => (w = setTreeWidth(p, w0 + dir * (e.clientX - x0)));
@@ -186,7 +187,7 @@ function onClick(ev: MouseEvent) {
   switchTo(p);
   // A remote view with no account yet is the "Add account" tab: it opens Settings → Accounts at the
   // provider step (design ref Q7). Its ▾ still opens the account menu, × still closes it.
-  if (p.isRemote && !p.profile() && !(ev.target as Element).closest(".tab-chev, .tab-x")) addAccount();
+  if (p.onRight && !p.profile() && !(ev.target as Element).closest(".tab-chev, .tab-x")) addAccount();
 }
 
 function onDblClick(ev: MouseEvent) {
@@ -202,36 +203,43 @@ function onContext(ev: MouseEvent, openPlaces: () => void, openAccounts: (v: Pan
   if (!p) return;
   ev.preventDefault();
   setActive(p);
-  const anchor = (p.isRemote ? p.tab : $("tab-local")) ?? $("tab-remote");
+  const anchor = (p.onRight ? p.tab : $("tab-local")) ?? $("tab-remote");
   const items: MenuItem[] = [
     expanded === p.kind
       ? { label: "Show both side by side", icon: "split", badge: "⌃⌘↓", run: () => expand("") }
       : {
-          label: p.isRemote ? `Expand ${p.profile()?.name ?? "remote"}` : "Expand This computer",
+          label: p.onRight ? `Expand ${p.profile()?.name ?? "remote"}` : "Expand This computer",
           icon: "window",
-          badge: p.isRemote ? "⌃⌘→" : "⌃⌘←",
+          badge: p.onRight ? "⌃⌘→" : "⌃⌘←",
           run: () => expand(p.kind),
         },
   ];
   // Hide this pane = the other side fills the window (design ref V3, 2026-12-06). Not on a side that's already a pill.
-  const other = p.isRemote ? "local" : "remote";
+  const other = p.onRight ? "local" : "remote";
   if (expanded !== other) items.push({ label: "Hide this pane", icon: "eyeOff", run: () => expand(other) });
   // This computer's tab (W4): Duplicate, Open in new window (the tab moves there), Close / Close others.
-  if (!p.isRemote) items.push(...tabItems(currentTab()));
+  if (!p.onRight) items.push(...tabItems(currentTab()));
+  else if (p.bucket && remotes.length > 1)
+    // One of several views: it moves there and leaves this window (also by dragging its tab out, tearoff.ts).
+    items.push({
+      label: "Move to new window",
+      icon: "window",
+      run: () => void newWindow({ pane: p, dir: p.cwd }, p.kind).then(() => closeView(p)),
+    });
   else if (p.bucket)
     items.push({ label: "Open in new window", icon: "window", run: () => newWindow({ pane: p, dir: p.cwd }, p.kind) });
   items.push({ sep: true });
   items.push(
-    p.isRemote
+    p.onRight
       ? { label: "Switch account…", icon: "cloud", run: () => openAccounts(p) }
       : { label: "Places…", icon: "drive", run: openPlaces },
     { label: "Copy path", icon: "copy", badge: "⌥⌘C", run: () => copyPath(p) },
   );
   // Split / Close live on the remote tab only, not in the pane's own menus (design ref V3, 2026-12-06).
-  if (p.isRemote && (remotes.length < MAX_VIEWS || remotes.length > 1)) items.push({ sep: true });
-  if (p.isRemote && remotes.length < MAX_VIEWS)
+  if (p.onRight && (remotes.length < MAX_VIEWS || remotes.length > 1)) items.push({ sep: true });
+  if (p.onRight && remotes.length < MAX_VIEWS)
     items.push({ label: "Split view: another account below", icon: "split", badge: "⌘\\", run: () => splitView(p) });
-  if (p.isRemote && remotes.length > 1)
+  if (p.onRight && remotes.length > 1)
     items.push({ label: "Close this view", icon: "x", badge: "⌘W", run: () => closeView(p) });
   closeMenu();
   openMenu(anchor, items, { width: 260 });

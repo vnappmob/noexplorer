@@ -71,7 +71,46 @@ function thumbUrl(p: Pane, e: Item, kind: "image" | "video"): string | null {
   return `${NXR}/~thumb/${q(acct)}/${q(container)}/${q(e.key)}?${e.size}-${e.modified ?? 0}`;
 }
 
-/** A picture's or video's thumbnail URL for covers elsewhere (the gallery's folder bar), or null. */
+/** Full-size picture links already loaded, by account + bucket + key: a picture shown again (or slid
+ *  in) starts sharp instead of from its thumbnail. Shared by the gallery and the preview. */
+export const fullUrls = new Map<string, string>();
+export const fullId = (p: Pane, e: Item) => `${p.account}|${p.bucket}|${e.key}`;
+
+export async function fullUrl(p: Pane, e: Item) {
+  const id = fullId(p, e);
+  const known = fullUrls.get(id);
+  if (known) return known;
+  const url = p.isRemote
+    ? await invoke<string>("presign", { ...p.where(), key: e.key, secs: 3600, inline: true })
+    : localSrc(e.key);
+  if (fullUrls.size > 200) fullUrls.delete(fullUrls.keys().next().value!);
+  fullUrls.set(id, url);
+  return url;
+}
+
+/** A video's big still (thumbs.rs POSTER, 1920 px) for the gallery's stage and the preview: the
+ *  tile's 256 px one scaled up looked blurred (maintainer, 2026-12-12). macOS only, like video tiles. */
+export function posterUrl(p: Pane, e: Item): string | null {
+  const t = kindOf(e.name) === "video" ? thumbUrl(p, e, "video") : null;
+  return t && `${t}~big`;
+}
+
+/** Big stills already loaded: shown at once next time instead of the small one first. */
+export const postersLoaded = new Set<string>();
+
+/** Loads `url` as a picture; resolves with it once decoded (null if it fails). */
+export function loadPicture(url: string): Promise<HTMLImageElement | null> {
+  const img = new Image();
+  img.alt = "";
+  img.draggable = false;
+  img.src = url;
+  return img.decode().then(
+    () => img,
+    () => null,
+  );
+}
+
+/** A picture's or video's thumbnail URL for covers elsewhere (the strip, the preview's slides), or null. */
 export function coverUrl(p: Pane, e: Item): string | null {
   const k = kindOf(e.name);
   return k === "image" || k === "video" ? thumbUrl(p, e, k) : null;

@@ -510,7 +510,7 @@ function renderBeam() {
     return;
   }
   const box = $("panes").getBoundingClientRect();
-  const s = anchorFrom(ends.from, ends.from.isRemote ? "left" : "right", jobItems.get(job.id));
+  const s = anchorFrom(ends.from, ends.from.onRight ? "left" : "right", jobItems.get(job.id));
   const e = anchorTo(ends.to, ends.dir);
   moveBeam([s.x - box.left, s.y - box.top, e.at.x - box.left, e.at.y - box.top], wasOn);
   beam.classList.add("on");

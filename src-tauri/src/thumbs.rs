@@ -29,6 +29,11 @@ use crate::state::AppState;
 
 /// Longest side in pixels: a grid tile is ~120 CSS px, so 256 stays sharp on Retina screens.
 pub const SIZE: u32 = 256;
+/// A video's still for the gallery's big picture and the preview (`?<stamp>~big`): the 256 px one
+/// scaled up to the stage looked blurred before ▶ (maintainer, 2026-12-12). One frame from
+/// AVFoundation, as cheap to grab as the small one, about 150–400 KB, in the same caches.
+const POSTER: u32 = 1920;
+const POSTER_QUALITY: f64 = 0.82;
 /// A server's thumbnail bigger than this is scaled down to `SIZE` before it's kept.
 const SERVER_THUMB_MAX: usize = 96 << 10;
 const QUALITY: u8 = 80;
@@ -138,7 +143,15 @@ pub async fn get(
     let _making = gate.lock().await;
     // The stamp is `<size>-<modified>`: the size reserves the original's memory before it's read.
     let size = stamp.split('-').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
-    let r = make_new(app, account, container, key, size, &id, file, t0).await;
+    let r = if stamp.ends_with("~big") {
+        if is_video(key) {
+            video_thumb(app, account, container, key, &id, file, t0, POSTER).await
+        } else {
+            Err("Only videos have a big still".into())
+        }
+    } else {
+        make_new(app, account, container, key, size, &id, file, t0).await
+    };
     MAKING.lock().unwrap().remove(&id);
     r
 }
@@ -177,7 +190,7 @@ async fn make_new(
         }
     }
     if is_video(key) {
-        return video_thumb(app, account, container, key, id, file, t0).await;
+        return video_thumb(app, account, container, key, id, file, t0, SIZE).await;
     }
     // Local originals are read under the decode turn (a disk read is quick, and this bounds how
     // many whole files sit in memory); remote ones download under their own, wider gate.
@@ -228,7 +241,8 @@ fn is_video(key: &str) -> bool {
 /// needs (the index and one keyframe) straight from the file, the provider's link or the app's
 /// loopback stream (ADR-052). Before, each grid tile was a live `<video>` streaming through the
 /// preview proxy: 23 tiles made ~10,000 server reads. Elsewhere: an error, and the tile keeps that
-/// live frame.
+/// live frame. `max`: the longest side ([`SIZE`] for tiles, [`POSTER`] for the stage).
+#[allow(clippy::too_many_arguments)]
 async fn video_thumb(
     app: &AppHandle,
     account: &str,
@@ -237,6 +251,7 @@ async fn video_thumb(
     id: &str,
     file: Option<PathBuf>,
     t0: std::time::Instant,
+    max: u32,
 ) -> Result<Arc<Vec<u8>>, String> {
     #[cfg(target_os = "macos")]
     {
@@ -249,8 +264,9 @@ async fn video_thumb(
             if link.starts_with(crate::proxy::base()) { crate::stream::url(app, &link).await? } else { link }
         };
         let grab = tokio::task::spawn_blocking(move || {
-            let t = avframe::frame(&url, f64::from(SIZE))
-                .and_then(|img| imageio::encode(&img, f64::from(QUALITY) / 100.0))
+            let q = if max > SIZE { POSTER_QUALITY } else { f64::from(QUALITY) / 100.0 };
+            let t = avframe::frame(&url, f64::from(max))
+                .and_then(|img| imageio::encode(&img, q))
                 .ok_or("No frame in this video")?;
             if let Some(f) = file {
                 save(&f, &t);
@@ -263,12 +279,12 @@ async fn video_thumb(
             .await
             .map_err(|_| "The video took too long to answer")?
             .map_err(|e| e.to_string())??;
-        crate::perf::span("thumb", account, t0, serde_json::json!({ "from": "video", "out": thumb.len() }));
+        crate::perf::span("thumb", account, t0, serde_json::json!({ "from": "video", "max": max, "out": thumb.len() }));
         Ok(MEM.lock().unwrap().put(id.to_owned(), Arc::new(thumb)))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (app, account, container, key, id, file, t0);
+        let _ = (app, account, container, key, id, file, t0, max);
         Err("Video thumbnails come from the video itself here".into())
     }
 }
@@ -735,6 +751,14 @@ mod tests {
                 jpg.len() >> 10
             );
             assert!(w.max(h) <= SIZE as usize);
+            // The stage's big still (POSTER).
+            let t = std::time::Instant::now();
+            let img = avframe::frame(path.to_str().unwrap(), f64::from(POSTER)).expect("a big frame");
+            let jpg = imageio::encode(&img, POSTER_QUALITY).unwrap();
+            let (w, h) =
+                (objc2_core_graphics::CGImage::width(Some(&img)), objc2_core_graphics::CGImage::height(Some(&img)));
+            println!("  big still: {:?}, {w}x{h}, {} KB", t.elapsed(), jpg.len() >> 10);
+            assert!(w.max(h) <= POSTER as usize && w.max(h) > SIZE as usize);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

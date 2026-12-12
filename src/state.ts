@@ -39,6 +39,22 @@ export function activeProfile(): Profile | null {
 export const DEVICE_PREFIX = "iphone:";
 export const isDevice = (account: string | null | undefined) => !!account?.startsWith(DEVICE_PREFIX);
 
+/** An iPhone / iPad opened on this computer's side (drives.ts), as tabs, windows and the saved layout
+ *  keep it: `::device/<UDID>/<folder>`. The device's one container is iphone.rs `ROOT`. */
+const DEVICE_PLACE = "::device/";
+export const DEVICE_ROOT = "iPhone";
+export const devicePlace = (account: string, prefix = "") =>
+  `${DEVICE_PLACE}${account.slice(DEVICE_PREFIX.length)}/${prefix}`;
+export function parseDevicePlace(path: string): { account: string; prefix: string } | null {
+  if (!path.startsWith(DEVICE_PLACE)) return null;
+  const rest = path.slice(DEVICE_PLACE.length);
+  const i = rest.indexOf("/");
+  const udid = i < 0 ? rest : rest.slice(0, i);
+  return udid ? { account: DEVICE_PREFIX + udid, prefix: i < 0 ? "" : rest.slice(i + 1) } : null;
+}
+/** A path of this computer's file system (or its page of drives), not a folder on a device. */
+export const isFsPath = (p: string) => /^([/\~]|[A-Za-z]:|::)/.test(p);
+
 /** The tour's Sample storage (sample.ts): an account that lives only in memory, while `on`. */
 export const SAMPLE_ID = "sample:storage";
 export const sampleMode = { on: false };

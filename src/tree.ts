@@ -56,6 +56,8 @@ const folders = (p: Pane) => {
   hydrate(p);
   return known(rootOf(p));
 };
+/** A view's folders, read from disk first if this session hasn't yet (jumpmenu.ts). */
+export const foldersOf = folders;
 
 /** Remember the subfolders of `path` from one listing of it. */
 export function remember(root: string, path: string, entries: { key: string; name: string; dir: boolean }[]) {

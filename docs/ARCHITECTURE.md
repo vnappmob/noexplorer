@@ -39,7 +39,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `s3.rs` | S3 provider | `make_client(_in)` (path-style, checksums), `detect_bucket_region`, `S3` (per-bucket region cache, `client_for`), multipart upload, streamed `.part` downloads, tuning constants |
 | `push.rs` | Nextcloud Client Push | Minimal WebSocket client over reqwest's upgraded connection; signs in to notify_push and reports file changes (ADR-059) |
 | `webdav.rs` | Nextcloud / WebDAV provider | `Dav` (own client: PROPFIND/GET Range/PUT/MKCOL/DELETE/MOVE), Nextcloud chunked upload v2 and OCS shares, `parse_multistatus`, Login Flow v2 (`nextcloud_login`, `cancel_login`), shared `http()` client (ADR-026) |
-| `proxy.rs` | Preview proxy | The `nxr://` scheme: streams `Remote::read_range` to the webview with Range + CORS for providers without presigned URLs, local files (`~local`) and grid thumbnails (`~thumb`); answers on the main thread (ADR-035) |
+| `proxy.rs` | Preview proxy | The `nxr://` scheme: streams `Remote::read_range` to the webview with Range + CORS for providers without presigned URLs, local files (`~local`) and grid thumbnails (`~thumb`; `?<stamp>~big` asks a video for a 1920 px still, the gallery's stage and the preview); answers on the main thread (ADR-035) |
 | `thumbs.rs` | Grid thumbnails | 256 px JPEG/PNG thumbnails (macOS: ImageIO, video frames by AVFoundation; OneDrive / Nextcloud: the server's own via `Remote::server_thumb`), LRU caches in memory (16 MB) and on disk (sized in Settings), 128 MB budget for originals in flight; trims WebKit's disk cache at launch (ADR-036, ADR-037, ADR-064..066) |
 | `onedrive.rs` | OneDrive provider | `OneDrive`: Microsoft Graph by path, NoExplorer's public Entra app (PKCE, no secret), refresh token in the keychain, ≤ 4 MB PUT or 50 MiB upload-session chunks, 4 parallel ranged downloads ≥ 32 MiB, async copies via the monitor URL, recycle-bin deletes; `onedrive_login` (ADR-045) |
 | `devices.rs` | Connected iPhones / iPads (experimental) | usbmuxd listen on its own thread → the account menu's Devices group (`"iphone-devices"` event, `iphone_connected`); device accounts `iphone:<UDID>` without a saved profile (`profile`, used by `AppState::remote`) |
@@ -61,6 +61,9 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023) |
 | `autostart.rs` | Launch at login | `launcher()` via `auto-launch` (bundle id on macOS, AppImage path on Linux), `refresh()` rewrites an enabled entry at startup (ADR-018) |
 | `windows.rs` | More windows (ADR-060) | `open_window` / `restore_windows` (`windows.json`), `set_title`, `window_at` + `xdrag` for drags between windows, the tray's window list |
+| `scrollphase.rs` | Trackpad stream (macOS) | A local NSEvent monitor for precise scroll events; emits `"scroll-phase"` `{p, dx, dy, t}` to the window under the fingers (touch, began, sideways deltas, ended / cancelled; no momentum) and passes the event on |
+| `framerate.rs` | Full frame rate (macOS) | A plugin that turns off WebKit's `PreferPageRenderingUpdatesNear60FPSEnabled` flag in each new webview (through WKPreferences' private feature list, each call checked), so ProMotion screens get 120 frames a second |
+| `jumpmenu.rs` | Dock and tray folder menus (ADR-071) | `set_jump_menu` stores each window's part; `rows` builds one list of rows + actions (windows → panes → folders, Recent, New Window) for both menus; macOS: `applicationDockMenu:` added to tao's app delegate, an NSMenu with a target object; `tray.rs` puts the same rows in the tray's middle |
 | `winstate.rs` | Window size and place | `window-state.json` by window label: recorded on move / resize (written 0.5 s after the last change), restored when a window is made; maximized and full screen too; places on no screen are skipped |
 | `tray.rs` | Tray / menu-bar icon | Menu (status line, up to 5 transfer rows, the S3 accounts (✓ = active) or "Add S3 Account…", Check for Updates / Quit), macOS % title, `show_main`/`hide_main` (Dock icon toggles via activation policy), `on_job` fed by `jobs.rs`, `set_accounts` fed by `config.rs` |
 | `util.rs` | Pure helpers | `err`/`humanize` (S3 code + message + hint for common mistakes), `safe_rel` (traversal guard), `unique_path`, `job_label`, `file_name`, `is_text_like` |
@@ -165,12 +168,13 @@ means the active account (ADR-025).
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
 | `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
-| `open_window` | `label?, init?` | `string` | windows | Opens another window (ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT` |
+| `open_window` | `label?, init?, x?, y?` | `string` | windows | Opens another window (ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT`; `x`/`y` = a screen point to open it at (a torn-off tab, `tearoff.ts`), else it cascades |
+| `set_jump_menu` | `menu {title, panes [{pane, name, at, account, bucket, prefix, head, nodes [{label, bucket, prefix, on, kids}]}], recent [{label, pane, account, bucket, prefix, at}]}` | – | jumpmenu | The calling window's part of the Dock menu (macOS) and the tray menu (ADR-071, M7); a choice emits `"tray-open-folder"` `{pane, account, bucket, prefix}` to that window |
 | `preview_open` | `open` | — | windows | The page's preview opened or closed: while it's open, the window's close button closes the preview (emits `"close-preview"` to that window) instead of the window |
 | `restore_windows` | – | `string[]` | windows | The extra windows open at the last quit (`windows.json`), reopened |
 | `set_title` | `title` | – | windows | The calling window's title; the tray lists windows by it |
 | `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows) |
-| `xdrag` | `to, ev {phase, x, y, payload}` | – | windows | Relays a drag to window `to` as an `"xdrag"` event (`over` / `leave` / `drop`) |
+| `xdrag` | `to, ev {phase, x, y, payload}` | – | windows | Relays a drag to window `to` as an `"xdrag"` event (`over` / `leave` / `drop`, or `tab`: a torn-off tab or view moving into that window, `tearoff.ts`) |
 
 ## Events
 
@@ -222,6 +226,13 @@ every window (ADR-060) keeps the same accounts and experiments. **`"tray-new-win
 from the tray's New Window. The `tray-*` events go to the main window only, and the UI listens to
 them with `listenHere` (its own window's target). **`"xdrag"`** (`{phase, x, y, payload}`) is a
 drag from another window, relayed by `xdrag`; `dnd.ts` highlights, ghosts and drops.
+
+**`"scroll-phase"`** (payload `{p, dx, dy, t}`, macOS only) is the trackpad's own stream from an
+AppKit event monitor (`scrollphase.rs`), sent in order to the window under the fingers: `p` is
+`"maybegin"` (fingers touch the pad), `"began"`, `"changed"` (deltas in the page's sense, only while
+mostly sideways), `"ended"` or `"cancelled"`; `t` is the event's time in ms. No momentum. `swipe.ts`
+drives follow zones (the gallery's picture) from it instead of wheel events: touching catches the
+picture, it follows the fingers, and it's decided when they lift.
 
 **`"window-visibility"`** (payload: `true` shown / `false` hidden to the tray) is emitted by
 `tray.rs` to each window with its own state, from `show_main` / `hide_main` and when windows
@@ -343,13 +354,15 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | Module | Owns |
 |---|---|
 | `main.ts` | Boot sequence and per-pane DOM bindings (row selection, dblclick, crumbs, sort headers, footer buttons) |
-| `pane.ts` | `Pane` class: `cwd`, `entries` → `view` (filter + sort), `selected`, `load/go/up/render/repaintRows/paint/selectIndex`, virtualized rows (ADR-021), size bars, loading bar (`setBusy`) and remote notices (`showConnecting`, `showError` with Try again → `paneHooks.retry`). Calls `paneHooks.openFile` for files and `paneHooks.listed` after each listing |
+| `pane.ts` | `Pane` class (`isRemote` = reads remote storage, `onRight` = the remote side; this computer's pane on an iPhone has `onDevice` and a `place` like `::device/<UDID>/<folder>`, ADR-070): `cwd`, `entries` → `view` (filter + sort), `selected`, `load/go/up/render/repaintRows/paint/selectIndex`, virtualized rows (ADR-021), size bars, loading bar (`setBusy`) and remote notices (`showConnecting`, `showError` with Try again → `paneHooks.retry`). Calls `paneHooks.openFile` for files and `paneHooks.listed` after each listing |
 | `panes.ts` | `local`, the remote views `remotes[]` (cloned from `#remote-tpl`), `remote` (live binding to the last-focused view), `active`, `addView/closeView`, the `.hsplit` handles, saved layout (`"views"` in localStorage), `setActive`, `switchTo`, `cyclePane` |
 | `listcache.ts` | Remote listings kept in memory and IndexedDB (`cachedOrDisk`, `list`, `prefetch`, `dropBucket`, `dropAccount`): `pane.ts` shows a kept one at once and revalidates, `main.ts` prefetches hovered folders (and their first screen of thumbnails), `jobs.ts` drops a bucket after our writes, removing an account drops its listings (ADR-063, ADR-067) |
 | `localtabs.ts` | This computer's tabs (W4): the tab list (`wkey("localTabs")`), `openTab/selectTab/closeTab/reopenTab`, the `.ltab` row beside `#tab-local`, tab menus; `ltabAt` for drops |
 | `actions.ts` | `transfer`, `openItem`, `copyLink`, `deleteRemote`, `trashLocal`, `mkdir`, `calcSize`, `paneAction(pane, name)` |
 | `sizes.ts` | Local folder sizes: `requestSizes`, `stopSizes`, the `"dir-sizes"` listener (rows, path-bar total, live re-list), and the storage bar (`drawDisk`) |
 | `dnd.ts` | Mouse-event drag between panes (`armDrag` on mousedown, threshold 5 px, ghost label, drop-target highlight), OS drops, drag-out, and drags between windows (`window_at` + `xdrag`) |
+| `tearoff.ts` | Dragging a tab (this computer's, or a remote view's when split) out of its row: a new window at the drop point (`open_window` x/y), or into the window under it (`xdrag` phase `tab`); the tab or view then closes here |
+| `jumpmenu.ts` | Every window sends its part of the Dock / tray menus (`set_jump_menu`: its panes, the folders around each from tree.ts, its recent folders) on blur, hide and launch; opens `"tray-open-folder"` in the named pane |
 | `windows.ts` | More windows: `applyInit` (a new window's folders), `newWindow`, window titles, `restoreWindows` |
 | `preview.ts` | Modal state `pv`, `openPreview`, `previewStep`, `closePreview` |
 | `jobs.ts` | `"job"` listener, speed smoothing, the transfer ring (#hub, middle of the tab row) and its panel (#activity: each job with its route, a click on either end opens that folder; #hub-dim greys the panes), the transfer beam (#beam, only between panes that show the job's folders, gliding ends) |

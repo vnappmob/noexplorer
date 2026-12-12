@@ -34,15 +34,16 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   actions.ts         transfer / open / link / delete / mkdir + paneAction() dispatcher
   localtabs.ts       This computer's tabs (W4, ADR-061): one local Pane, a tab = folder + selection + scroll; menu, ⌃Tab/⌘1–9/⌘W/⌘⇧T, drops on tabs
   tabs.ts            Tab row (v2, ADR-061): this computer first, top remote view last (lower views' tabs sit on their own top edge); click/double-click/right-click, expand a side (150 ms slide) + its resizable side tree
-  gallery.ts         List · Grid · Gallery (K12): the view switch and its right-click menu (tile size), ⌘+ ⌘− and pinch, the gallery's stage and its two resize grips (the sideways strip is pane.ts drawStrip)
-  gallerynav.ts      The gallery's folder bar (side by side): ‹ › folders beside, ▾ menu with covers, subfolder chips, ⌥ arrows; folder cards when a folder has no pictures
+  gallery.ts         List · Grid · Gallery (K12): the view switch and its right-click menu (tile size), ⌘+ ⌘− and pinch, the gallery's stage (its track from track.ts, ▶ plays a video in place, ⓘ in the pane's line), its two resize grips (the sideways strip is pane.ts drawStrip)
+  track.ts           The sliding track (K13) shared by the gallery and the preview: one position + a spring, fingers / mouse drag (`bindDrag`) / ← → only move it, slides beside it made off screen; QA: scripts/qa-gallery-swipe.js (gallery or an open preview)
+  gallerynav.ts      The gallery's folders (K14): the folder tile pinned at the start of the strip and its pop-up list of subfolders with counts (hover 300 ms / click / ⌥↓), ⌥ arrows; no picture covers on folders
   drives.ts          This computer's drives (W5/W6): the ▾ drives menu (space bars, ⏏ eject, Add a NAS as remote), This PC (`DRIVES`)
   colors.ts          Account colors (ADR-061): six names, automatic least-used, CSS vars for the tab icon and menu dots
   marquee.ts         Rubber-band selection: a drag from empty space selects what the box touches (Pane.hitBox, auto-scroll)
   dnd.ts             Drag between panes (mouse events) + drops from the OS (Tauri event)
-  preview.ts         Preview (Space): full-window modal
+  preview.ts         Preview (Space): full-window modal on its own track (track.ts): light slides beside, the chosen one filled with the real thing
   zoom.ts            Preview pictures: pinch / double-click / + − 0 zoom, drag and scroll to pan (a transform over the fitted layout)
-  swipe.ts           Two-finger swipes (General → Gestures, off by default): panes up / back down (never over the folder tree or the gallery's strip), preview previous / next; the innermost zone under the pointer wins
+  swipe.ts           Two-finger swipes (General → Gestures, off by default): panes up / back down (never over the folder tree or the gallery's strip), preview previous / next, the gallery's picture following the fingers (`follow`: on macOS driven by the trackpad stream "scroll-phase", not wheel events: a touch catches it, decided when they lift; the mouse drag is gallery.ts `bindDrag`); the innermost zone under the pointer wins
   jobs.ts            "job" events → transfer ring in the tab row + its panel (routes, click an end to open it), transfer beam
   settings.ts        Settings dialog (sidebar: Accounts, General, Appearance, Experimental, About), provider picker, account form, account + bucket pickers
   appearance.ts      Theme, text size, pane splitter (localStorage)
@@ -67,6 +68,8 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   iphonebackup.ts    iPhone backups (experimental): Back up / Delete backup in the right-click menu (device top, Backup/) and ⌘K
   archives.ts        Zip / unzip: Compress to .zip/.tar.gz, Extract here (menu, ⌘K)
   sync.ts            Sync folders (experimental): state badges on pairs' folders + path-bar chip in the panes, pairs dialog with per-pair status, detail view (Overview/Problems/Activity/Versions, Verify, Fix), form + "Choose what syncs" tree, right-click items and ☁ rows
+  tearoff.ts         Drag a tab (this computer's, or a split remote view's) out of its row (V6): the page shrinks and blurs, the tab becomes a small window that follows the pointer; a window of its own where it's let go, or into the NoExplorer window under it (outlined green over "xdrag" "tabover")
+  jumpmenu.ts        This window's part of the Dock / tray menus (jumpmenu.rs, M7): its panes, the known folders around each, its recent folders, sent on blur / hide / launch; opens "tray-open-folder" in the named pane
   windows.ts         More windows: a new window's folders (__NX_INIT), ⌘N / Open in new window, titles, restore at launch
   speedtest.ts       Speed test dialog: From/To places, presets, results history
   tour.ts            The tour (design K11): welcome / What's new cards, 7 steps with a lit hole + bubble, auto-advance when tried
@@ -104,6 +107,8 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   fileops.rs         Rename / move / duplicate: local (never overwrite, same disk) and remote jobs (`Remote::transfer_within`)
   local.rs           Local filesystem commands for the left pane (+ volume_info for the storage bar)
   scan.rs            Parallel folder-size scanner (macOS getattrlistbulk fast path)
+  scrollphase.rs     Trackpad stream (macOS): an NSEvent monitor sends "scroll-phase" {p, dx, dy, t} (touch, began, sideways deltas, ended; no momentum) to the window under the fingers; the gallery's swipe runs on it
+  framerate.rs       120 frames a second on ProMotion screens (macOS): turns off WebKit's "near 60fps" feature flag in every webview as it's created
   archive.rs         Zip / unzip: zip + tar.gz create, zip/tar/tgz/7z extract, never overwrite, safe_rel (ADR-058)
   sync.rs            Sync folders (experimental): three-way merge with a saved base, newest wins + versions vault, choose what syncs (☁), scoped runs of changed files, Nextcloud folder ETags, renames as server moves, per-file run log + failed files + verify (ADR-059)
   speedtest.rs       Speed test: real provider transfers on random data, latency, cleanup
@@ -114,6 +119,7 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   trash.rs           Move to Trash (macOS / Windows / freedesktop), no extra crates
   diag.rs            Diagnostic log: failed server requests (redacted) in the OS log folder; `log_file` command
   windows.rs         More windows: open/restore (windows.json), titles, window_at + xdrag for drags between windows
+  jumpmenu.rs        Dock menu (macOS: applicationDockMenu: added to tao's delegate) and the tray's middle: every window → its panes → folders around them, Recent, New Window (ADR-071)
   winstate.rs        Window size, place, maximized / full screen per window label (window-state.json), restored at launch
   tray.rs            Tray/menu-bar icon: menu rows with icons (icons/menu), live transfer status, accounts, sync pairs, hide-to-tray
   autostart.rs       Launch at login (LaunchAgent with bundle id, so macOS shows "NoExplorer")
@@ -124,6 +130,7 @@ assets/icon.svg      Icon source → icon.png (render 1024px), then `npx tauri i
 scripts/dev-s3.sh    Local S3 server (SeaweedFS process, rclone fallback; or the home server) for dev and tests, no Docker
 scripts/dev-nextcloud.sh  Nextcloud on the home server (check/seed/clean a test user) + local plain WebDAV via rclone
 scripts/bump-version.sh   Sets the version in every place it lives
+scripts/qa-gallery-swipe.js  Gesture QA for the gallery's big picture: paste into the dev app's console (⌥⌘I), `await nxQaSwipe()`; plays trackpad swipes with phases, flicks with momentum, drags, overlapping back-and-forth swipes, checks nothing sticks half way
 scripts/menu-icons.mjs    Tray menu icons (src-tauri/icons/menu/*.png) from src/icons.ts, macOS (sips); rerun after changing one
 scripts/clean-build.sh    Keeps src-tauri/target ≤ 12 GB and ≥ 60 GB free, tiered cleaning (storage policy below)
 .github/workflows/   ci.yml · release.yml (signed builds → draft release) (website deploys via Cloudflare Workers Builds, not Actions)
@@ -254,6 +261,9 @@ from `experimental.md` into the regular pages (as ADR-038 did).
 
 ## Gotchas (each of these has cost time before)
 
+- **Changed the gallery's swipe? Run the gesture QA** (`scripts/qa-gallery-swipe.js`, dev app or browser mock, the pane on screen: `requestAnimationFrame` stops in a hidden page and nothing settles). Slide state lives only in the track (track.ts: `pos`, target, spring); don't add animations or classes that hold a picture's place on their own: that's how pictures got stuck half way.
+- **Web wheel events have no trackpad phases, and IPC doesn't keep time with them.** A swipe's end can only be guessed from a pause, momentum looks like a new swipe, and mixing wheel deltas with phases sent over IPC put the last swipe's momentum into the next one (a swipe during a slide was caught wrong). On macOS anything that follows fingers on the pad (`swipe.ts` `follow`) reads only `scrollphase.rs`'s ordered stream (`"scroll-phase"`: touch, deltas, lift) and ignores wheel events.
+- **WebKit draws at ~60 fps unless told otherwise**, even on a 120 Hz screen (`PreferPageRenderingUpdatesNear60FPSEnabled`); `framerate.rs` turns that off per webview. Something that follows the fingers draws once per frame (`requestAnimationFrame`), never once per input event: the trackpad's events don't keep time with the screen.
 - **Measure before optimizing: `npm run tauri dev` writes `perf.jsonl`** next to the diagnostic log (macOS: `~/Library/Logs/com.vnappmob.noexplorer/`), one JSON line per provider call, thumbnail, nxr answer, navigation, render, scroll and page pause, with provider kinds instead of names (perf.rs, perf.ts; nothing in release builds unless started with `NOEXPLORER_PERF=1`, e.g. `NOEXPLORER_PERF=1 /Applications/NoExplorer.app/Contents/MacOS/noexplorer`). Dev builds don't optimize dependencies, so CPU-bound numbers (image decoding) are many times slower than in a release.
 
 - **Import `invoke` from `./ipc`, never from `@tauri-apps/api/core`.** `ipc.ts` is where the tour's Sample storage (`sample.ts`) answers commands for its made-up account; a direct import would send them to the backend, which doesn't know it.
@@ -288,6 +298,7 @@ from `experimental.md` into the regular pages (as ADR-038 did).
 - **The grid view is the same virtualized list** (`Pane.drawGrid`): tiles are `.row.cell` with `data-i`, so selection, drag & drop and menus work unchanged. Thumbnails never use a canvas (remote links usually have no CORS).
 - **Answer custom-protocol requests on the main thread** (`proxy::respond`, [ADR-035](docs/DECISIONS.md#adr-035)). From a worker, a request WebKit stopped in between makes it throw an Objective-C exception, and release builds (`panic = "abort"`) die. Tauri's asset protocol does that, so it's off: local media goes through `nxr://` (`localSrc`).
 - **File lists are virtualized** ([ADR-021](docs/DECISIONS.md#adr-021)). Only rows near the viewport exist as `.row` elements. Read rows from `pane.view` / `pane.selected`, scroll with `selectIndex`, and keep every row the same height.
+- **`isRemote` means "reads remote storage", `onRight` means "the remote side"** ([ADR-070](docs/DECISIONS.md#adr-070)). This computer's pane on an iPhone / iPad has an account (`onDevice`) and lists, copies and previews like a remote view, but it's still the left side: layout, tabs and "the other side" use `onRight`. Tabs, windows and the saved layout keep its `place` (`::device/<UDID>/<folder>`), not `cwd`.
 - **There is no global account or bucket any more** ([ADR-029](docs/DECISIONS.md#adr-029)). Each remote view has its own; pass `view.where()` to every remote command. `remote` from `panes.ts` is a *live* binding to the last-focused view: read it at call time, never cache it in a module-level const.
 - **Never take the same `Mutex` twice in one expression or struct literal.** The first guard lives until the end of the statement, so the second `lock()` deadlocks (std mutexes aren't reentrant). This shipped in 0.4.4 inside `Job::event` and hung every transfer; `jobs::tests` guards it.
 - **Dev builds keep their secrets under the `com.vnappmob.noexplorer.dev` keychain service** (when run with that identifier). On macOS `tauri dev` builds through `scripts/dev-cargo.sh` (`tauri.macos.conf.json` → `build.runner`, which Tauri calls as `<runner> run <flags> -- <args>`), signing the debug binary with a fixed Apple Development identity so Keychain's "Always Allow" survives rebuilds ([DEVELOPMENT.md](docs/DEVELOPMENT.md#first-run)). Keep `--release` passing straight through: CI's release build goes through the same runner.

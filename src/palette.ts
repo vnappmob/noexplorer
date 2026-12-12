@@ -92,7 +92,7 @@ function build(): Entry[] {
   cmd("New window", "window", () => newWindow(), "⌘N");
   cmd("Take the tour", "play", startTour);
   // This computer's tabs (W4): open the folder in another tab, close, reopen, and each tab to switch to.
-  if (local.cwd) cmd("Open this computer's folder in a new tab", "tabs", () => openTab(local.cwd));
+  if (local.cwd) cmd("Open this computer's folder in a new tab", "tabs", () => openTab(local.place));
   if (tabCount() > 1) cmd("Close tab", "x", () => closeTab(), "⌘W");
   if (canReopen()) cmd("Reopen closed tab", "tabs", reopenTab, "⇧⌘T");
   if (tabCount() > 1)

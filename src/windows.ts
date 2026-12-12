@@ -31,12 +31,17 @@ export function applyInit() {
 }
 
 /** ⌘N, the palette, the right-click menu: another window, on this one's folders, or with `at`
- * (a folder) in its pane. `expand`: the side it opens expanded (a tab's Open in new window). */
-export async function newWindow(at?: { pane: Pane; dir: string }, expand?: "local" | "remote") {
+ * (a folder) in its pane. `expand`: the side it opens expanded (a tab's Open in new window).
+ * `pos`: a point on the screen to open it at (a tab torn off there, tearoff.ts). */
+export async function newWindow(
+  at?: { pane: Pane; dir: string },
+  expand?: "local" | "remote",
+  pos?: { x: number; y: number },
+) {
   let views = viewStates();
-  let localPath = local.cwd;
-  if (at?.pane.isRemote) views = [{ account: at.pane.account, bucket: at.pane.bucket, prefix: at.dir }];
-  else if (at) localPath = at.dir;
+  let localPath = local.place;
+  if (at?.pane.onRight) views = [{ account: at.pane.account, bucket: at.pane.bucket, prefix: at.dir }];
+  else if (at) localPath = at.pane.placeOf(at.dir);
   // A folder opened in a new window fills it: that pane expanded (design ref M1, 2026-12-06). ⌘N copies the layout.
   const init: Init = {
     localPath,
@@ -45,7 +50,7 @@ export async function newWindow(at?: { pane: Pane; dir: string }, expand?: "loca
     expand: expand ?? at?.pane.kind,
   };
   try {
-    await invoke("open_window", { init: JSON.stringify(init) });
+    await invoke("open_window", { init: JSON.stringify(init), x: pos?.x, y: pos?.y });
   } catch (e) {
     fail(e);
   }
@@ -56,7 +61,7 @@ export async function newWindow(at?: { pane: Pane; dir: string }, expand?: "loca
 export async function accountWindow(id: string) {
   const last = lastPlace(id);
   const init: Init = {
-    localPath: local.cwd,
+    localPath: local.place,
     views: [{ account: id, bucket: last?.bucket ?? "", prefix: last?.prefix ?? "" }],
   };
   try {
@@ -74,6 +79,8 @@ const base = (p: string) =>
 
 let titleTimer = 0;
 let lastTitle = "";
+/** This window's title as last set (the Dock and tray menus head its rows with it, jumpmenu.ts). */
+export const windowTitle = () => lastTitle;
 
 /** The window's title, for the tray's window list and the Window menu: "Work ⇄ MinIO · media". */
 function updateTitle() {
@@ -81,7 +88,9 @@ function updateTitle() {
   titleTimer = window.setTimeout(() => {
     const name = remote?.profile()?.name;
     const there = name ? `${name}${remote.bucket ? ` · ${remote.bucket}` : ""}` : "";
-    const title = [local.cwd && base(local.cwd), there].filter(Boolean).join(" ⇄ ") || "NoExplorer";
+    const title =
+      [local.onDevice ? local.drive.name : local.cwd && base(local.cwd), there].filter(Boolean).join(" ⇄ ") ||
+      "NoExplorer";
     if (title === lastTitle) return;
     lastTitle = title;
     invoke("set_title", { title }).catch(() => {});

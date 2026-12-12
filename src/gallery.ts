@@ -3,18 +3,26 @@
 // gallery's stage: the chosen file big with its details above the folder's tiles, a strip that scrolls
 // sideways (pane.ts draws it), pictures and videos only. The stage has two grips (the details column's
 // width, the strip's size, both per side); the details column shows when a side is expanded and hides when
-// the panes are side by side, each changeable (ⓘ, I, the view menu). Folders: gallerynav.ts. A swipe over
-// the stage goes up / back down a folder like anywhere in the pane; over the strip it only scrolls (main.ts).
+// the panes are side by side, each changeable (the ⓘ in the pane's line, I, the view menu). Folders:
+// gallerynav.ts (K14). The big picture slides (K13): it sits on a track with the ones beside it; a
+// swipe or a mouse drag moves the track with the fingers, letting go past a third (or flicking) carries
+// it on to the next one on a spring, otherwise back; ← → and clicks on the strip move it the same way.
+// Over the strip a swipe only scrolls, and in the gallery no swipe changes folders. QA for the gestures:
+// scripts/qa-gallery-swipe.js.
 
 import { invoke } from "./ipc";
 import { openPreview } from "./preview";
 import { KIND_ICON, kindOf, localSrc } from "./files";
 import { icon } from "./icons";
 import { openMenu, type MenuItem } from "./popover";
-import { folderCards, navKey, openFolderMenu, renderBar } from "./gallerynav";
+import { emptyStage, lookAt, navKey, needLook, renderTile } from "./gallerynav";
 import { STRIP, TILE_NAMES, type Pane, type ViewMode } from "./pane";
 import type { Item } from "./types";
-import { esc, fmtDate, fmtSize, keys, store } from "./util";
+import { esc, fail, fmtDate, fmtSize, keys, plural, store } from "./util";
+import { app } from "./state";
+import { bindSwipe } from "./swipe";
+import { bindDrag, Track } from "./track";
+import { coverUrl, fullId, fullUrl, fullUrls, loadPicture, posterUrl, postersLoaded } from "./thumbs";
 
 export const VIEW_KEYS: Record<ViewMode, string> = { list: "⌥⌘1", grid: "⌥⌘2", gallery: "⌥⌘3" };
 
@@ -32,6 +40,7 @@ export function bindViews(p: Pane) {
     ev.stopPropagation();
     openViewMenu(p, seg);
   });
+  p.q(".info-btn").onclick = () => toggleDetails(p);
   bindPinch(p);
   bindStrip(p);
   p.applyMode();
@@ -63,7 +72,19 @@ export function detailsOn(p: Pane) {
 /** The pane's class and the bar's ⓘ follow the setting (also after a side is expanded, tabs.ts). */
 export function applyDetails(p: Pane) {
   p.el.classList.toggle("no-details", p.isGallery && !detailsOn(p));
+  syncInfoBtn(p);
   if (p.isGallery) onSelection(p);
+}
+
+/** ⓘ in the pane's line (gallery only), lit while the details show. On the picture it covered a
+ *  corner of every photo (maintainer, 2026-12-12); the line is where the view switch already is. */
+function syncInfoBtn(p: Pane) {
+  const b = p.el.querySelector<HTMLElement>(".info-btn");
+  if (!b) return;
+  const on = detailsOn(p);
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.title = keys(`${on ? "Hide" : "Show"} details (I)`);
 }
 
 export function toggleDetails(p: Pane) {
@@ -81,7 +102,6 @@ const INFO = { min: 150, max: 360 };
 const infoKey = (p: Pane) => `${p.kind}.galleryInfo`;
 
 const grips = new WeakMap<Pane, HTMLElement[]>();
-const bars = new WeakMap<Pane, HTMLElement>();
 
 /** Sets the info column's width (`undefined`: back to the default). */
 function setInfo(p: Pane, w: number | undefined) {
@@ -101,26 +121,29 @@ function setupStage(p: Pane) {
     g.innerHTML = "<i></i>";
     return g;
   };
-  // The folder bar above the stage (gallerynav.ts): its buttons go to folders, ▾ opens the menu.
-  const bar = document.createElement("div");
-  bar.className = "gnav";
-  bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Folders");
-  p.stage!.before(bar);
-  bars.set(p, bar);
-  bar.addEventListener("click", (ev) => {
-    const t = ev.target as HTMLElement;
-    const go = t.closest<HTMLElement>("[data-go]");
-    if (go) return void p.go(go.dataset.go!);
-    if (t.closest(".gn-here, .gn-more")) return openFolderMenu(p, bar.querySelector<HTMLElement>(".gn-here")!);
-    if (t.closest(".gn-info")) toggleDetails(p);
+  // A sideways swipe over the picture: it follows the fingers to the previous / next one (as in the
+  // preview, the files setting); with reduced motion the swipe just steps.
+  bindSwipe(p.stage!, {
+    on: () => app.settings.general.swipe_files && p.isGallery && !p.galleryFolders && !!p.view.length,
+    can: (d) => at(p) + d >= 0 && at(p) + d < p.view.length,
+    go: (d) => p.selectIndex(at(p) + d),
+    follow: {
+      width: () => mediaOf(p)?.clientWidth || p.stage!.clientWidth,
+      move: (x) => trackOf(p).follow(x),
+      release: () => tracks.get(p)?.t.letGo(0),
+      commit: (d, v) => tracks.get(p)?.t.letGo(d, v),
+    },
   });
-  // The stage's folder covers (a folder with no pictures) and its "View as List".
+  bindDrag(
+    p.stage!,
+    () => (p.isGallery && !p.galleryFolders && p.view.length ? trackOf(p) : null),
+    (t) => !!t.closest(".stage-media"),
+  );
   p.stage!.addEventListener("click", (ev) => {
     const t = ev.target as HTMLElement;
-    const go = t.closest<HTMLElement>(".gcard[data-go]");
-    if (go) return void p.go(go.dataset.go!);
     if (t.closest("[data-list]")) p.setMode("list");
+    const play = t.closest<HTMLElement>(".stage-play");
+    if (play) playHere(p, play.closest<HTMLElement>(".stage-pic"));
   });
   const gx = make("gx", "Drag to resize the details · double-click to reset");
   const gy = make("gy", "Drag to resize the strip · double-click to reset");
@@ -260,13 +283,23 @@ export function onSelection(p: Pane) {
   if (!p.isGallery || !p.stage) return;
   setupStage(p);
   p.el.classList.toggle("no-details", !detailsOn(p));
-  renderBar(p, bars.get(p)!, detailsOn(p));
+  syncInfoBtn(p);
+  renderTile(p);
   clearTimeout(timers.get(p));
+  // The picture moves at once (← →, a click on the strip); the words follow after a short wait.
+  if (mediaOf(p) && !p.galleryFolders) (trackOf(p).sync(), pauseOthers(p));
   timers.set(
     p,
     window.setTimeout(() => void draw(p), p.isRemote ? 120 : 40),
   );
 }
+
+/** Where the stage is: the chosen file's index, or the first file's before anything is chosen (a
+ *  swipe from there goes to the second, not to the first). */
+const at = (p: Pane) => {
+  const e = chosen(p);
+  return e ? p.view.indexOf(e) : -1;
+};
 
 /** The chosen file, or the folder's first file before anything is chosen. */
 function chosen(p: Pane): Item | undefined {
@@ -274,53 +307,205 @@ function chosen(p: Pane): Item | undefined {
   return i >= 0 ? p.view[i] : (p.view.find((e) => !e.dir) ?? p.view[0]);
 }
 
+const mediaOf = (p: Pane) => p.stage?.querySelector<HTMLElement>(".stage-media") ?? null;
+
+/** Swaps the thumbnail in `pic` for the full picture once it has loaded (a picture sliding in); a
+ *  video's for its big still. */
+function sharpen(p: Pane, e: Item, pic: HTMLElement) {
+  const poster = posterUrl(p, e);
+  if (poster) {
+    if (postersLoaded.has(poster)) return;
+    void loadPicture(poster).then((img) => {
+      if (!img) return;
+      postersLoaded.add(poster);
+      if (pic.isConnected) pic.querySelector("img")?.replaceWith(img);
+    });
+    return;
+  }
+  if (kindOf(e.name) !== "image") return;
+  fullUrl(p, e).then(
+    (url) => {
+      const img = new Image();
+      img.alt = "";
+      img.draggable = false;
+      img.onload = () => pic.isConnected && pic.querySelector("img")?.replaceWith(img);
+      img.src = url;
+    },
+    () => {},
+  );
+}
+
+/** What the stage shows for view item `i`, as the inside of a `.stage-pic`: the full picture if it was
+ *  loaded before, else the tile's thumbnail (or its cover) scaled up to the frame, or an icon (a
+ *  folder's is its icon: no covers). */
+function picHtml(p: Pane, i: number) {
+  const e = p.view[i];
+  if (!e) return "";
+  if (e.dir) {
+    return `<span class="stage-ico">${icon(p.dirIcon(e.key) ?? "folder")}</span>`;
+  }
+  const k = kindOf(e.name);
+  const poster = posterUrl(p, e);
+  const thumb =
+    (k === "image" ? fullUrls.get(fullId(p, e)) : undefined) ??
+    (poster && postersLoaded.has(poster) ? poster : undefined) ??
+    p.list.querySelector<HTMLImageElement>(`.cell[data-i="${i}"] .thumb`)?.src ??
+    coverUrl(p, e) ??
+    undefined;
+  return thumb
+    ? `<img src="${esc(thumb)}" alt="" draggable="false" />${k === "video" ? `<button type="button" class="stage-play" title="Play" aria-label="Play">${icon("play")}</button>` : ""}`
+    : `<span class="stage-ico">${icon(KIND_ICON[k as keyof typeof KIND_ICON] || "doc")}</span>`;
+}
+
+/** ▶ on a video in the stage: it plays right there, in its slide (it used to need the preview). A
+ *  slide that leaves the stage is removed, which stops it; one that's no longer chosen pauses. */
+async function playHere(p: Pane, pic: HTMLElement | null) {
+  const key = pic?.dataset.key;
+  const e = key ? p.view.find((f) => f.key === key) : undefined;
+  if (!pic || !e) return;
+  try {
+    const url = p.isRemote ? await invoke<string>("media_url", { ...p.where(), key: e.key }) : localSrc(e.key);
+    if (!pic.isConnected) return;
+    const v = document.createElement("video");
+    v.src = url;
+    v.controls = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.poster = posterUrl(p, e) ?? "";
+    pic.replaceChildren(v);
+  } catch (err) {
+    fail(err);
+  }
+}
+
+/** Videos in slides that aren't the chosen one stop. */
+function pauseOthers(p: Pane) {
+  const key = chosen(p)?.key;
+  tracks.get(p)?.t.els.forEach((el, k) => k !== key && el.querySelector("video")?.pause());
+}
+
+/* ---------- the track (K13, track.ts) ---------- */
+
+const tracks = new WeakMap<Pane, { where: string; t: Track }>();
+const whereOf = (p: Pane) => `${p.account}|${p.bucket}|${p.cwd}`;
+
+/** This pane's track, made again when the pane shows another folder. */
+function trackOf(p: Pane): Track {
+  const had = tracks.get(p);
+  if (had && had.where === whereOf(p)) return had.t;
+  had?.t.drop();
+  const t = new Track({
+    frame: () => mediaOf(p),
+    count: () => p.view.length,
+    key: (i) => p.view[i]?.key,
+    make: (i) => {
+      const el = document.createElement("div");
+      el.className = "stage-pic";
+      el.innerHTML = picHtml(p, i);
+      const e = p.view[i];
+      if (e && !fullUrls.has(fullId(p, e))) sharpen(p, e, el);
+      return el;
+    },
+    at: () => at(p),
+    choose: (i) => p.selectIndex(i),
+  });
+  tracks.set(p, { where: whereOf(p), t });
+  return t;
+}
+
+function dropTrack(p: Pane) {
+  tracks.get(p)?.t.drop();
+  tracks.delete(p);
+}
+
 async function draw(p: Pane) {
   const stage = p.stage!;
+  // A folder with no pictures: no preview of the chosen folder and nothing slides (maintainer,
+  // 2026-12-12); the stage only says so, and a click in the strip opens a folder.
+  if (p.galleryFolders) {
+    const id = `#${p.account}|${p.bucket}|${p.cwd}|${p.view.length}`;
+    if (stage.dataset.id === id && stage.childElementCount) return;
+    stage.dataset.id = id;
+    stage.classList.add("folders");
+    dropTrack(p);
+    return emptyStage(p, stage, p.view.length);
+  }
   const e = chosen(p);
   const id = e ? `${p.account}|${p.bucket}|${e.key}` : `~${p.account}|${p.bucket}|${p.cwd}|${p.entries.length}`;
   if (stage.dataset.id === id && stage.childElementCount) return;
   stage.dataset.id = id;
   stage.classList.toggle("folders", !e);
-  // No pictures here: the folders inside as covers to open (gallerynav.ts).
-  if (!e) return folderCards(p, stage);
+  // Nothing to show here (no pictures, no folders): say so (gallerynav.ts).
+  if (!e) return (dropTrack(p), emptyStage(p, stage));
   const k = e.dir ? "dir" : kindOf(e.name);
-  const i = p.view.indexOf(e);
-  // The tile's thumbnail shows at once; a picture's full size replaces it when it arrives.
-  const thumb = p.list.querySelector<HTMLImageElement>(`.cell[data-i="${i}"] .thumb`)?.src;
-  const ic = e.dir ? (p.dirIcon(e.key) ?? "folder") : KIND_ICON[k as keyof typeof KIND_ICON] || "doc";
-  const media = thumb
-    ? `<img src="${esc(thumb)}" alt="" />${k === "video" ? `<span class="stage-play">${icon("play")}</span>` : ""}`
-    : `<span class="stage-ico">${icon(ic)}</span>`;
   const ext = e.dir
     ? "Folder"
     : (e.name.includes(".") ? e.name.split(".").pop()!.toUpperCase() + " " : "") + kindWord(k);
+  const look = e.dir ? lookAt(p, e.key) : undefined;
   const rows: [string, string][] = [
     ["Kind", ext],
     ...(e.dir
-      ? e.calc
-        ? [["Size", fmtSize(e.size)] as [string, string]]
-        : []
+      ? [
+          ...(look ? [["Pictures", look.n.toLocaleString()] as [string, string]] : []),
+          ...(look?.dirs ? [["Folders", look.dirs.toLocaleString()] as [string, string]] : []),
+          ...(e.calc ? [["Size", fmtSize(e.size)] as [string, string]] : []),
+        ]
       : [["Size", fmtSize(e.size)] as [string, string]]),
     ...(e.modified ? [["Modified", fmtDate(e.modified)] as [string, string]] : []),
   ];
   // With the details hidden (side by side), one line on the picture says what it is.
-  const cap = `<span class="stage-cap">${esc(e.name)} · ${esc(fmtSize(e.size))}<span class="dim"></span></span>`;
-  stage.innerHTML = `<div class="stage-media" title="${e.dir ? "Double-click to open" : "Double-click or Space to preview"}">${media}${cap}</div>
-    <div class="stage-info"><b>${esc(e.name)}</b><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join("")}</dl>
-    <span class="hint">${e.dir ? "Enter opens it" : "Space: preview · Enter: open"}</span></div>`;
+  const what = e.dir
+    ? [look ? plural(look.n, "picture") : "", look?.dirs ? plural(look.dirs, "folder") : ""].filter(Boolean).join(" · ")
+    : esc(fmtSize(e.size));
+  const cap = `<span class="stage-cap">${e.dir ? icon("folder") : ""}${esc(e.name)} · ${what}<span class="dim"></span></span>`;
+  const info = `<div class="stage-info"><b>${esc(e.name)}</b><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join("")}</dl></div>`;
+  // The frame stays (the track's pictures live in it, maybe moving now); only the words change.
+  let media = mediaOf(p);
+  if (!media || stage.classList.contains("folders")) {
+    stage.innerHTML = `<div class="stage-media"></div>`;
+    media = mediaOf(p)!;
+  }
+  media.querySelector(".stage-cap")?.remove();
+  media.insertAdjacentHTML("beforeend", cap);
+  stage.querySelector(".stage-info")?.remove();
+  media.insertAdjacentHTML("afterend", info);
   stage.append(...(grips.get(p) ?? []));
-  stage.querySelector<HTMLElement>(".stage-media")!.ondblclick = () => (e.dir ? p.activate(e) : openPreview(p, e));
+  media.ondblclick = (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t.closest("button")) return;
+    // A video playing here: the preview carries on from the same moment, playing if it was (as the
+    // Photos app does). Not on its control bar, where a double-click is two clicks on a control.
+    if (t instanceof HTMLVideoElement) {
+      const r = t.getBoundingClientRect();
+      if (ev.clientY > r.bottom - 56) return;
+      const hand = { at: t.currentTime, play: !t.paused };
+      t.pause();
+      return void openPreview(p, e, hand);
+    }
+    if (e.dir) p.activate(e);
+    else openPreview(p, e);
+  };
+  trackOf(p).sync();
+  pauseOthers(p);
+  if (e.dir) {
+    // Its covers and counts, if they aren't known yet: drawn again once they are.
+    return needLook(p, e.key, () => {
+      if (stage.dataset.id === id) ((stage.dataset.id = ""), void draw(p));
+    });
+  }
   if (k !== "image") return;
   try {
     const url = p.isRemote
       ? await invoke<string>("presign", { ...p.where(), key: e.key, secs: 3600, inline: true })
       : localSrc(e.key);
+    fullUrls.set(fullId(p, e), url);
     if (stage.dataset.id !== id) return;
     const img = new Image();
     img.alt = "";
+    img.draggable = false;
     img.onload = () => {
       if (stage.dataset.id !== id) return;
-      stage.querySelector(".stage-media")?.querySelector("img, .stage-ico")?.replaceWith(img);
+      tracks.get(p)?.t.els.get(e.key)?.querySelector("img, .stage-ico")?.replaceWith(img);
       const dim = `${img.naturalWidth} × ${img.naturalHeight}`;
       stage.querySelector("dl")?.insertAdjacentHTML("beforeend", `<dt>Dimensions</dt><dd>${dim}</dd>`);
       const d = stage.querySelector(".stage-cap .dim");

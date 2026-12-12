@@ -12,7 +12,19 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { appearance, setGuides, setTextSize, setTheme, setUnits, type Guides, type Theme } from "./appearance";
-import { addView, forgetPlace, lastPlace, MAX_VIEWS, remote, remotes, savedViews, saveViews, switchTo } from "./panes";
+import {
+  addView,
+  forgetPlace,
+  lastPlace,
+  local,
+  MAX_VIEWS,
+  remote,
+  remotes,
+  savedViews,
+  saveViews,
+  switchTo,
+  type ViewState,
+} from "./panes";
 import { type Pane, paneHooks } from "./pane";
 import {
   azureEndpoint,
@@ -798,7 +810,6 @@ export function openProfileMenu(v: Pane, anchor: HTMLElement = v.tab!) {
       side: { icon: "window", title: "Open in new window (⌘↵)", run: () => accountWindow(p.id) },
     });
   }
-  items.push(...deviceMenuItems(v));
   const favs = favoritesMenuItems("remote", (f) => openFavorite(f, v));
   if (favs.length) items.push({ header: "Favorites" }, ...favs);
   if (app.settings.profiles.length) items.push({ sep: true });
@@ -810,32 +821,7 @@ export function openProfileMenu(v: Pane, anchor: HTMLElement = v.tab!) {
 }
 
 // ---------- devices (experimental): connected iPhones / iPads, no account to add (devices.rs) ----------
-
-const dateOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" });
-
-/** The Devices group of the account menu: what's plugged in now, and devices with a backup here. */
-function deviceMenuItems(v: Pane): MenuItem[] {
-  if (!exp("iphone")) return [];
-  const items: MenuItem[] = [{ header: "Devices" }];
-  for (const d of app.devices) {
-    const id = DEVICE_PREFIX + d.udid;
-    const sub = !d.connected
-      ? `Not connected${d.backup ? ` · backup of ${dateOf(d.backup)}` : ""}`
-      : !d.trusted
-        ? "Unlock it and tap Trust"
-        : `${d.model || d.class} · ${d.usb ? "cable" : "Wi-Fi"}`;
-    items.push({
-      label: d.name,
-      sub,
-      icon: "phone",
-      iconClass: `acct-ico${d.connected ? "" : " off"}`,
-      checked: id === v.account,
-      run: () => id !== v.account && setViewAccount(v, id),
-    });
-  }
-  if (!app.devices.length) items.push({ header: "Connect an iPhone or iPad with a cable" });
-  return items;
-}
+// They open on this computer's side, from its drives menu (drives.ts), like a memory card.
 
 /** Applies a new device list: views on a device that came or went list again (a device that left
  * still shows its backup, if any), and a device plugged in says so. */
@@ -844,8 +830,14 @@ function applyDevices(list: IPhoneDevice[], announce: boolean) {
   app.devices = list;
   rememberDevices(list);
   for (const d of list)
-    if (announce && d.connected && !before.get(d.udid))
-      toast(`${d.name} connected · in the account menu under Devices`);
+    if (announce && d.connected && !before.get(d.udid)) toast(`${d.name} connected · in this computer's drives menu`);
+  // This computer's pane on a device that came or went lists again (drives.ts).
+  if (
+    local.onDevice &&
+    (before.get(local.account.slice(DEVICE_PREFIX.length)) ?? false) !==
+      !!list.find((x) => DEVICE_PREFIX + x.udid === local.account)?.connected
+  )
+    void local.load();
   for (const v of remotes) {
     if (!isDevice(v.account)) continue;
     const d = list.find((x) => DEVICE_PREFIX + x.udid === v.account);
@@ -907,7 +899,7 @@ export async function openBucketMenu(v: Pane, anchor = v.q(".bucket-chip")) {
 export function bindPickers(v: Pane) {
   v.tab!.querySelector<HTMLElement>(".profile-chip")!.onclick = (ev) => {
     ev.stopPropagation(); // not a click on the tab itself
-    if (app.settings.profiles.length || (exp("iphone") && app.devices.length)) openProfileMenu(v);
+    if (app.settings.profiles.length) openProfileMenu(v);
     else addAccount();
   };
   v.q(".bucket-chip").onclick = () => openBucketMenu(v);
@@ -999,7 +991,8 @@ export async function initSettings() {
   app.settings = await invoke<Settings>("get_settings");
   window.dispatchEvent(new Event("settings-loaded"));
   await loadDeviceList();
-  const saved = savedViews().filter((v) => !!profileOf(v.account));
+  // A view saved on a device (before devices moved to this computer's side) isn't brought back.
+  const saved = savedViews().filter((v) => !!profileOf(v.account) && !isDevice(v.account));
   const views = saved.length ? saved : [{ account: app.settings.active, bucket: "", prefix: "" }];
   for (const v of views) addView(v);
   if (app.settings.profiles.length) await Promise.all(remotes.map((v) => loadBuckets(v)));
@@ -1013,6 +1006,19 @@ export async function initSettings() {
 export async function splitView(after: Pane = remote) {
   if (remotes.length >= MAX_VIEWS) return;
   const v = addView({ account: after.account || app.settings.active, bucket: after.bucket, prefix: "" }, after);
+  switchTo(v);
+  await loadBuckets(v);
+  saveViews();
+}
+
+/** A remote view torn off another window and let go over this one (tearoff.ts): a view here, or a window
+ *  of its own when this one already has all its views. */
+export async function takeView(state: ViewState) {
+  if (remotes.length >= MAX_VIEWS) {
+    const at = { account: state.account, bucket: state.bucket, prefix: state.prefix };
+    return void invoke("open_window", { init: JSON.stringify({ views: [at], expand: "remote" }) }).catch(fail);
+  }
+  const v = addView({ ...state, grow: 1 }, remotes.at(-1));
   switchTo(v);
   await loadBuckets(v);
   saveViews();

@@ -1,8 +1,8 @@
-// Two-finger swipes on a trackpad: the sideways wheel events a swipe sends, turned into one step
+// Two-finger swipes on a trackpad (the gallery's mouse drag is gallery.ts `bindDrag`): the sideways wheel events a swipe sends, turned into one step
 // back or forward, with a round arrow at that edge that fills as you swipe (as browsers show it).
-// Used by the panes (up a level / back down) and the preview (previous / next file), each behind its
-// own setting (General → Gestures, off by default). Never over a folder tree, nor over the gallery's
-// strip, which scrolls sideways itself (design ref K12, 2026-12-08).
+// Used by the panes (up a level / back down), the gallery's big picture and the preview (previous / next
+// file), each behind its own setting (General → Gestures, off by default). Never over a folder tree, nor
+// over the gallery's strip, which scrolls sideways itself, and never folders in the gallery (K12).
 //
 // One listener on the window, and the zone is picked by where the pointer is, not by the event's
 // target: a step replaces what was under the pointer (the rows, the picture), and WebKit kept
@@ -12,8 +12,20 @@
 // the events (touching the pad stops the momentum) or by deltas growing again after the momentum
 // had nearly died out. Something under the pointer that scrolls sideways itself (a wide table, a
 // text line) takes the scroll first.
+//
+// A zone with `follow` (the gallery's big picture, K13) moves with the fingers instead of showing the
+// arrow: `move` gets the travel so far, never more than the width. Nothing is decided while the
+// fingers are down. On macOS such a zone doesn't read wheel events at all but the trackpad's own
+// stream (scrollphase.rs, "scroll-phase"), as the Photos app does: fingers touching the pad catch the
+// picture where it is (even mid-slide), the deltas move it, and when the fingers leave it steps if
+// it's past 30 % of the width or they were still moving that way (a flick). Momentum never moves it.
+// Wheel events and the IPC stream came apart in time: momentum from the last swipe mixed into the next
+// one, and swiping during a slide caught it wrong (maintainer, 2026-12-12). Elsewhere (Windows,
+// Linux) the end is a pause in the wheel events and the momentum counts as travel. With reduced motion
+// it steps like the others.
 
 import { icon } from "./icons";
+import { listenHere } from "./util";
 
 /** -1: back / previous (fingers move right), 1: forward / next. */
 export type Dir = -1 | 1;
@@ -24,7 +36,25 @@ export type SwipeOpts = {
   /** There is somewhere to go that way. */
   can: (d: Dir) => boolean;
   go: (d: Dir) => void;
+  /** Move with the fingers (instead of the arrow) and take the step in `commit`. */
+  follow?: {
+    width: () => number;
+    /** `x`: how far the content moved (+ right, the fingers' way); `can`: there is a step that way. */
+    move: (x: number, can: boolean) => void;
+    /** The swipe ended short of a step: back to where it was. */
+    release: () => void;
+    /** `v`: how fast it was moving when let go, in px per ms (0 if unknown): the slide matches it. */
+    commit: (d: Dir, v: number) => void;
+  };
 };
+
+/** A following swipe that ends past this share of the width steps. */
+const FOLLOW_SHARE = 0.3;
+/** No wheel event for this long ends a following swipe (no trackpad stream): fingers resting a
+ *  moment don't let go of it. */
+const QUIET_FOLLOW = 380;
+/** Let go still moving this fast (px per ms) the same way: a flick, it steps whatever the distance. */
+const FLICK_V = 0.3;
 
 /** Sideways travel that makes a step, in CSS pixels of scroll. */
 const STEP = 150;
@@ -49,6 +79,119 @@ let low = Infinity;
 let quiet = 0;
 let lastAt = 0;
 let arrow: HTMLElement | null = null;
+/** The current swipe moves its zone's content (`follow`). */
+let following = false;
+/** Recent deltas of a following swipe, for its speed when let go. */
+let trail: { t: number; dx: number }[] = [];
+
+/* ---------- macOS: the trackpad's own stream (scrollphase.rs) ---------- */
+
+type Scroll = { p: "maybegin" | "began" | "changed" | "ended" | "cancelled"; dx: number; dy: number; t: number };
+
+/** Follow zones read the native stream, not wheel events (macOS, the app). */
+let native = /Mac/.test(navigator.userAgent) && "__TAURI_INTERNALS__" in window;
+/** Where the pointer is: the native stream has no position. */
+let px = -1;
+let py = -1;
+for (const type of ["pointermove", "wheel"] as const)
+  window.addEventListener(
+    type,
+    (e) => {
+      px = (e as MouseEvent).clientX;
+      py = (e as MouseEvent).clientY;
+    },
+    { passive: true, capture: true },
+  );
+
+/** The native gesture: its zone, whether it's ours yet (`deciding` until it's clearly sideways). */
+let nz: Zone | null = null;
+let nstate: "idle" | "deciding" | "follow" | "no" = "idle";
+let nacc = 0;
+let nsum = { x: 0, y: 0 };
+let ntrail: { t: number; dx: number }[] = [];
+
+function onScroll(e: Scroll) {
+  if (e.p === "maybegin" || (e.p === "began" && nstate !== "deciding")) {
+    // Fingers on the pad: over a follow zone they catch the picture where it is, sliding or not.
+    nacc = 0;
+    nsum = { x: 0, y: 0 };
+    ntrail = [];
+    const z = zoneAt(px, py);
+    if (!z?.o.follow || !z.o.on()) return ((nz = null), (nstate = "no"));
+    nz = z;
+    nstate = "deciding";
+    z.o.follow.move(0, true);
+    return;
+  }
+  if (e.p === "began") return;
+  const z = nz;
+  const f = z?.o.follow;
+  if (!z || !f) return;
+  if (e.p === "changed") {
+    nacc += e.dx;
+    ntrail.push({ t: e.t, dx: e.dx });
+    if (ntrail.length > 12) ntrail.shift();
+    if (nstate === "deciding") {
+      nsum.x += Math.abs(e.dx);
+      nsum.y += Math.abs(e.dy);
+      if (nsum.x + nsum.y < 6) return;
+      // Mostly up / down: a scroll, not ours. The picture goes on where it was going.
+      if (nsum.x <= nsum.y * 1.2) return ((nstate = "no"), f.release());
+      nstate = "follow";
+    }
+    if (nstate !== "follow") return;
+    const w = f.width();
+    nacc = Math.max(-w, Math.min(w, nacc));
+    f.move(-nacc, z.o.can(nacc < 0 ? -1 : 1));
+    return;
+  }
+  // "ended" / "cancelled": the fingers left the pad.
+  const was = nstate;
+  nstate = "idle";
+  nz = null;
+  if (was === "deciding") return f.release();
+  if (was !== "follow") return;
+  const d: Dir = nacc < 0 ? -1 : 1;
+  const recent = ntrail.filter((s) => e.t - s.t < 60);
+  const span = Math.max(16, e.t - (recent[0]?.t ?? e.t));
+  const v = recent.length >= 2 ? -recent.reduce((a, s) => a + s.dx, 0) / span : 0;
+  const flick = Math.abs(v) > FLICK_V && Math.sign(v) === -d && Math.abs(nacc) > 12;
+  if (e.p === "ended" && z.o.can(d) && (Math.abs(nacc) >= f.width() * FOLLOW_SHARE || flick)) f.commit(d, Math.abs(v));
+  else f.release();
+}
+listenHere<Scroll>("scroll-phase", ({ payload }) => {
+  native = true;
+  onScroll(payload);
+}).catch(() => {});
+// The gesture QA (scripts/qa-gallery-swipe.js) plays the stream in the dev app and the browser mock,
+// where only real fingers make "scroll-phase"; `native(false)` tests the wheel-event path instead.
+if ((import.meta as unknown as { env: { DEV: boolean } }).env.DEV)
+  Object.assign(window, {
+    __nxScroll: (e: Scroll) => ((native = true), onScroll(e)),
+    __nxScrollNative: (on: boolean) => (native = on),
+  });
+
+/** Speed of the content (+ right) over the last 60 ms of a following swipe, px per ms. */
+function speed() {
+  const now = performance.now();
+  const recent = trail.filter((s) => now - s.t < 60);
+  if (recent.length < 2) return 0;
+  const span = Math.max(16, now - recent[0].t);
+  return -recent.reduce((a, s) => a + s.dx, 0) / span;
+}
+
+/** A following swipe is over: step or go back, then forget it. */
+function settle(cancel = false) {
+  const z = zone!;
+  const f = z.o.follow!;
+  const d: Dir = acc < 0 ? -1 : 1;
+  const v = speed();
+  const flick = Math.abs(v) > FLICK_V && Math.sign(v) === -d && Math.abs(acc) > 12;
+  if (!cancel && z.o.can(d) && (Math.abs(acc) >= f.width() * FOLLOW_SHARE || flick)) f.commit(d, Math.abs(v));
+  else f.release();
+  done = true;
+  reset();
+}
 
 export function bindSwipe(el: HTMLElement, o: SwipeOpts) {
   zones.push({ el, o });
@@ -67,6 +210,9 @@ function zoneAt(x: number, y: number) {
 }
 
 function reset() {
+  if (zone && !done && following) return settle();
+  following = false;
+  trail = [];
   zone = null;
   acc = 0;
   done = false;
@@ -95,10 +241,24 @@ function onWheel(ev: WheelEvent) {
     if (ax <= Math.abs(ev.deltaY) * 1.2) return;
     const z = zoneAt(ev.clientX, ev.clientY);
     if (!z || !z.o.on() || scrollsSideways(ev.target, z.el, dx)) return;
+    // On macOS a follow zone reads the trackpad's own stream instead (onScroll).
+    if (native && z.o.follow) return;
     zone = z;
+    following = !!z.o.follow && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
   acc += dx;
   const d: Dir = acc < 0 ? -1 : 1;
+  if (following) {
+    const f = zone.o.follow!;
+    const w = f.width();
+    acc = Math.max(-w, Math.min(w, acc));
+    trail.push({ t: now, dx });
+    if (trail.length > 8) trail.shift();
+    f.move(-acc, zone.o.can(d));
+    clearTimeout(quiet);
+    quiet = window.setTimeout(reset, QUIET_FOLLOW);
+    return;
+  }
   if (!zone.o.can(d)) return draw(0, d);
   const t = Math.abs(acc) / STEP;
   draw(t, d);
