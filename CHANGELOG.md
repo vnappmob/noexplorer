@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.16] - 2026-12-13
+
 ### Added
 - **Show hidden files with ⌘⇧.** (Ctrl+H on Windows and Linux), as in Finder; they're dimmed while shown.
 - **Put your accounts in your own order**: drag them in Settings → Accounts (or ⌥↑ / ⌥↓ on one). The account menu,
