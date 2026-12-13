@@ -83,6 +83,7 @@ means the active account (ADR-025).
 | `save_profile` | `profile` | `Settings` | config | Upsert (an empty `id` means new; an empty secret keeps the saved one), make it active, store the secret in the OS keychain, write `config.json` (0600), rebuild the client |
 | `delete_profile` | `id` | `Settings` | config | Also deletes its keychain entry. If it was active, the first remaining account becomes active |
 | `set_active_profile` | `id` | `Settings` | config | Switches the remote pane's account. Running jobs keep their own client |
+| `reorder_profiles` | `ids` | `Settings` | Accounts in the order dragged in Settings → Accounts; ids not named keep their order after |
 | `save_general` | `general` | `Settings` | config | Settings → General (`run_in_background`, `check_updates`, `auto_sizes`) |
 | `autostart_enabled` | – | `bool` | autostart | Is "Launch at login" registered with the OS |
 | `set_autostart` | `enabled` | – | autostart | macOS: LaunchAgent **with `AssociatedBundleIdentifiers`**; Windows: Run key; Linux: `.desktop` autostart. Starts with `--hidden` |
@@ -100,6 +101,7 @@ means the active account (ADR-025).
 | `onedrive_login` | `id?, name` | `Settings` | onedrive | Opens Microsoft's sign-in (auth code + PKCE) with a `http://localhost:<random port>` redirect, exchanges the code, saves the account (refresh token in the keychain) |
 | `iphone_connected` | – | `IPhoneDevice[]` (+ `connected`, `backup`) | devices | The Devices group: connected devices and those with a backup here; changes also arrive as the `"iphone-devices"` event |
 | `iphone_devices` | – | `IPhoneDevice[] {udid, name, class, model, usb, trusted}` | iphone | iPhones / iPads usbmuxd sees (cable before Wi-Fi), with whether the system has a pair record; name and model need no pairing |
+| `iphone_about` | `account` | `About` | The card under this computer's pane on a device: name, model, iOS, space (lockdown `com.apple.disk_usage`, AFC as fallback), battery |
 | `iphone_backup` | `account` | job id | iphone_backup | Backs up the account's iPhone (job kind `backup`; `bytes_total` is the device's estimate, `local_dir` the backup folder); refuses encrypted backups and a second backup of the same device |
 | `iphone_backup_info` | `account, size` | `IPhoneBackup {date, size?, encrypted, running}` or null | iphone_backup | The backup the account reads (its UDID, the connected device, else the latest); `size` walks it |
 | `iphone_delete_backup` | `account` | – | iphone_backup | Moves the backup folder to the Trash |

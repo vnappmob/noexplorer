@@ -167,6 +167,21 @@
             <span class="lg-free"><i class="dot free"></i><span></span></span>
           </div>
         </footer>
+        <footer class="disk devcard" hidden>
+          <div class="disk-head">
+            <span class="dev-name"></span
+            ><span class="dev-bat" hidden><span class="bat"><i></i></span><span></span></span>
+          </div>
+          <div class="dev-sub"></div>
+          <div class="dev-space">
+            <div class="disk-bar" role="img"><i class="seg other"></i></div>
+            <div class="disk-legend">
+              <span class="dev-used"><i class="dot other"></i><span></span></span>
+              <span class="dev-free"><i class="dot free"></i><span></span></span>
+              <span class="grow"></span><span class="dev-total"></span>
+            </div>
+          </div>
+        </footer>
       </section>
 
       <div class="splitter" title="Drag to resize · double-click to reset"></div>
@@ -489,6 +504,36 @@
               <label class="set-row"
                 ><span><b>Launch at login</b><small>Starts quietly in the menu bar / system tray.</small></span
                 ><input type="checkbox" class="switch" name="launch_at_login"
+              /></label>
+              <label class="set-row" id="keep-dock-row"
+                ><span
+                  ><b>Keep in the Dock</b
+                  ><small
+                    >With every window closed, the Dock icon stays with its dot and its right-click menu; click it to
+                    bring the window back. Off: NoExplorer lives only in the menu bar.</small
+                  ></span
+                ><input type="checkbox" class="switch" name="keep_in_dock"
+              /></label>
+            </div>
+            <h4 class="set-h" id="jump-h">Dock and tray menus</h4>
+            <div class="set-card">
+              <label class="set-row"
+                ><span><b>Open windows</b><small>Each window, to bring it forward.</small></span
+                ><input type="checkbox" class="switch" name="jump_windows"
+              /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Their folders</b
+                  ><small>Under each window, what each pane shows and the folders around it.</small></span
+                ><input type="checkbox" class="switch" name="jump_folders"
+              /></label>
+              <label class="set-row"
+                ><span
+                  ><b>Recent folders</b
+                  ><small
+                    >The last five folders you opened, for anyone who opens these menus to see.</small
+                  ></span
+                ><input type="checkbox" class="switch" name="jump_recent"
               /></label>
             </div>
             <h4 class="set-h">Opening files</h4>

@@ -32,6 +32,10 @@ pub struct LocalListing {
     /// Entries that are online-only placeholders: listed, but their content isn't on this disk
     /// (macOS "dataless", Windows "recall on access"). Opening one downloads it.
     online: Vec<String>,
+    /// Entries hidden the way the system hides them (a dot name, macOS's hidden flag, Windows's
+    /// Hidden attribute, a Linux folder's `.hidden` list): only listed when hidden files are shown,
+    /// then drawn dimmed, as Finder does.
+    hidden: Vec<String>,
 }
 
 /// An online-only placeholder: the OS keeps its name and size, the content stays in the cloud.
@@ -289,8 +293,41 @@ fn eject(path: &str) -> Result<(), String> {
     if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
 }
 
+/// Hidden by its name: dotfiles, and Windows's thumbnail / folder-settings files.
 fn is_hidden(name: &str) -> bool {
     name.starts_with('.') || name == "desktop.ini" || name == "Thumbs.db"
+}
+
+/// Hidden by the system, from the item's own metadata (not following a link, as Finder does): macOS's
+/// `UF_HIDDEN` flag (`chflags hidden`: ~/Library, /usr, /Volumes…), Windows's Hidden attribute.
+#[cfg(target_os = "macos")]
+fn hidden_flag(md: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const UF_HIDDEN: u32 = 0x8000;
+    md.st_flags() & UF_HIDDEN != 0
+}
+
+#[cfg(windows)]
+fn hidden_flag(md: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+    md.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn hidden_flag(_md: &std::fs::Metadata) -> bool {
+    false
+}
+
+/// Names a folder's `.hidden` file lists, one per line (GNOME Files and Dolphin hide them). Read on
+/// Linux only; other systems don't know the convention.
+fn hidden_list(dir: &Path) -> std::collections::HashSet<String> {
+    if !cfg!(all(unix, not(target_os = "macos"))) {
+        return Default::default();
+    }
+    std::fs::read_to_string(dir.join(".hidden"))
+        .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 /// Lists one local folder (home when `path` is empty).
@@ -328,6 +365,7 @@ fn drives_listing() -> LocalListing {
         entries,
         cloud: Default::default(),
         online: vec![],
+        hidden: vec![],
     }
 }
 
@@ -344,14 +382,27 @@ fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, Stri
     let places = crate::cloud::Places::new();
     let mut cloud = std::collections::HashMap::new();
     let mut online = vec![];
+    let mut hidden_keys = vec![];
+    let listed_hidden = hidden_list(&p);
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !hidden && is_hidden(&name) {
+        let by_name = is_hidden(&name) || listed_hidden.contains(&name);
+        if !hidden && by_name {
+            continue;
+        }
+        // The flag is the item's own (a link's, not its target's); reading it costs no extra call
+        // on macOS (the dir entry's lstat) beyond the one below.
+        let own = e.metadata();
+        let is_hidden = by_name || own.as_ref().is_ok_and(hidden_flag);
+        if !hidden && is_hidden {
             continue;
         }
         let path = e.path();
         // Follow symlinks; fall back to the link itself if it's broken.
-        let Ok(md) = std::fs::metadata(&path).or_else(|_| e.metadata()) else { continue };
+        let Ok(md) = std::fs::metadata(&path).or(own) else { continue };
+        if is_hidden {
+            hidden_keys.push(path.to_string_lossy().to_string());
+        }
         if md.is_dir() {
             // A cloud mount point here, or a link to one (e.g. ~/Google Drive → CloudStorage).
             let service = places.at(&p, &e.file_name()).or_else(|| {
@@ -406,6 +457,7 @@ fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, Stri
         entries,
         cloud,
         online,
+        hidden: hidden_keys,
     })
 }
 
@@ -584,6 +636,33 @@ pub fn reveal(app: AppHandle, path: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `chflags hidden` (as ~/Library has): left out like a dotfile, listed dimmed when shown.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn hides_what_macos_flags_hidden() {
+        let dir = std::env::temp_dir().join(format!("noexplorer-ut-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("Flagged")).unwrap();
+        std::fs::write(dir.join("plain.txt"), "x").unwrap();
+        std::fs::write(dir.join(".dot"), "x").unwrap();
+        let ok = std::process::Command::new("chflags").arg("hidden").arg(dir.join("Flagged")).status().unwrap();
+        assert!(ok.success());
+        let path = Some(dir.to_string_lossy().to_string());
+        let names = |l: &LocalListing| {
+            let mut n: Vec<String> = l.entries.iter().map(|e| e.name.clone()).collect();
+            n.sort();
+            n
+        };
+        let shut = read_listing(path.clone(), false).unwrap();
+        assert_eq!(names(&shut), ["plain.txt"]);
+        assert!(shut.hidden.is_empty());
+        let shown = read_listing(path, true).unwrap();
+        assert_eq!(names(&shown), [".dot", "Flagged", "plain.txt"]);
+        let mut hid: Vec<&str> = shown.hidden.iter().map(|k| k.rsplit('/').next().unwrap()).collect();
+        hid.sort();
+        assert_eq!(hid, [".dot", "Flagged"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[tokio::test]
     async fn lists_folder_and_hides_dotfiles() {

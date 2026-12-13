@@ -6,6 +6,7 @@
 // open in this computer's pane like a memory card (pane.ts `onDevice`).
 
 import { driveIcon, driveSpace, placeOf } from "./files";
+import { cameFromPlace } from "./tree";
 import { invoke } from "./ipc";
 import { favoritesMenuItems } from "./favorites";
 import { local } from "./panes";
@@ -44,7 +45,7 @@ function driveItem(d: Drive, on: string): MenuItem {
     meter: used(d),
     title: d.path,
     checked: d.path === on,
-    run: () => local.go(d.path),
+    run: () => (cameFromPlace(local, ""), local.go(d.path)),
     side: d.eject ? { icon: "eject", title: `Eject ${d.name}`, run: () => ejectDrive(d), always: true } : undefined,
   };
 }
@@ -87,7 +88,7 @@ export function openDrivesMenu() {
     });
   const places = local.roots
     .filter((r) => !/^💽/u.test(r.name))
-    .map((r) => ({ ...placeOf(r), path: r.path, run: () => local.go(r.path) }));
+    .map((r) => ({ ...placeOf(r), path: r.path, run: () => (cameFromPlace(local, r.path), local.go(r.path)) }));
   const folders = places.filter((m) => !m.cloud).map((m) => ({ ...m, sub: m.path, checked: local.cwd === m.path }));
   const cloud = places.filter((m) => m.cloud).map((m) => ({ ...m, title: m.path, checked: m.path === on }));
   const favs = favoritesMenuItems("local", (f) => local.go(f.path));

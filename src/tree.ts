@@ -22,7 +22,8 @@ import type { Item, LocalListing } from "./types";
 import { DRIVES, esc, IS_WIN } from "./util";
 import { driveIcon, placeOf } from "./files";
 
-export type Folder = { name: string; path: string };
+/** `h`: hidden by the system or a dot name (this computer only): left out unless hidden files are shown. */
+export type Folder = { name: string; path: string; h?: true };
 
 /** Folders recorded per root, at most this many listings (oldest forgotten first). */
 const MAX = 5000;
@@ -60,17 +61,29 @@ const folders = (p: Pane) => {
 export const foldersOf = folders;
 
 /** Remember the subfolders of `path` from one listing of it. */
-export function remember(root: string, path: string, entries: { key: string; name: string; dir: boolean }[]) {
+export function remember(
+  root: string,
+  path: string,
+  entries: { key: string; name: string; dir: boolean; hidden?: boolean }[],
+) {
   const m = known(root);
   const k = trim(path);
   m.delete(k);
   m.set(
     k,
-    entries.filter((e) => e.dir).map((e) => ({ name: e.name, path: trim(e.key) })),
+    entries
+      .filter((e) => e.dir)
+      .map((e) => ({ name: e.name, path: trim(e.key), ...(e.hidden ? { h: true as const } : {}) })),
   );
   if (m.size > MAX) m.delete(m.keys().next().value!);
   ver++;
   dirty(root);
+}
+
+/** A local listing's entries, the hidden ones marked (`LocalListing.hidden`). */
+export function withHidden(l: LocalListing): Item[] {
+  const h = new Set(l.hidden);
+  return h.size ? l.entries.map((e) => (h.has(e.key) ? { ...e, hidden: true } : e)) : l.entries;
 }
 
 /** After every listing: remember this folder's subfolders. */
@@ -106,7 +119,7 @@ async function load(p: Pane, path: string) {
   try {
     const list = p.isRemote
       ? await invoke<Item[]>("list", { ...p.where(), prefix: target(p, path) })
-      : (await invoke<LocalListing>("list_local", { path: target(p, path), hidden: app.showHidden })).entries;
+      : withHidden(await invoke<LocalListing>("list_local", { path: target(p, path), hidden: app.showHidden }));
     remember(root, path, list);
   } catch (e) {
     failed.set(k, String(e));
@@ -224,7 +237,8 @@ const chainOf = (p: Pane): Folder[] => {
 function children(p: Pane, path: string, chainNext?: Folder): Folder[] | undefined {
   const listed = folders(p).get(path);
   if (!listed && !chainNext) return undefined;
-  const kids = [...(listed ?? [])];
+  // Hidden folders recorded while they were shown go when hidden files are hidden again.
+  const kids = (listed ?? []).filter((k) => !k.h || app.showHidden);
   if (chainNext && !kids.some((k) => k.path === chainNext.path)) kids.push(chainNext);
   return kids.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
 }
@@ -233,6 +247,17 @@ function children(p: Pane, path: string, chainNext?: Folder): Folder[] | undefin
 
 /** While drawing a side tree that lists buckets: the bucket's root row gets the bucket icon. */
 let bucketTop = false;
+/** While drawing this computer's side tree: the Place a row sits under ("" under Drives; null in
+ *  other trees). A click there tells the tree which way the user came (`placeFrom`). */
+let rowTop: string | null = null;
+/** This computer's pane, opened from a Place (its row in the tree, or the drives menu): its path. The
+ *  way to the folder unfolds under that Place while the folder stays inside it; otherwise under its
+ *  drive, as you walk down from the disk's top. */
+const placeFrom = new WeakMap<Pane, string>();
+
+/** The user picked a Place (drives menu): unfold under it. "" = came by a drive. */
+export const cameFromPlace = (p: Pane, path: string) => placeFrom.set(p, trim(path));
+
 /** While drawing this computer's side tree: the icons of the drive and place rows, by path. */
 let topIcons = new Map<string, string>();
 
@@ -251,7 +276,7 @@ function row(p: Pane, n: Folder, depth: number, kids: Folder[] | undefined, expa
   const name = n.name || n.path || "/";
   const aria = `role="treeitem" aria-level="${depth + 1}" aria-selected="${here}"${expandable ? ` aria-expanded="${expanded}"` : ""}`;
   const ico = topIcons.get(n.path);
-  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}" title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon(ico ?? "folder")}<span class="tn">${esc(name)}</span></button>`;
+  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}"${rowTop === null ? "" : ` data-top="${esc(rowTop)}"`} title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon(ico ?? "folder")}<span class="tn">${esc(name)}</span></button>`;
 }
 
 function drawTree(p: Pane): string {
@@ -264,23 +289,51 @@ function drawTree(p: Pane): string {
   return walkFrom(p, tops, 0);
 }
 
-/** Rows for `tops` and what's unfolded below them: the way to the current folder (unless
- *  `followChain` is off, for Places that would repeat it), and folders unfolded by hand. */
-function walkFrom(p: Pane, tops: Folder[], depth0: number, followChain = true): string {
+/** Rows for `tops` and what's unfolded below them: the way to the current folder (only under the
+ *  tops `follow` picks, so it unfolds once), and folders unfolded by hand. `skip`: folders left out
+ *  below a top (other disks' mount points, listed as drives of their own). */
+function walkFrom(
+  p: Pane,
+  tops: Folder[],
+  depth0: number,
+  follow: boolean | ((t: Folder) => boolean) = true,
+  skip?: Set<string>,
+  place = false,
+): string {
   const chain = chainOf(p);
   const onChain = new Map(chain.map((c, i) => [c.path, i]));
   const out: string[] = [];
-  const walk = (n: Folder, depth: number) => {
+  const walk = (n: Folder, depth: number, followChain: boolean) => {
     const i = followChain ? onChain.get(n.path) : undefined;
-    const kids = children(p, n.path, i !== undefined ? chain[i + 1] : undefined);
+    const kids = children(p, n.path, i !== undefined ? chain[i + 1] : undefined)?.filter((c) => !skip?.has(c.path));
     const k = id(p, n.path);
     const want = !closed.has(k) && (i !== undefined || open.has(k));
     const expanded = want && (kids === undefined ? loading.has(k) : kids.length > 0);
     out.push(row(p, n, depth, kids, expanded));
-    if (want && kids) for (const c of kids) walk(c, depth + 1);
+    if (want && kids) for (const c of kids) walk(c, depth + 1, followChain);
   };
-  for (const t of tops) walk(t, depth0);
+  for (const t of tops) {
+    if (skip) rowTop = place ? t.path : "";
+    walk(t, depth0, typeof follow === "function" ? follow(t) : follow);
+  }
+  rowTop = null;
   return out.join("");
+}
+
+const inside = (cwd: string, t: Folder) => {
+  const at = trim(cwd);
+  return t.path === "" || at === t.path || at.startsWith(`${t.path}/`) || at.startsWith(`${t.path}\\`);
+};
+
+/** Where the way to the folder unfolds: under the Place the user came from while the folder is inside
+ *  it, else under the drive it's deepest inside. Walking down Macintosh HD → Users → you stays under
+ *  Macintosh HD; picking Downloads in Places stays under Downloads. */
+function ownerOf(p: Pane, disks: Folder[], places: Folder[]): Folder | undefined {
+  const from = placeFrom.get(p);
+  const place = from ? places.find((t) => t.path === from && inside(p.cwd, t)) : undefined;
+  if (place) return place;
+  if (from) placeFrom.delete(p); // left it: the next time is by a drive again
+  return disks.filter((t) => inside(p.cwd, t)).sort((a, b) => b.path.length - a.path.length)[0];
 }
 
 /** This computer's side tree (design W5/W6), like a bucket remote's: the drives on top, the one
@@ -298,33 +351,21 @@ function driveRows(p: Pane): string {
   const disks = drives.map((d) => asFolder(d.name, d.path));
   const head = (t: string, n?: number) =>
     `<div class="tree-head" aria-hidden="true">${esc(t)}${n !== undefined ? `<span>${n}</span>` : ""}</div>`;
+  const folders = places.filter((r) => !placeOf(r).cloud).map((r) => asFolder(placeOf(r).label, r.path));
+  const cloud = places.filter((r) => placeOf(r).cloud).map((r) => asFolder(placeOf(r).label, r.path));
+  const owner = ownerOf(p, disks, [...folders, ...cloud]);
+  const mine = (t: Folder) => t === owner;
+  // A disk mounted inside another (/Volumes/Card) is its own drive row, never a folder of the startup disk.
+  const mounts = new Set(disks.map((d) => d.path).filter(Boolean));
   let out = "";
   if (IS_WIN) {
     topIcons.set(DRIVES, "drive");
     const here = p.cwd === DRIVES;
     out += `<button type="button" class="tree-row${here ? " here" : ""}" role="treeitem" aria-level="1" aria-selected="${here}" aria-expanded="true" tabindex="-1" data-go="${DRIVES}" title="All drives" style="--d:0"><span class="tw"></span>${icon("drive")}<span class="tn">This PC</span></button>`;
-    out += walkFrom(p, disks, 1);
-  } else out += head("Drives", disks.length) + walkFrom(p, disks, 0);
-  const folders = places.filter((r) => !placeOf(r).cloud);
-  const cloud = places.filter((r) => placeOf(r).cloud);
-  if (folders.length)
-    out +=
-      head("Places") +
-      walkFrom(
-        p,
-        folders.map((r) => asFolder(placeOf(r).label, r.path)),
-        0,
-        false,
-      );
-  if (cloud.length)
-    out +=
-      head("Cloud") +
-      walkFrom(
-        p,
-        cloud.map((r) => asFolder(placeOf(r).label, r.path)),
-        0,
-        false,
-      );
+    out += walkFrom(p, disks, 1, mine, mounts);
+  } else out += head("Drives", disks.length) + walkFrom(p, disks, 0, mine, mounts);
+  if (folders.length) out += head("Places") + walkFrom(p, folders, 0, mine, mounts, true);
+  if (cloud.length) out += head("Cloud") + walkFrom(p, cloud, 0, mine, mounts, true);
   topIcons = new Map();
   return out;
 }
@@ -636,6 +677,11 @@ function bindSide(p: Pane, el: HTMLElement) {
     const bucket = r.dataset.bucket;
     if (bucket !== undefined) return void treeHooks.selectBucket(p, bucket);
     if (r.dataset.newBucket) return void treeHooks.newBucket(p);
+    // Which way the user came: a row under a Place keeps the tree there, one under a drive there.
+    if (r.dataset.top !== undefined) {
+      if (r.dataset.top) placeFrom.set(p, r.dataset.top);
+      else placeFrom.delete(p);
+    }
     if (r.dataset.go !== undefined) goTo(p, r.dataset.go);
   };
   el.addEventListener("contextmenu", (ev) => onContext(ev, p, el));

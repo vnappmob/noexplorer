@@ -173,6 +173,26 @@ pub fn visible() -> bool {
     VISIBLE.load(Relaxed)
 }
 
+/// Some window is on screen right now (`VISIBLE` lags it by the work it resumes).
+static VISIBLE_ANY: AtomicBool = AtomicBool::new(true);
+
+/// macOS: the Dock icon. Every window hidden to the tray, the app goes menu-bar-only unless
+/// Settings → General → Keep in the Dock is on (the default since 0.5.16: the Dock's dot and its
+/// right-click menu of windows and folders stay, a click on the icon brings the window back).
+pub fn dock_policy(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let keep = app.state::<crate::state::AppState>().settings().general.keep_in_dock;
+        let _ = app.set_activation_policy(if keep || VISIBLE_ANY.load(Relaxed) {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
 /// Records the window state and tells each page whether its own window is shown
 /// (`"window-visibility"`: a hidden page pauses its animations) and the modules that parked work
 /// while everything was hidden.
@@ -183,13 +203,8 @@ fn set_visible(app: &AppHandle) {
         any |= on;
         let _ = w.emit_to(tauri::EventTarget::webview_window(w.label()), "window-visibility", on);
     }
-    // The main window is hidden by the time its last other window closes: nothing left on screen.
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(if any {
-        tauri::ActivationPolicy::Regular
-    } else {
-        tauri::ActivationPolicy::Accessory
-    });
+    VISIBLE_ANY.store(any, Relaxed);
+    dock_policy(app);
     if VISIBLE.swap(any, Relaxed) == any {
         return;
     }
@@ -218,7 +233,7 @@ pub fn show_main(app: &AppHandle) {
 }
 
 /// Hides the main window to the tray. With no other window open, the app becomes menu-bar-only
-/// (no Dock icon, no app switcher entry) in `set_visible`.
+/// (no Dock icon, no app switcher entry) in `set_visible`, unless it's kept in the Dock.
 pub fn hide_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();

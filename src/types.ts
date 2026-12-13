@@ -47,7 +47,13 @@ export type General = {
   swipe_folders: boolean;
   /** Two-finger swipe in the preview: previous / next file (off by default). */
   swipe_files: boolean;
+  /** macOS: the Dock icon stays while every window is hidden to the tray. */
+  keep_in_dock: boolean;
+  /** What the Dock icon's menu and the tray menu list (jumpmenu.rs). */
+  jump_menu: JumpMenu;
 };
+/** `config::JumpMenu`: parts of the Dock / tray menus (recent folders off by default). */
+export type JumpMenu = { windows: boolean; folders: boolean; recent: boolean };
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
 export type Experimental = {
   self_signed: boolean;
@@ -110,6 +116,8 @@ export type Item = {
   cloud?: string;
   /** UI-only, local: an online-only placeholder (its content downloads when opened). */
   online?: boolean;
+  /** UI-only, local: hidden by the system or a dot name, listed because hidden files are shown (dimmed). */
+  hidden?: boolean;
   /** UI-only, local: kept only on the server by a sync pair (not on this disk; sync.ts). */
   ghost?: SyncCloudRow;
 };
@@ -126,6 +134,18 @@ export type Diff = {
   same_verified: number;
   same_size: number;
   errors: string[];
+};
+
+/** `iphone::About` — the card under this computer's pane on a device (deviceinfo.ts). */
+export type IPhoneAbout = {
+  name: string;
+  model: string;
+  ios: string;
+  total: number;
+  available: number;
+  battery: number | null;
+  charging: boolean;
+  usb: boolean;
 };
 
 /** `local::VolumeInfo` — the disk under the local pane's folder (storage bar). */
@@ -175,6 +195,8 @@ export type LocalListing = {
   cloud: Record<string, string>;
   /** Online-only placeholders here (content not on this disk). */
   online: string[];
+  /** Hidden entries here (dot names, macOS hidden flag, Windows Hidden attribute), when shown. */
+  hidden: string[];
 };
 
 /** `jobs::JobEvent` — payload of the `"job"` event. */

@@ -19,6 +19,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | <kbd>⌘ ↑</kbd> (macOS) · <kbd>Backspace</kbd> (Windows, Linux) | Up one folder |
 | <kbd>delete</kbd> or <kbd>⌘ ⌫</kbd> (macOS) · <kbd>Delete</kbd> (Windows, Linux) | Remote: delete (asks first). This computer: Move to Trash |
 | <kbd>⌘ K</kbd> | Command palette: commands, accounts, buckets, places, files |
+| <kbd>⌘ ⇧ .</kbd> (Windows / Linux: <kbd>Ctrl H</kbd>) | Show or hide hidden files on this computer: dot files, and what macOS or Windows marks hidden (~/Library, /usr…). Shown ones are dimmed |
 | <kbd>⌘ L</kbd> | Type a path |
 | <kbd>⌥ ⌘ C</kbd> | Copy the current folder's path (also: right-click empty space → **Copy folder path**, or <kbd>⌘ K</kbd>) |
 | <kbd>⌃ ⌘ ←</kbd> · <kbd>⌃ ⌘ →</kbd> · <kbd>⌃ ⌘ ↓</kbd> (Windows, Linux: <kbd>Ctrl Alt</kbd> + arrow) | This computer alone · the remote alone · both side by side (or double-click a tab) |

@@ -524,7 +524,9 @@ export class Pane {
     this.crumbs = l.crumbs;
     this.entries = l.entries;
     const online = new Set(l.online);
+    const hidden = new Set(l.hidden);
     for (const e of this.entries) {
+      if (hidden.has(e.key)) e.hidden = true;
       if (l.cloud[e.key]) ((e.cloud = l.cloud[e.key]), cloudMounts.set(normPath(e.key), e.cloud));
       if (online.has(e.key)) e.online = true;
     }
@@ -879,7 +881,7 @@ export class Pane {
               ? "Stopped counting at a very large number of files: at least this much. Σ counts everything."
               : "Some folders inside were skipped. Click Σ to include them."
             : "";
-    return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
+    return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
       <span class="name">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
       <span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>
       <span class="date">${fmtDate(e.modified)}</span>
@@ -891,7 +893,7 @@ export class Pane {
     const e = this.view[i];
     const k = e.dir ? "" : kindOf(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
-    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
+    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
       <span class="tile">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[k])}</span>
       <span class="cname" title="${esc(e.name)}">${esc(e.name)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>

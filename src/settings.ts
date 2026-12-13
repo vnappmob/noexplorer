@@ -50,7 +50,7 @@ import { accountWindow } from "./windows";
 import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
 import { remoteListed } from "./remotesizes";
-import { $, askText, confirmAsk, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
+import { $, IS_MAC, askText, confirmAsk, esc, fail, fmtSize, listenHere, plural, toast } from "./util";
 
 const dialog = () => $<HTMLDialogElement>("settings");
 const form = () => $<HTMLFormElement>("acct-form");
@@ -91,7 +91,7 @@ function renderAccountList() {
     .map(
       (
         p,
-      ) => `<button type="button" class="acct${p.id === editing ? " on" : ""}" data-id="${esc(p.id)}" title="${esc(p.name)}">
+      ) => `<button type="button" class="acct${p.id === editing ? " on" : ""}" data-id="${esc(p.id)}" title="${esc(p.name)} · drag or ⌥↑ ⌥↓ to reorder">
         ${badge(guessProvider(p), true)}
         <span class="acct-txt"><b>${esc(p.name)}</b><small title="${esc(p.endpoint)}">${esc(describeAccount(p))}</small></span>
         ${p.id === active ? '<span class="in-use" title="Default account (new views, tray)" aria-label="Default account">✓</span>' : ""}</button>`,
@@ -102,6 +102,66 @@ function renderAccountList() {
       "beforeend",
       `<button type="button" class="acct on"><span class="pbadge sm new" aria-hidden="true">+</span><span class="acct-txt"><b>New account</b><small>Not saved yet</small></span></button>`,
     );
+}
+
+// ---------- account order: drag a row (mouse events, ADR-003), or ⌥↑ / ⌥↓ on a focused one ----------
+
+/** A drag just ended: the click it ends in doesn't open the account. */
+let dragged = false;
+
+function saveOrder() {
+  const ids = [...$("acct-items").querySelectorAll<HTMLElement>(".acct[data-id]")].map((b) => b.dataset.id!);
+  if (ids.join() === app.settings.profiles.map((p) => p.id).join()) return;
+  invoke<Settings>("reorder_profiles", { ids }).then(
+    (s) => (app.settings = s),
+    (e) => (fail(e), renderAccountList()),
+  );
+}
+
+function bindAccountOrder() {
+  const list = $("acct-items");
+  list.addEventListener("mousedown", (down) => {
+    const row = (down.target as HTMLElement).closest<HTMLElement>(".acct[data-id]");
+    if (!row || down.button !== 0) return;
+    const y0 = down.clientY;
+    let moving = false;
+    const move = (ev: MouseEvent) => {
+      if (!moving && Math.abs(ev.clientY - y0) < 5) return;
+      if (!moving) ((moving = true), row.classList.add("dragging"), list.classList.add("ordering"));
+      // The row goes before the first other row whose middle is below the pointer.
+      const others = [...list.querySelectorAll<HTMLElement>(".acct[data-id]")].filter((r) => r !== row);
+      const next = others.find((r) => {
+        const b = r.getBoundingClientRect();
+        return ev.clientY < b.top + b.height / 2;
+      });
+      if (next) {
+        if (row.nextElementSibling !== next) list.insertBefore(row, next);
+      } else if (others.length) others[others.length - 1].after(row);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (!moving) return;
+      dragged = true;
+      setTimeout(() => (dragged = false), 0);
+      row.classList.remove("dragging");
+      list.classList.remove("ordering");
+      saveOrder();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  });
+  list.addEventListener("keydown", (ev) => {
+    const row = (ev.target as HTMLElement).closest<HTMLElement>(".acct[data-id]");
+    if (!row || !ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) return;
+    ev.preventDefault();
+    const to = ev.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+    if (!to?.matches(".acct[data-id]")) return;
+    if (ev.key === "ArrowUp") to.before(row);
+    else to.after(row);
+    row.focus();
+    saveOrder();
+  });
 }
 
 // ---------- provider dropdown (in the form, so the dialog's top layer isn't a problem) ----------
@@ -657,6 +717,14 @@ async function syncGeneralControls() {
   box("open_pdf").checked = g.open_in_app.pdf;
   box("swipe_folders").checked = g.swipe_folders;
   box("swipe_files").checked = g.swipe_files;
+  box("keep_in_dock").checked = g.keep_in_dock;
+  // The Dock is macOS's; elsewhere only the tray has these menus.
+  $("keep-dock-row").hidden = !IS_MAC;
+  $("jump-h").textContent = IS_MAC ? "Dock and tray menus" : "Tray menu";
+  box("jump_windows").checked = g.jump_menu.windows;
+  box("jump_folders").checked = g.jump_menu.folders;
+  box("jump_folders").disabled = !g.jump_menu.windows;
+  box("jump_recent").checked = g.jump_menu.recent;
   box("thumb_cache").value = String(g.thumb_cache_mb || 512);
   void drawThumbCache();
   box("launch_at_login").checked = await invoke<boolean>("autostart_enabled").catch(() => false);
@@ -680,7 +748,14 @@ async function onGeneralChange(ev: Event) {
       thumb_cache_mb: Number(box("thumb_cache").value) || 512,
       swipe_folders: box("swipe_folders").checked,
       swipe_files: box("swipe_files").checked,
+      keep_in_dock: box("keep_in_dock").checked,
+      jump_menu: {
+        windows: box("jump_windows").checked,
+        folders: box("jump_folders").checked,
+        recent: box("jump_recent").checked,
+      },
     };
+    box("jump_folders").disabled = !general.jump_menu.windows;
     app.settings = await invoke<Settings>("save_general", { general });
     if (name === "auto_sizes") general.auto_sizes ? requestSizes() : stopSizes();
     if (name === "remote_sizes") {
@@ -1092,7 +1167,9 @@ export function setupSettings() {
   $<HTMLSelectElement>("acct-provider").addEventListener("change", (ev) =>
     applyPreset((ev.target as HTMLSelectElement).value as ProviderId, true),
   );
+  bindAccountOrder();
   $("acct-items").addEventListener("click", (ev) => {
+    if (dragged) return void (dragged = false);
     const id = (ev.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
     if (id) editAccount(app.settings.profiles.find((p) => p.id === id) ?? null);
   });

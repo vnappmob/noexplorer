@@ -165,7 +165,7 @@ impl Walk<'_> {
             let mut kids = vec![];
             let res = scan::read_dir(&dir, &mut buf, &mut |e: scan::Ent| {
                 let name = String::from_utf8_lossy(e.name).into_owned();
-                if !self.hidden && name.starts_with('.') {
+                if !self.hidden && (name.starts_with('.') || e.hidden) {
                     return;
                 }
                 let path = dir.join(scan::bytes_to_os(e.name));

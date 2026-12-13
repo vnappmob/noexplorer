@@ -5,6 +5,32 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Show hidden files with ⌘⇧.** (Ctrl+H on Windows and Linux), as in Finder; they're dimmed while shown.
+- **Put your accounts in your own order**: drag them in Settings → Accounts (or ⌥↑ / ⌥↓ on one). The account menu,
+  ⌘K and the tray menu follow that order.
+- **An iPhone or iPad gets its own card under the pane**, where a disk shows its storage bar: its name, model and
+  iOS version, the battery (charging or not), and how much space is used and available, as Finder counts it.
+
+### Changed
+- **The folder tree unfolds the way you came**: open Downloads from Places (in the tree or the drives menu) and its
+  folders unfold under Places → Downloads; walk down from Macintosh HD → Users → you and they unfold there. A folder
+  on a memory card unfolds under the card's own drive.
+- **Closing the last window keeps NoExplorer in the Dock** (macOS): the icon keeps its dot and its right-click menu
+  of windows and folders, and a click brings the window back. Settings → General → Keep in the Dock turns it off
+  (menu bar only, as before).
+- **Choose what the Dock and tray menus show**: Settings → General → Dock and tray menus has open windows, their
+  folders and recent folders, each on its own switch. Recent folders are now off by default: anyone who
+  right-clicks the Dock icon would see where you've been.
+
+### Fixed
+- **What the system hides stays hidden on this computer's side**: folders macOS marks hidden (~/Library, and /usr,
+  /bin, /Volumes… at the top of Macintosh HD) and files with Windows's Hidden attribute were listed like any other.
+  Now they're left out, in the list, the folder tree and search, unless you show hidden files. On Linux a folder's
+  `.hidden` list is read too.
+- **A memory card or external disk shows once in the folder tree** (macOS): it was also listed under Macintosh HD →
+  Volumes, unfolded twice.
+
 ## [0.5.15] - 2026-12-12
 
 ### Added

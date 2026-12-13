@@ -20,6 +20,8 @@ export const app = {
       thumb_cache_mb: 512,
       swipe_folders: false,
       swipe_files: false,
+      keep_in_dock: true,
+      jump_menu: { windows: true, folders: true, recent: false },
     },
   } as Settings,
   /** iPhones / iPads (experimental): connected, or with a backup here (devices.rs). */

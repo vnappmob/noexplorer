@@ -97,6 +97,8 @@ pub struct Ent<'a> {
     pub ino: u64,
     pub nlink: u32,
     pub size: u64,
+    /// Hidden by the system (macOS `UF_HIDDEN`, Windows's Hidden attribute; dot names are the caller's).
+    pub hidden: bool,
 }
 
 struct Shared<'a> {
@@ -318,6 +320,7 @@ pub fn read_dir(path: &Path, buf: &mut [u8], f: &mut dyn FnMut(Ent)) -> std::io:
         | libc::ATTR_CMN_NAME
         | libc::ATTR_CMN_DEVID
         | libc::ATTR_CMN_OBJTYPE
+        | libc::ATTR_CMN_FLAGS
         | libc::ATTR_CMN_FILEID;
     al.fileattr = libc::ATTR_FILE_LINKCOUNT | libc::ATTR_FILE_DATALENGTH;
 
@@ -337,7 +340,7 @@ pub fn read_dir(path: &Path, buf: &mut [u8], f: &mut dyn FnMut(Ent)) -> std::io:
         for _ in 0..n {
             let base = p;
             let len = u32_at(buf, p) as usize;
-            // Packed in attribute-bit order: length, returned set, error, name, devid, objtype, fileid,
+            // Packed in attribute-bit order: length, returned set, error, name, devid, objtype, flags, fileid,
             // then the file attributes (only returned for files).
             let common = u32_at(buf, p + 4);
             let fileattr = u32_at(buf, p + 16);
@@ -370,6 +373,14 @@ pub fn read_dir(path: &Path, buf: &mut [u8], f: &mut dyn FnMut(Ent)) -> std::io:
             } else {
                 0
             };
+            const UF_HIDDEN: u32 = 0x8000;
+            let hidden = if common & libc::ATTR_CMN_FLAGS != 0 {
+                let fl = u32_at(buf, p);
+                p += 4;
+                fl & UF_HIDDEN != 0
+            } else {
+                false
+            };
             let ino = if common & libc::ATTR_CMN_FILEID != 0 {
                 let i = u64_at(buf, p);
                 p += 8;
@@ -387,7 +398,7 @@ pub fn read_dir(path: &Path, buf: &mut [u8], f: &mut dyn FnMut(Ent)) -> std::io:
                     size = u64_at(buf, p);
                 }
             }
-            f(Ent { name, dir: kind == VDIR, file: kind == VREG, dev, ino, nlink, size });
+            f(Ent { name, dir: kind == VDIR, file: kind == VREG, dev, ino, nlink, size, hidden });
             p = base + len;
         }
     }
@@ -398,6 +409,19 @@ pub fn read_dir(path: &Path, buf: &mut [u8], f: &mut dyn FnMut(Ent)) -> std::io:
 #[cfg(not(target_os = "macos"))]
 pub fn read_dir(path: &Path, _buf: &mut [u8], f: &mut dyn FnMut(Ent)) -> std::io::Result<()> {
     read_dir_generic(path, f)
+}
+
+/// Windows's Hidden attribute (on Windows `DirEntry::metadata` comes with the listing, no extra call).
+/// Elsewhere the generic walk reports nothing: Linux hides by dot names only.
+#[allow(dead_code)]
+fn hidden_attr(_md: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        return _md.file_attributes() & 0x2 != 0;
+    }
+    #[allow(unreachable_code)]
+    false
 }
 
 #[allow(dead_code)] // macOS uses it only in tests (to check the fast path against it)
@@ -421,7 +445,8 @@ pub fn read_dir_generic(path: &Path, f: &mut dyn FnMut(Ent)) -> std::io::Result<
             };
             #[cfg(not(unix))]
             let dev = 0;
-            f(Ent { name: &name_bytes, dir: true, file: false, dev, ino: 0, nlink: 1, size: 0 });
+            let hidden = cfg!(windows) && e.metadata().is_ok_and(|m| hidden_attr(&m));
+            f(Ent { name: &name_bytes, dir: true, file: false, dev, ino: 0, nlink: 1, size: 0, hidden });
         } else if ft.is_file() {
             let Ok(md) = e.metadata() else { continue };
             #[cfg(unix)]
@@ -431,7 +456,8 @@ pub fn read_dir_generic(path: &Path, f: &mut dyn FnMut(Ent)) -> std::io::Result<
             };
             #[cfg(not(unix))]
             let (dev, ino, nlink) = (0, 0, 1);
-            f(Ent { name: &name_bytes, dir: false, file: true, dev, ino, nlink, size: md.len() });
+            let hidden = hidden_attr(&md);
+            f(Ent { name: &name_bytes, dir: false, file: true, dev, ino, nlink, size: md.len(), hidden });
         }
     }
     Ok(())

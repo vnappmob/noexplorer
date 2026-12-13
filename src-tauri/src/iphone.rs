@@ -1217,6 +1217,113 @@ fn container_names(mut apps: Vec<(String, String)>) -> Vec<(String, String)> {
         .collect()
 }
 
+// ---------- about the device ----------
+
+/// What the card under this computer's pane shows for a device (like a disk's storage bar). Mirrors
+/// `IPhoneAbout` in `src/types.ts`.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct About {
+    pub name: String,
+    /// "iPhone 15 Pro"; the class and identifier for models this table doesn't know yet.
+    pub model: String,
+    /// "18.2"
+    pub ios: String,
+    /// Capacity as Finder shows it, and what's free on the data volume, in bytes (0 = unknown).
+    pub total: u64,
+    pub available: u64,
+    /// 0–100, if the device says.
+    pub battery: Option<u8>,
+    pub charging: bool,
+    pub usb: bool,
+}
+
+/// Marketing names of recent iPhones by `ProductType` (Apple doesn't send the name itself).
+fn model_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "iPhone12,1" => "iPhone 11",
+        "iPhone12,3" => "iPhone 11 Pro",
+        "iPhone12,5" => "iPhone 11 Pro Max",
+        "iPhone12,8" => "iPhone SE (2nd generation)",
+        "iPhone13,1" => "iPhone 12 mini",
+        "iPhone13,2" => "iPhone 12",
+        "iPhone13,3" => "iPhone 12 Pro",
+        "iPhone13,4" => "iPhone 12 Pro Max",
+        "iPhone14,2" => "iPhone 13 Pro",
+        "iPhone14,3" => "iPhone 13 Pro Max",
+        "iPhone14,4" => "iPhone 13 mini",
+        "iPhone14,5" => "iPhone 13",
+        "iPhone14,6" => "iPhone SE (3rd generation)",
+        "iPhone14,7" => "iPhone 14",
+        "iPhone14,8" => "iPhone 14 Plus",
+        "iPhone15,2" => "iPhone 14 Pro",
+        "iPhone15,3" => "iPhone 14 Pro Max",
+        "iPhone15,4" => "iPhone 15",
+        "iPhone15,5" => "iPhone 15 Plus",
+        "iPhone16,1" => "iPhone 15 Pro",
+        "iPhone16,2" => "iPhone 15 Pro Max",
+        "iPhone17,1" => "iPhone 16 Pro",
+        "iPhone17,2" => "iPhone 16 Pro Max",
+        "iPhone17,3" => "iPhone 16",
+        "iPhone17,4" => "iPhone 16 Plus",
+        "iPhone17,5" => "iPhone 16e",
+        _ => return None,
+    })
+}
+
+fn number(v: &plist::Value) -> Option<u64> {
+    v.as_unsigned_integer().or_else(|| v.as_signed_integer().and_then(|i| u64::try_from(i).ok()))
+}
+
+impl IPhone {
+    /// Name, model, iOS, space and battery: one lockdown session (it needs the device's trust, as
+    /// browsing does). Space falls back to AFC's own numbers when the disk-usage domain won't answer.
+    pub async fn about(&self) -> Result<About, String> {
+        use idevice::provider::IdeviceProvider;
+        let d = self.device().await?;
+        let p = d.to_provider(addr(), LABEL);
+        let r = guarded(d.device_id, CONNECT_TIMEOUT, async {
+            let mut l = LockdownClient::connect(&p).await?;
+            l.start_session(&p.get_pairing_file().await?).await?;
+            let mut a = About { usb: d.connection_type == Connection::Usb, ..About::default() };
+            let mut get = async |key: &str, domain: Option<&str>| l.get_value(Some(key), domain).await.ok();
+            let text = |v: Option<plist::Value>| v.and_then(|v| v.as_string().map(str::to_string)).unwrap_or_default();
+            a.name = text(get("DeviceName", None).await);
+            let class = text(get("DeviceClass", None).await);
+            let id = text(get("ProductType", None).await);
+            a.model = model_name(&id).map_or_else(|| format!("{class} ({id})").replace(" ()", ""), str::to_string);
+            a.ios = text(get("ProductVersion", None).await);
+            const DISK: Option<&str> = Some("com.apple.disk_usage");
+            a.total = get("TotalDiskCapacity", DISK).await.as_ref().and_then(number).unwrap_or(0);
+            a.available = get("AmountDataAvailable", DISK).await.as_ref().and_then(number).unwrap_or(0);
+            const BATTERY: Option<&str> = Some("com.apple.mobile.battery");
+            a.battery =
+                get("BatteryCurrentCapacity", BATTERY).await.as_ref().and_then(number).map(|n| n.min(100) as u8);
+            a.charging = get("BatteryIsCharging", BATTERY).await.and_then(|v| v.as_boolean()).unwrap_or(false);
+            Ok(a)
+        })
+        .await;
+        let mut a = match r {
+            Ok(a) => a,
+            Err(e) => return Err(explain(&d, e).await),
+        };
+        if a.total == 0 || a.available == 0 {
+            let info = with!(self, MEDIA, |c| c.get_device_info().await);
+            if let Ok(i) = info {
+                if a.total == 0 {
+                    a.total = i.total_bytes as u64;
+                }
+                if a.available == 0 {
+                    a.available = i.free_bytes as u64;
+                }
+            }
+        }
+        if a.name.is_empty() {
+            a.name = self.profile.name.clone();
+        }
+        Ok(a)
+    }
+}
+
 // ---------- commands ----------
 
 /// iPhones and iPads usbmuxd sees right now (one row per device, cable first).
@@ -1246,6 +1353,16 @@ pub async fn iphone_devices() -> Result<Vec<DeviceInfo>, String> {
     Ok(out)
 }
 
+/// The card under this computer's pane when it shows a device.
+#[tauri::command]
+pub async fn iphone_about(state: tauri::State<'_, crate::state::AppState>, account: String) -> Result<About, String> {
+    let r = state.remote(Some(&account))?;
+    match &*r {
+        crate::provider::Remote::IPhone(i) => i.about().await,
+        _ => Err("This account isn't an iPhone".into()),
+    }
+}
+
 async fn value(l: &mut Option<LockdownClient>, key: &str) -> Option<String> {
     let v = tokio::time::timeout(MUX_TIMEOUT, l.as_mut()?.get_value(Some(key), None)).await.ok()?.ok()?;
     v.as_string().map(str::to_string)
@@ -1254,6 +1371,12 @@ async fn value(l: &mut Option<LockdownClient>, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn models_by_name_or_identifier() {
+        assert_eq!(model_name("iPhone16,1"), Some("iPhone 15 Pro"));
+        assert_eq!(model_name("iPhone99,9"), None);
+    }
 
     #[test]
     fn paths_stay_in_their_container() {

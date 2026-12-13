@@ -37,6 +37,7 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   gallery.ts         List · Grid · Gallery (K12): the view switch and its right-click menu (tile size), ⌘+ ⌘− and pinch, the gallery's stage (its track from track.ts, ▶ plays a video in place, ⓘ in the pane's line), its two resize grips (the sideways strip is pane.ts drawStrip)
   track.ts           The sliding track (K13) shared by the gallery and the preview: one position + a spring, fingers / mouse drag (`bindDrag`) / ← → only move it, slides beside it made off screen; QA: scripts/qa-gallery-swipe.js (gallery or an open preview)
   gallerynav.ts      The gallery's folders (K14): the folder tile pinned at the start of the strip and its pop-up list of subfolders with counts (hover 300 ms / click / ⌥↓), ⌥ arrows; no picture covers on folders
+  deviceinfo.ts      The card under this computer's pane on an iPhone / iPad: name, model, iOS, battery, storage bar (`iphone_about`, asked at most every 30 s)
   drives.ts          This computer's drives (W5/W6): the ▾ drives menu (space bars, ⏏ eject, Add a NAS as remote), This PC (`DRIVES`)
   colors.ts          Account colors (ADR-061): six names, automatic least-used, CSS vars for the tab icon and menu dots
   marquee.ts         Rubber-band selection: a drag from empty space selects what the box touches (Pane.hitBox, auto-scroll)
@@ -119,7 +120,7 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   trash.rs           Move to Trash (macOS / Windows / freedesktop), no extra crates
   diag.rs            Diagnostic log: failed server requests (redacted) in the OS log folder; `log_file` command
   windows.rs         More windows: open/restore (windows.json), titles, window_at + xdrag for drags between windows
-  jumpmenu.rs        Dock menu (macOS: applicationDockMenu: added to tao's delegate) and the tray's middle: every window → its panes → folders around them, Recent, New Window (ADR-071)
+  jumpmenu.rs        Dock menu (macOS: applicationDockMenu: added to tao's delegate) and the tray's middle: every window → its panes → folders around them, Recent, New Window (ADR-071); which parts show: `general.jump_menu` (recent off by default). The Dock icon stays when windows hide unless `general.keep_in_dock` is off (`tray::dock_policy`)
   winstate.rs        Window size, place, maximized / full screen per window label (window-state.json), restored at launch
   tray.rs            Tray/menu-bar icon: menu rows with icons (icons/menu), live transfer status, accounts, sync pairs, hide-to-tray
   autostart.rs       Launch at login (LaunchAgent with bundle id, so macOS shows "NoExplorer")

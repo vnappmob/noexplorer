@@ -19,6 +19,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
+use crate::config::JumpMenu;
+
 /// At most this many actions in all (the UI already keeps each level short).
 pub const MAX_ACTS: usize = 600;
 /// Recent folders shown, from all windows.
@@ -117,11 +119,12 @@ fn order(label: &str) -> u32 {
     if label == "main" { 0 } else { label.get(1..).and_then(|n| n.parse().ok()).unwrap_or(u32::MAX) }
 }
 
-/// The menus' rows and their actions. `windows`: (label, title) of the open windows; `new_window`: end
-/// with New Window (the Dock; the tray has its own).
+/// The menus' rows and their actions. `windows`: (label, title) of the open windows; `show`: the parts
+/// Settings → General turns on; `new_window`: end with New Window (the Dock; the tray has its own).
 pub fn rows(
     windows: &[(String, String)],
     parts: &HashMap<String, JumpWindow>,
+    show: &JumpMenu,
     new_window: bool,
 ) -> (Vec<Row>, Vec<Act>) {
     let mut acts: Vec<Act> = vec![];
@@ -157,7 +160,7 @@ pub fn rows(
         }
     }
     let mut out = vec![];
-    let mut list: Vec<&(String, String)> = windows.iter().collect();
+    let mut list: Vec<&(String, String)> = if show.windows { windows.iter().collect() } else { vec![] };
     list.sort_by_key(|(l, _)| order(l));
     for (label, title) in list {
         let part = parts.get(label);
@@ -169,7 +172,8 @@ pub fn rows(
         }
         let act = push(Act::Focus(label.clone()), &mut acts);
         out.push(Row::Item { title: title.to_string(), act, checked: false, kids: vec![] });
-        for pane in part.map(|p| p.panes.as_slice()).unwrap_or_default() {
+        let panes = if show.folders { part.map(|p| p.panes.as_slice()).unwrap_or_default() } else { &[] };
+        for pane in panes {
             let here = Place {
                 pane: pane.pane.clone(),
                 account: pane.account.clone(),
@@ -196,7 +200,8 @@ pub fn rows(
         }
     }
     // The newest folders of all windows, each once.
-    let mut recent: Vec<&JumpRecent> = parts.values().flat_map(|p| &p.recent).collect();
+    let mut recent: Vec<&JumpRecent> =
+        if show.recent { parts.values().flat_map(|p| &p.recent).collect() } else { vec![] };
     recent.sort_by(|a, b| b.at.total_cmp(&a.at));
     let mut seen = std::collections::HashSet::new();
     let recent: Vec<&JumpRecent> = recent
@@ -221,7 +226,9 @@ pub fn rows(
     // Always the last action, so the tray's list (without the row) and the Dock's number alike.
     let act = push(Act::NewWindow, &mut acts);
     if new_window {
-        out.push(Row::Sep);
+        if !out.is_empty() {
+            out.push(Row::Sep);
+        }
         out.push(Row::Item { title: "New Window".into(), act, checked: false, kids: vec![] });
     }
     (out, acts)
@@ -232,7 +239,8 @@ pub fn rows(
 pub fn current(app: &AppHandle, new_window: bool) -> Vec<Row> {
     let Some(st) = app.try_state::<JumpState>() else { return vec![] };
     let wins = crate::windows::list(app);
-    let (rows, acts) = rows(&wins, &st.windows.lock().unwrap(), new_window);
+    let show = app.state::<crate::state::AppState>().settings().general.jump_menu;
+    let (rows, acts) = rows(&wins, &st.windows.lock().unwrap(), &show, new_window);
     *st.acts.lock().unwrap() = acts;
     rows
 }
@@ -257,6 +265,13 @@ pub fn set_jump_menu(app: AppHandle, window: WebviewWindow, menu: JumpWindow) {
 pub fn forget(app: &AppHandle, label: &str) {
     let Some(st) = app.try_state::<JumpState>() else { return };
     if st.windows.lock().unwrap().remove(label).is_some() {
+        changed(app);
+    }
+}
+
+/// Settings → General changed what the menus show.
+pub fn refresh(app: &AppHandle) {
+    if app.try_state::<JumpState>().is_some() {
         changed(app);
     }
 }
@@ -476,7 +491,8 @@ mod tests {
             },
         );
         let wins = vec![("w2".to_string(), "t2".to_string()), ("main".to_string(), "t1".to_string())];
-        let (rows, acts) = rows(&wins, &parts, true);
+        let all = JumpMenu { windows: true, folders: true, recent: true };
+        let (rows, acts) = rows(&wins, &parts, &all, true);
         let titles: Vec<String> = rows
             .iter()
             .filter_map(|r| match r {
@@ -504,8 +520,44 @@ mod tests {
 
     #[test]
     fn a_window_that_sent_nothing_is_still_listed() {
-        let (rows, acts) = rows(&[("main".to_string(), "Home".to_string())], &HashMap::new(), false);
+        let (rows, acts) =
+            rows(&[("main".to_string(), "Home".to_string())], &HashMap::new(), &JumpMenu::default(), false);
         assert_eq!(rows.len(), 1);
         assert_eq!(acts, [Act::Focus("main".into()), Act::NewWindow]);
+    }
+
+    #[test]
+    fn only_the_parts_settings_turn_on() {
+        let mut parts = HashMap::new();
+        parts.insert(
+            "main".to_string(),
+            JumpWindow {
+                title: "First".into(),
+                panes: vec![pane("0", vec![])],
+                recent: vec![recent("secret", "s/", 1.0)],
+            },
+        );
+        let wins = vec![("main".to_string(), "t".to_string())];
+        let titles = |show: &JumpMenu| -> Vec<String> {
+            rows(&wins, &parts, show, true)
+                .0
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Item { title, .. } => Some(title.clone()),
+                    Row::Head(t) => Some(format!("#{t}")),
+                    Row::Sep => None,
+                })
+                .collect()
+        };
+        // Recent folders are off by default.
+        assert_eq!(titles(&JumpMenu::default()), ["First", "MinIO  › b › x", "New Window"]);
+        assert_eq!(titles(&JumpMenu { windows: true, folders: false, recent: false }), ["First", "New Window"]);
+        assert_eq!(titles(&JumpMenu { windows: false, folders: true, recent: false }), ["New Window"]);
+        assert_eq!(
+            titles(&JumpMenu { windows: false, folders: false, recent: true }),
+            ["#Recent", "secret", "New Window"]
+        );
+        let (rows, _) = rows(&wins, &parts, &JumpMenu { windows: false, folders: false, recent: false }, true);
+        assert!(matches!(rows.first(), Some(Row::Item { .. })), "no separator before New Window alone");
     }
 }

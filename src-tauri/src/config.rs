@@ -117,6 +117,30 @@ pub struct General {
     pub swipe_folders: bool,
     /// Two-finger swipe in the preview: previous / next file. Off by default.
     pub swipe_files: bool,
+    /// macOS: the Dock icon stays (with its dot and its menu) while every window is hidden to the
+    /// tray. Off: hidden to the tray, the app is menu-bar-only (no Dock icon, no app switcher entry).
+    pub keep_in_dock: bool,
+    /// What the Dock icon's menu and the tray menu list (jumpmenu.rs).
+    pub jump_menu: JumpMenu,
+}
+
+/// The parts of the Dock / tray menus (jumpmenu.rs). Recent folders are off by default: they show
+/// where you've been to anyone who right-clicks the Dock icon.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct JumpMenu {
+    /// The open windows.
+    pub windows: bool,
+    /// Under each window, its panes and the folders around them.
+    pub folders: bool,
+    /// The folders opened last, from all windows.
+    pub recent: bool,
+}
+
+impl Default for JumpMenu {
+    fn default() -> Self {
+        Self { windows: true, folders: true, recent: false }
+    }
 }
 
 /// Per file kind: open in NoExplorer's preview (true) or the system's default app (false). Only the
@@ -149,6 +173,8 @@ impl Default for General {
             thumb_cache_mb: crate::thumbs::DEFAULT_CACHE_MB,
             swipe_folders: false,
             swipe_files: false,
+            keep_in_dock: true,
+            jump_menu: JumpMenu::default(),
         }
     }
 }
@@ -202,6 +228,13 @@ impl Settings {
             self.active = id.clone();
         }
         id
+    }
+
+    /// Puts the accounts in the order of `ids` (Settings → Accounts, dragged). Ids it doesn't name
+    /// keep their order after the named ones; unknown ids are ignored.
+    pub fn reorder(&mut self, ids: &[String]) {
+        let at = |p: &Profile| ids.iter().position(|i| *i == p.id).unwrap_or(usize::MAX);
+        self.profiles.sort_by_key(at); // stable: the unnamed ones keep their order
     }
 
     /// Removes a profile; if it was active, the first remaining one becomes active.
@@ -435,6 +468,14 @@ pub fn delete_profile(app: AppHandle, state: State<'_, AppState>, id: String) ->
     commit(&app, &state, s)
 }
 
+/// The accounts in a new order (dragged in Settings → Accounts): menus, ⌘K and the tray follow it.
+#[tauri::command]
+pub fn reorder_profiles(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Result<Settings, String> {
+    let mut s = state.settings();
+    s.reorder(&ids);
+    commit(&app, &state, s)
+}
+
 #[tauri::command]
 pub fn set_active_profile(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Settings, String> {
     let mut s = state.settings();
@@ -451,7 +492,11 @@ pub fn save_general(app: AppHandle, state: State<'_, AppState>, general: General
     crate::resume::set_speed_limit(general.speed_limit_kbps);
     crate::thumbs::set_cache_mb(general.thumb_cache_mb);
     s.general = general;
-    commit(&app, &state, s)
+    let out = commit(&app, &state, s);
+    // The Dock icon and both menus follow at once.
+    crate::tray::dock_policy(&app);
+    crate::jumpmenu::refresh(&app);
+    out
 }
 
 #[cfg(test)]
@@ -599,6 +644,18 @@ mod tests {
         .unwrap();
         assert_eq!(s.profiles.len(), 1);
         assert_eq!(s.active_profile().map(|p| p.id.as_str()), Some("a"));
+    }
+
+    #[test]
+    fn reorder_follows_the_ids_and_keeps_the_rest() {
+        let mut s = Settings::default();
+        let ids: Vec<String> = ["A", "B", "C", "D"]
+            .iter()
+            .map(|n| s.upsert(Profile { name: (*n).into(), ..Default::default() }))
+            .collect();
+        s.reorder(&[ids[2].clone(), "nope".into(), ids[0].clone()]);
+        let names: Vec<&str> = s.profiles.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["C", "A", "B", "D"]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Add as many accounts as you like in **Settings → Accounts** (<kbd>⌘ ,</kbd>), then pick one from the account menu at the top of the right pane.
+Add as many accounts as you like in **Settings → Accounts** (<kbd>⌘ ,</kbd>), then pick one from the account menu at the top of the right pane. Drag them in that list (or press <kbd>⌥ ↑</kbd> / <kbd>⌥ ↓</kbd> on one) to put them in your own order: the account menu, <kbd>⌘ K</kbd> and the tray menu list them that way.
 
 Passwords and secret keys go into your system's credential store (macOS Keychain, Windows Credential Manager or Linux Secret Service). They are only ever sent to the server you entered.
 

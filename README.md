@@ -165,6 +165,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |
 | `⌘K` | Command palette: commands, accounts, buckets, places, files |
+| `⌘⇧.` (Ctrl+H) | Show or hide hidden files on this computer (dimmed when shown) |
 | `⌘L` | Type a path |
 | `⌥⌘C` | Copy the current folder's path |
 | `⌃⌘←` · `⌃⌘→` · `⌃⌘↓` (Windows, Linux: `Ctrl+Alt` + arrow) | This computer alone · the remote alone · both side by side (or double-click a tab) |

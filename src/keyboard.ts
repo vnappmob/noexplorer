@@ -1,6 +1,6 @@
 // Global keyboard shortcuts. The full table is in README.md — update both together.
 
-import { deleteRemote, openItem, transfer, trashLocal } from "./actions";
+import { deleteRemote, openItem, paneAction, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
 import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggleBar } from "./preview";
 import { openSettings, splitView } from "./settings";
@@ -44,6 +44,14 @@ function onKey(ev: KeyboardEvent) {
     const to = { ArrowLeft: "local", ArrowRight: "remote", ArrowDown: "" }[ev.key] as Side | undefined;
     if (to !== undefined) return (ev.preventDefault(), expand(to));
   }
+  // Show / hide hidden files on this computer, as Finder (⌘⇧.) and Linux file managers (Ctrl+H) do.
+  if (
+    !inInput &&
+    (IS_MAC
+      ? ev.metaKey && ev.shiftKey && ev.code === "Period"
+      : ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.code === "KeyH")
+  )
+    return (ev.preventDefault(), paneAction(local, "hidden"));
   if (mod && ev.key === ",") return (ev.preventDefault(), openSettings());
   if (mod && ev.key === "r") return (ev.preventDefault(), active.load(true));
   if (mod && ev.key === "k") return (ev.preventDefault(), openPalette());

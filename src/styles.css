@@ -1670,9 +1670,77 @@ body.dragging,
 body.dragging * {
   cursor: copy !important;
 }
-/* this computer's pane on an iPhone / iPad (pane.ts onDevice): no disk bar from the drive it left */
-.pane.on-device .disk {
+/* this computer's pane on an iPhone / iPad (pane.ts onDevice): no disk bar from the drive it left,
+   the device's own card instead (deviceinfo.ts) */
+.pane.on-device .disk:not(.devcard),
+.pane:not(.on-device) .devcard {
   display: none;
+}
+.devcard .disk-head {
+  align-items: center;
+  margin-bottom: 2px;
+}
+.dev-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dev-name svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--fg2);
+}
+.dev-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dev-sub {
+  margin: 0 0 8px 21px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dev-bat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+/* a battery drawn like the system's: outline, fill by level, a nub on the right */
+.bat {
+  position: relative;
+  width: 22px;
+  height: 11px;
+  padding: 1.5px;
+  border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
+  border-radius: 3.5px;
+}
+.bat::after {
+  content: "";
+  position: absolute;
+  right: -3.5px;
+  top: 3px;
+  width: 1.5px;
+  height: 3.5px;
+  border-radius: 0 1px 1px 0;
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+}
+.bat i {
+  display: block;
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--fg2);
+}
+.dev-bat.charging .bat i {
+  background: var(--ok);
+}
+.dev-bat.low .bat i {
+  background: var(--err);
+}
+.dev-space .disk-legend .grow {
+  flex: 1;
 }
 /* a tab being torn off into its own window (tearoff.ts) */
 body.tearing,
@@ -5258,6 +5326,17 @@ input.switch:focus-visible {
   padding: 8px;
   border-radius: var(--r-md);
 }
+.acct-list .acct.dragging {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  cursor: grabbing;
+}
+#acct-items.ordering,
+#acct-items.ordering * {
+  cursor: grabbing;
+}
 .acct-list .acct:hover {
   background: var(--hover);
 }
@@ -6167,6 +6246,12 @@ button.danger.subtle:hover:not(:disabled) {
 }
 #btn-sync.badge-err::after {
   background: var(--err);
+}
+/* Hidden files, listed because hidden files are shown (⌘⇧.): dimmed, as Finder does */
+.row.dim .name,
+.row.dim .tile,
+.row.dim .cname {
+  opacity: 0.5;
 }
 /* The ☁ rows in the left pane */
 .row.ghost .name,
