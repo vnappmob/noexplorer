@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.18] - 2026-12-15
+
 ### Added
 - **Photo and video details** in Get info (⌘I): for photos, the camera, lens, exposure, when it was taken
   and where (coordinates with Copy, nothing looked up); for videos, length, resolution and frame rate, codec, bit
