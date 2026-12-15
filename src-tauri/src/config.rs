@@ -122,6 +122,9 @@ pub struct General {
     pub keep_in_dock: bool,
     /// What the Dock icon's menu and the tray menu list (jumpmenu.rs).
     pub jump_menu: JumpMenu,
+    /// Moving to another drive copies, checks the sizes, then: "trash" moves the originals to the
+    /// Trash (default), "keep" leaves them (design F2, Q15). Never deleted for good.
+    pub move_originals: String,
 }
 
 /// The parts of the Dock / tray menus (jumpmenu.rs). Recent folders are off by default: they show
@@ -175,6 +178,7 @@ impl Default for General {
             swipe_files: false,
             keep_in_dock: true,
             jump_menu: JumpMenu::default(),
+            move_originals: "trash".into(),
         }
     }
 }

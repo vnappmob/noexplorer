@@ -143,6 +143,9 @@ pub struct PendingJob {
     pub items: Vec<DlItem>,
     #[serde(default)]
     pub dest: Option<String>,
+    /// Uploads: items renamed on the way (Keep both), so a resumed one lands under the same name.
+    #[serde(default)]
+    pub names: Option<std::collections::HashMap<String, String>>,
 }
 
 pub fn pending_add(p: PendingJob) {
@@ -190,9 +193,9 @@ pub async fn resume_job(app: AppHandle, state: State<'_, AppState>, id: String) 
     };
     pending_remove(&id);
     if p.kind == "up" {
-        crate::transfer::upload(app, state, p.account, p.bucket, p.prefix, p.paths, Some(true)).await
+        crate::transfer::upload(app, state, p.account, p.bucket, p.prefix, p.paths, Some(true), p.names).await
     } else {
-        crate::transfer::download(app, state, p.account, p.bucket, p.prefix, p.items, p.dest, Some(true)).await
+        crate::transfer::download(app, state, p.account, p.bucket, p.prefix, p.items, p.dest, Some(true), p.names).await
     }
 }
 

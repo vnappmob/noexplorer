@@ -21,6 +21,7 @@ export const app = {
       swipe_folders: false,
       swipe_files: false,
       keep_in_dock: true,
+      move_originals: "trash",
       jump_menu: { windows: true, folders: true, recent: false },
     },
   } as Settings,

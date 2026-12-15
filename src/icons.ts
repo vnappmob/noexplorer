@@ -5,6 +5,9 @@
 const svg = (body: string, extra = "") =>
   `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${body}</svg>`;
 
+/** The folded page every document kind starts from (the `doc` icon). */
+const PAGE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
+
 export const ICONS: Record<string, string> = {
   search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
   folderPlus: svg(
@@ -117,6 +120,29 @@ export const ICONS: Record<string, string> = {
   window: svg('<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/>'),
   tabs: svg('<path d="M3 19V8a2 2 0 0 1 2-2h4.5a2 2 0 0 1 2 2v1H19a2 2 0 0 1 2 2v8"/><path d="M2 19h20"/>'),
   laptop: svg('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>'),
+  // File kinds (design F14): drawn here, never another company's logo; the extension chip says the
+  // exact type. Documents start from `doc`'s folded page.
+  fDoc: svg(PAGE + '<path d="M8.5 11.5h4M8.5 14.5h7M8.5 17.5h7"/>'),
+  fSheet: svg(PAGE + '<path d="M8 11h8v7H8zM8 14.5h8M12 11v7"/>'),
+  fSlides: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8.5 20h7M7 8.5h6M7 11.5h3.5"/>'),
+  // A solid band with PDF knocked out: three stroked letters don't fit inside the page at 16 px.
+  fPdf: svg(
+    PAGE +
+      '<rect x="3" y="12" width="14" height="6.4" rx="1.2" fill="currentColor" stroke="none"/><text x="10" y="16.8" text-anchor="middle" font-size="4.9" font-weight="800" font-family="system-ui,-apple-system,sans-serif" letter-spacing=".15" stroke="none" style="fill:var(--bg)">PDF</text>',
+  ),
+  fText: svg(PAGE + '<path d="M8.5 13h6M8.5 16h4"/>'),
+  fCode: svg(PAGE + '<path d="m10 12-2 2.5 2 2.5M14 12l2 2.5-2 2.5"/>'),
+  fData: svg(
+    '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+  ),
+  fFont: svg('<path d="m3.5 19 5-14 5 14M5.6 14h5.8"/><circle cx="17.5" cy="16" r="2.6"/><path d="M20.1 13v6"/>'),
+  fBook: svg(
+    '<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z"/><path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v3H7.5A2.5 2.5 0 0 1 5 20.5"/>',
+  ),
+  fDesign: svg('<path d="m12 3 6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3v7.4"/>'),
+  fModel: svg('<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>'),
+  fDisk: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>'),
+  fApp: svg('<path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="m4 7 8 4 8-4M12 11v10"/>'),
 };
 
 export const icon = (name: string) => ICONS[name] ?? "";

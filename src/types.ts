@@ -49,6 +49,8 @@ export type General = {
   swipe_files: boolean;
   /** macOS: the Dock icon stays while every window is hidden to the tray. */
   keep_in_dock: boolean;
+  /** Moving to another drive: the originals go to the Trash ("trash", default) or stay ("keep"). */
+  move_originals: "trash" | "keep";
   /** What the Dock icon's menu and the tray menu list (jumpmenu.rs). */
   jump_menu: JumpMenu;
 };
@@ -118,6 +120,8 @@ export type Item = {
   online?: boolean;
   /** UI-only, local: hidden by the system or a dot name, listed because hidden files are shown (dimmed). */
   hidden?: boolean;
+  /** UI-only, local: when it was created (Unix millis), for the Date created column. */
+  created?: number;
   /** UI-only, local: kept only on the server by a sync pair (not on this disk; sync.ts). */
   ghost?: SyncCloudRow;
 };
@@ -197,12 +201,27 @@ export type LocalListing = {
   online: string[];
   /** Hidden entries here (dot names, macOS hidden flag, Windows Hidden attribute), when shown. */
   hidden: string[];
+  /** When entries were created (Unix millis), where the disk keeps it: key → time. */
+  created: Record<string, number>;
 };
 
 /** `jobs::JobEvent` — payload of the `"job"` event. */
 export type JobEvent = {
   id: string;
-  kind: "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup" | "zip" | "unzip" | "sync";
+  kind:
+    | "up"
+    | "down"
+    | "copy"
+    | "delete"
+    | "move"
+    | "dup"
+    | "backup"
+    | "zip"
+    | "unzip"
+    | "sync"
+    | "lcopy"
+    | "lmove"
+    | "ldelete";
   label: string;
   /** Profile id of the remote account. */
   account: string;
@@ -225,7 +244,7 @@ export type JobEvent = {
   paused: boolean;
 };
 
-export type SortBy = "name" | "size" | "modified";
+export type SortBy = "name" | "size" | "modified" | "created";
 
 /** A transfer that didn't finish last time (resume.rs `PendingJob`). */
 export type PendingJob = { id: string; kind: "up" | "down"; label: string; bucket: string; prefix: string };

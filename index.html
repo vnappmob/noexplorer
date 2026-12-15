@@ -10,6 +10,8 @@
   <body>
     <header id="topbar" data-tauri-drag-region>
       <div class="tl-space" data-tauri-drag-region></div>
+      <!-- Windows / Linux: File · Edit · View · Go · Window · Help (menubar.ts); macOS uses its own menu bar. -->
+      <nav id="menubar" role="menubar" aria-label="Menu" hidden></nav>
       <button id="palette-btn" class="omni" aria-label="Search files, buckets and commands">
         <span data-icon="search"></span><span class="omni-text">Search files, buckets, commands…</span><kbd>⌘K</kbd>
       </button>
@@ -154,8 +156,7 @@
         </header>
         <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
-          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div>
-          <span data-sort="size">Size</span><span data-sort="modified">Modified</span>
+          <div class="name-h"><button type="button" class="col-menu" title="Columns" aria-label="Columns" aria-haspopup="menu"><span data-icon="sliders"></span></button><span data-sort="name">Name</span><button type="button" class="count"></button></div>
         </div>
         <div class="list" tabindex="0"></div>
         <footer class="disk" hidden>
@@ -267,8 +268,7 @@
         </header>
         <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
-          <div class="name-h"><span data-sort="name">Name</span><button type="button" class="count"></button></div>
-          <span data-sort="size">Size</span><span data-sort="modified">Modified</span>
+          <div class="name-h"><button type="button" class="col-menu" title="Columns" aria-label="Columns" aria-haspopup="menu"><span data-icon="sliders"></span></button><span data-sort="name">Name</span><button type="button" class="count"></button></div>
         </div>
         <div class="list" tabindex="0"></div>
       </section>
@@ -602,6 +602,17 @@
             </div>
             <h4 class="set-h">Transfers</h4>
             <div class="set-card">
+              <label class="set-row"
+                ><span
+                  ><b>Move to another drive</b
+                  ><small
+                    >The files are copied and their sizes checked first. The originals are never deleted for good.</small
+                  ></span
+                ><select name="move_originals" aria-label="After moving to another drive">
+                  <option value="trash">Move originals to the Trash</option>
+                  <option value="keep">Keep originals</option>
+                </select></label
+              >
               <label class="set-row"
                 ><span><b>Speed limit</b><small>For every upload and download. Empty means no limit.</small></span
                 ><span class="unit-input"

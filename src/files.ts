@@ -100,6 +100,31 @@ export const isMedia = (e: { dir: boolean; name: string }) => {
   return k === "image" || k === "video";
 };
 
+/** File-kind icons (design F14) by extension; preview kinds above stay as they are. */
+const TYPE_ICON: Record<string, string> = {};
+for (const [icon, list] of Object.entries({
+  fDoc: "doc docx docm dot dotx odt rtf pages wpd",
+  fSheet: "xls xlsx xlsm xlsb ods csv tsv numbers",
+  fSlides: "ppt pptx pptm pps ppsx odp key",
+  fPdf: "pdf",
+  fText: "txt md markdown log rst nfo",
+  fCode:
+    "js mjs cjs ts tsx jsx py rb rs go java kt kts swift c h cc cpp hpp cs php html htm css scss sass less vue svelte dart lua pl r sh bash zsh fish ps1 bat cmd json jsonc yaml yml toml ini conf cfg env xml gradle properties dockerfile gitignore makefile",
+  fData: "sqlite sqlite3 db sql parquet arrow mdb accdb",
+  fFont: "ttf otf woff woff2 ttc",
+  fBook: "epub mobi azw azw3 fb2",
+  fDesign: "psd psb ai fig sketch xd afdesign afphoto indd",
+  fModel: "stl obj fbx glb gltf usdz blend 3mf step stp",
+  fDisk: "dmg iso img vhd vhdx vmdk",
+  fApp: "pkg mpkg exe msi app apk ipa deb rpm appimage",
+  key: "pem key p12 pfx cer crt der asc gpg",
+  link: "url webloc lnk desktop",
+}))
+  for (const e of list.split(" ")) TYPE_ICON[e] = icon;
+
+/** The icon for a file in lists, grid tiles and the preview's note: its type's, else its kind's. */
+export const fileIcon = (name: string) => TYPE_ICON[ext(name)] ?? KIND_ICON[kindOf(name)];
+
 /** The app icon (icons.ts) for each kind: lists, grid tiles and the preview's "no preview" note. */
 export const KIND_ICON: Record<string, string> = {
   image: "image",

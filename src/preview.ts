@@ -4,7 +4,7 @@
 
 import { invoke } from "./ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ext, KIND_ICON, kindOf, localSrc } from "./files";
+import { ext, fileIcon, kindOf, localSrc } from "./files";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { active } from "./panes";
@@ -53,7 +53,7 @@ function makeSlide(i: number) {
   const pic = (k === "image" ? fullUrls.get(fullId(p, e)) : undefined) ?? big ?? coverUrl(p, e);
   el.innerHTML = pic
     ? `<img class="ph" src="${esc(pic)}" alt="" draggable="false" />`
-    : `<div class="note"><span class="note-ico">${icon(KIND_ICON[k])}</span>${esc(e.name)}</div>`;
+    : `<div class="note"><span class="note-ico">${icon(fileIcon(e.name))}</span>${esc(e.name)}</div>`;
   // A video's big still in place of its small one once it's in (the tile's 256 px looked blurred).
   if (poster && !big)
     void loadPicture(poster).then((img) => {
@@ -191,7 +191,7 @@ async function fill(p: Pane, e: Item, slide: HTMLElement, hand?: HandOff) {
 }
 
 function noPreview(e: Item, why: string) {
-  return `<div class="note"><span class="note-ico">${icon(KIND_ICON[kindOf(e.name)])}</span>${why}<br/>
+  return `<div class="note"><span class="note-ico">${icon(fileIcon(e.name))}</span>${why}<br/>
     Choose ⋯ → <b>Open with default app</b> in the toolbar.<br/>
     <small>${esc(e.name)} · ${fmtSize(e.size)} · ${fmtDate(e.modified)}</small></div>`;
 }

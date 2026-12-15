@@ -36,6 +36,9 @@ pub struct LocalListing {
     /// Hidden attribute, a Linux folder's `.hidden` list): only listed when hidden files are shown,
     /// then drawn dimmed, as Finder does.
     hidden: Vec<String>,
+    /// When each entry was created (Unix millis), where the file system keeps it: the optional
+    /// Date created column (design F8). Kept out of `Entry`, which every provider builds.
+    created: std::collections::HashMap<String, i64>,
 }
 
 /// An online-only placeholder: the OS keeps its name and size, the content stays in the cloud.
@@ -366,6 +369,7 @@ fn drives_listing() -> LocalListing {
         cloud: Default::default(),
         online: vec![],
         hidden: vec![],
+        created: Default::default(),
     }
 }
 
@@ -383,6 +387,7 @@ fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, Stri
     let mut cloud = std::collections::HashMap::new();
     let mut online = vec![];
     let mut hidden_keys = vec![];
+    let mut created = std::collections::HashMap::new();
     let listed_hidden = hidden_list(&p);
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
@@ -419,6 +424,9 @@ fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, Stri
         }
         if online_only(&md) {
             online.push(path.to_string_lossy().to_string());
+        }
+        if let Some(c) = md.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
+            created.insert(path.to_string_lossy().to_string(), c.as_millis() as i64);
         }
         entries.push(Entry {
             key: path.to_string_lossy().to_string(),
@@ -458,6 +466,7 @@ fn read_listing(path: Option<String>, hidden: bool) -> Result<LocalListing, Stri
         cloud,
         online,
         hidden: hidden_keys,
+        created,
     })
 }
 

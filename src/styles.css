@@ -1293,7 +1293,6 @@ body.resizing-tree * {
 .cols span.desc::after {
   content: " ▼";
 }
-.cols span:nth-child(2),
 .row .size {
   text-align: right;
 }
@@ -1306,7 +1305,6 @@ body.resizing-tree * {
   .row {
     grid-template-columns: minmax(0, 1fr) 6.5em;
   }
-  .cols span:nth-child(3),
   .row .date {
     display: none;
   }
@@ -1947,7 +1945,7 @@ button:focus-visible,
   align-content: start;
   padding-inline: 8px;
 }
-/* No columns to line up with in the grid: the header is just the sort buttons (Name · Size · Modified). */
+/* No columns to line up with in the grid: Name's line, then one sort dropdown (columns.ts). */
 .pane.grid-mode .cols {
   display: flex;
   gap: 16px;
@@ -1955,8 +1953,34 @@ button:focus-visible,
 .pane.grid-mode .cols .name-h {
   flex: 1;
 }
-.pane.grid-mode .cols span:not(:first-child) {
-  display: inline;
+.pane.grid-mode .cols > [data-sort],
+.pane.grid-mode .cols .name-h > [data-sort],
+.cols > .sort-dd {
+  display: none;
+}
+.pane.grid-mode .cols > .sort-dd {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 2px 4px 2px 7px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pane.grid-mode .cols > .sort-dd .i {
+  width: 1.1em;
+  height: 1.1em;
+}
+.pane.grid-mode .cols > .sort-dd:hover,
+.pane.grid-mode .cols > .sort-dd[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--fg);
 }
 .row.cell {
   display: flex;
@@ -8279,4 +8303,566 @@ html[data-nohover] .row:hover {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* ---------- Explorer habits (design F5, F6) ---------- */
+/* Rename in place: the name becomes a box on its own row; overflow stays visible so the hint shows. */
+.row .name > span.editing,
+.row.cell .cname.editing {
+  position: relative;
+  flex: 1;
+  overflow: visible;
+}
+input.rename {
+  width: 100%;
+  min-width: 8em;
+  height: 1.7em;
+  padding: 0 6px;
+  margin-inline-start: -6px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 0;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  outline: none;
+}
+.row.cell .cname.editing input.rename {
+  margin: 0;
+  text-align: center;
+}
+input.rename.bad {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+  animation: rename-shake 0.28s;
+}
+.rename-hint {
+  position: absolute;
+  inset-inline-start: -6px;
+  top: calc(100% + 4px);
+  z-index: 5;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--danger);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--shadow-pop);
+}
+@keyframes rename-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+/* Type to select: what's been typed, in a small bubble over the list; it fades after a second. */
+.pane .typesel {
+  position: absolute;
+  inset-inline-end: 16px;
+  bottom: 16px;
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: var(--shadow-pop);
+}
+.pane .typesel.miss {
+  animation: rename-shake 0.28s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input.rename.bad,
+  .pane .typesel.miss {
+    animation: none;
+  }
+}
+
+/* ---------- Columns (design F8) ---------- */
+/* columns.ts sets the grid per pane: Name, then the shown columns at their widths. */
+.cols,
+.row:not(.cell) {
+  grid-template-columns: var(--cols-t, minmax(0, 1fr) 10em 7em);
+}
+.cols > [data-sort] {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cols > [data-sort] .lbl {
+  font-weight: inherit;
+}
+.cols > [data-sort="size"],
+.row .size {
+  text-align: right;
+}
+/* A column's leading edge: drag to widen, double-click for the default width. */
+.cols .col-grip {
+  position: absolute;
+  inset-block: 20%;
+  /* Centered on the 12px gap before the column, so the line sits between the two. */
+  inset-inline-start: -11px;
+  width: 10px;
+  z-index: 1;
+  cursor: col-resize;
+  border-inline-start: 1px solid transparent;
+  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+  opacity: 0;
+}
+.cols:hover .col-grip {
+  opacity: 1;
+}
+.cols > [data-sort] {
+  overflow: visible;
+}
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+/* The columns menu's button before "Name". */
+.cols .col-menu {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  margin-inline-start: -0.45em;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+.cols .col-menu .i {
+  width: 1.15em;
+  height: 1.15em;
+}
+.cols .col-menu:hover,
+.cols .col-menu[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--fg);
+}
+/* On/off menus (the columns menu): ✓ marks what's on, rows aren't tinted like a current choice. */
+#popover.pop-toggles .mi.checked {
+  background: none;
+}
+#popover.pop-toggles .mi.checked.hl {
+  background: var(--hover);
+}
+.pane.no-count .cols .count {
+  display: none;
+}
+.row .date.created {
+  color: var(--faint);
+}
+.row:not(.cell) .date,
+.row:not(.cell) .size {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The extension as a chip at the end of the name (list) or on the tile's corner (grid). */
+.row .name .ext,
+.cell .tile .ext {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--r-sm);
+  background: var(--hover);
+  color: var(--muted);
+  font: 600 var(--fs-xs) / 1.3 var(--mono);
+  letter-spacing: 0.02em;
+}
+.row .name > span:not(.ico):not(.ext):not(.cloud-tag):not(.where) {
+  flex: 0 1 auto;
+}
+.row .name .ext {
+  margin-inline-start: auto;
+}
+.row .name .editing ~ .ext {
+  display: none;
+}
+/* Above the thumbnail (thumbs.ts appends it after the chip), see-through enough to read on any picture. */
+.cell .tile .ext {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 6px;
+  bottom: 6px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.row.sel .name .ext {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+@container (max-width: 560px) {
+  .cols,
+  .row:not(.cell) {
+    grid-template-columns: minmax(0, 1fr) 6.5em;
+  }
+  .cols > [data-sort="modified"],
+  .cols > [data-sort="created"],
+  .row .date {
+    display: none;
+  }
+}
+.pane.drives-page .row:not(.cell),
+.pane.drives-page .cols {
+  grid-template-columns: minmax(0, 1fr) 17em;
+}
+.pane.drives-page .cols > [data-sort="modified"],
+.pane.drives-page .cols > [data-sort="created"] {
+  display: none;
+}
+#toast button {
+  margin-inline-start: 12px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#toast button:hover {
+  background: color-mix(in srgb, var(--bg) 30%, transparent);
+}
+
+/* ---------- Same name already there (design F3, conflict.ts) ---------- */
+#conflict {
+  width: min(420px, 94vw);
+}
+#conflict .ask-form {
+  gap: 12px;
+}
+#conflict .hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#conflict .hd > .i {
+  color: var(--warn);
+}
+#conflict .hd b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#conflict .hd .x {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+#conflict .hd .x:hover {
+  background: var(--hover);
+}
+#conflict .hd .x .i {
+  width: 14px;
+  height: 14px;
+}
+#conflict .cmp {
+  display: grid;
+  gap: 4px;
+}
+#conflict .it {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg2);
+  font-size: var(--fs-sm);
+}
+#conflict .it > .i {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+#conflict .it .wh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+#conflict .it .wh .i {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+#conflict .it .meta {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#conflict .it.new {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+#conflict .tag {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 1px 6px 1px 4px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#conflict .tag .i {
+  width: 11px;
+  height: 11px;
+}
+#conflict .acts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#conflict .act {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 10px 6px 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+#conflict .act:hover {
+  background: var(--hover);
+}
+#conflict .act:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#conflict .act svg {
+  width: 60px;
+  height: 40px;
+  overflow: visible;
+}
+#conflict .act svg * {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#conflict .act .o {
+  color: var(--muted);
+}
+#conflict .act .n {
+  color: var(--accent);
+}
+#conflict .act .o path:first-child {
+  fill: var(--bg2);
+}
+#conflict .act .n path:first-child {
+  fill: var(--accent-soft);
+}
+#conflict .act .gone {
+  opacity: 0.35;
+  stroke-dasharray: 2 2;
+}
+#conflict .act .ar,
+#conflict .act .cut,
+#conflict .act .tr {
+  color: var(--muted);
+}
+#conflict .act .cut {
+  opacity: 0.6;
+}
+#conflict .act .sm {
+  transform-box: fill-box;
+}
+#conflict .act .bad {
+  color: var(--danger);
+  stroke-width: 1.8;
+}
+#conflict .act text.nb {
+  fill: var(--accent);
+  stroke: none;
+  font: 700 9px var(--sans);
+}
+#conflict .act.both {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+#conflict .act.danger span {
+  color: var(--danger);
+}
+#conflict .act.danger {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent);
+}
+#conflict .ft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+#conflict label.all {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--fs-sm);
+  color: var(--fg2);
+}
+#conflict .warn {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  color: var(--danger);
+}
+#conflict .warn .i {
+  width: 12px;
+  height: 12px;
+}
+/* Cut with ⌘X, waiting for ⌘V (design F1). */
+.row.cut {
+  opacity: 0.45;
+}
+/* The drag ghost says what letting go does (design F4): a copy reads differently from a move. */
+#ghost.op-copy {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* ---------- Get info (design F9, info.ts) ---------- */
+#info {
+  width: min(380px, 92vw);
+}
+#info .inf {
+  padding: 14px 16px 16px;
+  display: grid;
+  gap: 12px;
+}
+#info .inf-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#info .inf-h > .i {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+#info .inf-h b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#info .inf-h .x {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+#info .inf-h .x:hover {
+  background: var(--hover);
+}
+#info .inf-b {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+#info .inf-r {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 10px;
+}
+#info .inf-r span {
+  color: var(--muted);
+}
+#info .inf-r b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#info code {
+  font: var(--fs-xs) var(--mono);
+}
+
+/* ---------- Menu row, Windows / Linux (design F13, menubar.ts) ---------- */
+body.has-menubar .tl-space {
+  width: 0;
+}
+#menubar {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+#menubar button {
+  flex: none;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: default;
+}
+#menubar button:hover,
+#menubar button[aria-expanded="true"] {
+  background: var(--hover);
+}
+#menubar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.mi.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+body.has-menubar .omni {
+  min-width: 280px;
 }

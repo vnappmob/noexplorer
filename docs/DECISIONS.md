@@ -1946,3 +1946,98 @@ submenus): a window row brings it forward, a pane's submenu opens a folder in th
 window, "Recent" (the five newest of all windows) opens in the window that was in front (the one that
 sent last), and New Window is always the last action so both menus number alike. A closed window's
 part goes (`forget`, on `Destroyed`).
+
+## ADR-072: Local copies and moves to another disk as jobs
+
+Accepted · 2026-12-14
+
+**Context.** Explorer parity (design F2, docs/EXPLORER-PARITY.md): copying on this computer, and moving
+to another disk, were missing. `move_local` refused other disks, so a drag from an internal disk to an
+external one did nothing useful.
+
+**Decision.** `copy_local` (fileops.rs) runs as an ordinary `Job` (kind `lcopy` / `lmove`), so it gets
+the ring, cancel, pause and the speed limit through `Job::flow`. Each file is written to `name.part`,
+its size checked against the source, its modified time kept, then renamed into place without replacing
+anything (`rename_no_clobber`). A move on the same disk stays a rename. A move to another disk copies
+everything first and only then puts the originals in the Trash (or keeps them, `general.move_originals`
+= "keep", Settings → General). `move_local` hands back the items it can't rename (other disk, a folder
+to merge) in `copy` and the UI sends those to `copy_local`.
+
+**Consequences.** Nothing local is ever deleted or overwritten (ADR-006 holds): a cancelled or failed
+copy leaves the originals and removes its `.part`. Free space isn't checked up front; a full disk
+fails the file being written.
+
+## ADR-073: Asking when a name is taken
+
+Accepted · 2026-12-14
+
+**Context.** Uploads and downloads used to pick `name (n).ext` on their own, local moves refused taken
+names, and remote copies replaced them. The maintainer chose "always ask, Keep both by default" (Q14).
+
+**Decision.** Before any transfer, paste, drop or local copy, the UI lists the destination folder
+(`planFor` in actions.ts) and, if names clash (compared case-insensitively), `conflict.ts` asks:
+Skip, Replace, Keep both, or Merge for a folder, with "All" for the rest. The answer becomes a plan:
+items to send, `names` {source → new name} for Keep both, and items to replace. Replace on this
+computer trashes the old item first (`trash_local`), so it can still be put back; on a remote it says
+it can't be undone. Keep both and duplicates are named `name (2).ext` like Finder and Explorer (was
+`name copy.ext`). `upload`, `download` and `copy_remote` take the `names` map (journaled for resume);
+with a plan, a download merges into folders instead of renaming the top one.
+
+**Consequences.** Only the top level is asked about: files inside a merged folder that already exist
+are still replaced on a remote (an upload) or kept as `name (n).ext` here (a download).
+
+## ADR-074: The system file clipboard
+
+Accepted · 2026-12-14
+
+**Context.** ⌘C / ⌘X / ⌘V on files (F1), both ways with Finder and File Explorer (Q18).
+
+**Decision.** The app keeps its own clipboard (items + the pane's account, bucket and folder) for
+everything, and for files on this computer also writes the system's: NSPasteboard file URLs on macOS,
+CF_HDROP with "Preferred DropEffect" (move for a cut) on Windows, through raw user32 / shell32 calls
+rather than a new crate. On paste the system's change count decides: if it changed since our copy,
+something else was copied (Finder, Explorer) and its files are pasted. Cut works as Finder does: the
+files are dimmed and move on paste; ⌥⌘V moves what was copied. Linux has no common file clipboard
+format among file managers, so it's app-only there.
+
+**Consequences.** A cut in Finder can't be told from a copy (Finder doesn't mark it), so pasting it
+copies; use ⌥⌘V. Cutting across sides copies (an upload or download leaves the originals).
+
+## ADR-075: Undo with the Trash, and drives with no Trash
+
+Accepted · 2026-12-14
+
+**Context.** Undo covered only the last rename, move or duplicate (F11). Windows silently deletes for
+good on drives with no Recycle Bin (Q21: refuse, say why).
+
+**Decision.** Undo keeps 10 steps, with redo. `trash_local` now returns where each item went in the
+Trash, and undoing it calls `restore_trashed`, which moves them back without replacing anything (and
+drops the freedesktop `.trashinfo`). On Windows the Recycle Bin gives no path back, so undo there
+can't restore yet. `trash_local` refuses removable, network and RAM-disk drives (`GetDriveTypeW`)
+before calling the shell, with `FOF_WANTNUKEWARNING` kept as a second guard.
+
+**Consequences.** Undo of a duplicate moves the copies to the Trash. Undo steps live only as long as
+the window.
+
+## ADR-076: Delete Immediately
+
+Accepted · 2026-12-15
+
+**Context.** ADR-006 and ADR-023 kept every local delete recoverable: the only way out was the Trash.
+Finder has Delete Immediately (⌥⌘⌫, or ⌥ in its menus) and File Explorer has Shift+Delete; people who
+know those expect them, and the Trash is slow for big build or cache folders. The maintainer approved
+adding it (2026-12-15), with no setting to hide it.
+
+**Decision.** `trash::delete_local` removes files and folders for good as a background job (`ldelete`,
+progress per item, Stop leaves the rest). Each OS keeps its own habit: ⌥⌘⌫ and ⌥ in the right-click
+menu on macOS, Shift+Delete and Shift in the menu on Windows and Linux; the menu bar's File menu and ⌘K
+have it too. The app always asks first, with Cancel as the default, and there is no undo. The backend
+removes children first and never follows a symlink (the link itself goes). It refuses roots, Home and
+the folders above it, the system's own folders (`/System`, `/usr`, `C:\Windows`… and their insides; the top
+of `/Applications`, `/Users`…), and any folder that holds a sync pair's folder. On a remote the keys do
+what Delete does, which is already for good.
+
+**Consequences.** The invariant "never permanently deletes local files" becomes "only when the user asks
+for it by name and confirms". Every other path out still goes through the Trash. The plain Delete key
+asks too now (2026-12-15), after type-to-select picked a folder and a Backspace meant for the typed
+name trashed it.

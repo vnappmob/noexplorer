@@ -12,7 +12,7 @@
 
 import { invoke } from "./ipc";
 import { openPreview } from "./preview";
-import { KIND_ICON, kindOf, localSrc } from "./files";
+import { fileIcon, kindOf, localSrc } from "./files";
 import { icon } from "./icons";
 import { openMenu, type MenuItem } from "./popover";
 import { emptyStage, lookAt, navKey, needLook, renderTile } from "./gallerynav";
@@ -354,7 +354,7 @@ function picHtml(p: Pane, i: number) {
     undefined;
   return thumb
     ? `<img src="${esc(thumb)}" alt="" draggable="false" />${k === "video" ? `<button type="button" class="stage-play" title="Play" aria-label="Play">${icon("play")}</button>` : ""}`
-    : `<span class="stage-ico">${icon(KIND_ICON[k as keyof typeof KIND_ICON] || "doc")}</span>`;
+    : `<span class="stage-ico">${icon(fileIcon(e.name) || "doc")}</span>`;
 }
 
 /** ▶ on a video in the stage: it plays right there, in its slide (it used to need the preview). A

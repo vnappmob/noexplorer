@@ -718,6 +718,10 @@ async function syncGeneralControls() {
   box("swipe_folders").checked = g.swipe_folders;
   box("swipe_files").checked = g.swipe_files;
   box("keep_in_dock").checked = g.keep_in_dock;
+  box("move_originals").value = g.move_originals === "keep" ? "keep" : "trash";
+  // Windows calls it the Recycle Bin.
+  if (!IS_MAC && navigator.userAgent.includes("Windows"))
+    box("move_originals").querySelector("option")!.textContent = "Move originals to the Recycle Bin";
   // The Dock is macOS's; elsewhere only the tray has these menus.
   $("keep-dock-row").hidden = !IS_MAC;
   $("jump-h").textContent = IS_MAC ? "Dock and tray menus" : "Tray menu";
@@ -749,6 +753,7 @@ async function onGeneralChange(ev: Event) {
       swipe_folders: box("swipe_folders").checked,
       swipe_files: box("swipe_files").checked,
       keep_in_dock: box("keep_in_dock").checked,
+      move_originals: box("move_originals").value === "keep" ? "keep" : "trash",
       jump_menu: {
         windows: box("jump_windows").checked,
         folders: box("jump_folders").checked,

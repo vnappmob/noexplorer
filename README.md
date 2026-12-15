@@ -63,9 +63,9 @@ Nextcloud) over Wi-Fi.
 - **Rename, move, duplicate** (F2, drag onto a folder) with ⌘Z undo; **zip and unzip** (.zip,
   .tar.gz, .7z); **grid view** with thumbnails in four tile sizes and a **gallery view**; **favorites**; a **folder tree** when a side is
   expanded; **Share…** (macOS share sheet).
-- **Safe by design**: the app never permanently deletes or overwrites local files. Downloads that
-  would collide become `name (1).ext`, partial downloads never look complete, and removing local
-  files means **Move to Trash**.
+- **Safe by design**: the app never overwrites local files. Downloads that would collide become
+  `name (1).ext`, partial downloads never look complete, and removing local files means **Move to
+  Trash**, unless you choose **Delete Immediately** (⌥⌘⌫ / Shift+Delete) and confirm it.
 
 ### A remote explorer for your storage
 
@@ -157,13 +157,16 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 |---|---|
 | `Tab` / `←` `→` | Switch pane (Tab also cycles through split remote views) |
 | `↑` `↓` (+`Shift`) | Move or extend the selection |
+| `Home` `End` `PgUp` `PgDn` · `⌥↑` `⌥↓` (+`Shift`) | First · last · a page up or down · first · last |
+| Type a name | Jump to the first file starting with it (accents and case ignored) |
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
 | `Enter` | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
 | `⌘/Ctrl + O` | Open the file in its default app |
 | `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size, `+` `-` zoom, `0` fit; pinch and double-click zoom too) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
-| `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash |
+| `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash (asks first) |
+| `⌥⌘⌫` (macOS) · `Shift+Delete` (Windows, Linux) | Delete immediately, without the Trash (asks first; hold ⌥ / Shift in the right-click menu) |
 | `⌘K` | Command palette: commands, accounts, buckets, places, files |
 | `⌘⇧.` (Ctrl+H) | Show or hide hidden files on this computer (dimmed when shown) |
 | `⌘L` | Type a path |
@@ -179,7 +182,10 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘+` · `⌘−` | Bigger · smaller grid tiles (or pinch on a trackpad) |
 | `⌘N` | New window |
 | `⌘R` · `⌘F` · `⌘,` | Refresh · Filter (↵ searches all subfolders) · Settings |
-| `F2` · `⌘Z` | Rename · undo the last rename / move / duplicate |
+| `F2` (or click the selected name) | Rename in the list (`Tab` goes on to the next file) |
+| `⌘C` · `⌘X` · `⌘V` · `⌥⌘V` | Copy · cut · paste · move here (also with Finder / File Explorer on this computer's files) |
+| `⌘D` · `⌘I` (Windows, Linux: also `Alt+Enter`) · `⌥⌘A` | Duplicate · Get info · select none |
+| `⌘Z` · `⇧⌘Z` (Windows, Linux: also `Ctrl+Y`) | Undo · redo the last 10 renames, moves, duplicates and Trash moves |
 | `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close (`⌘↵` on an account: open it in a new window) |
 | `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; `⇧F10` opens its menu) |
 

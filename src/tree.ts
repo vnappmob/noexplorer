@@ -514,7 +514,7 @@ function folderMenu(p: Pane, r: HTMLElement, x: number, y: number) {
   const name = r.querySelector(".tn")?.textContent ?? path;
   const item: Item = { key: target(p, path), name, size: 0, modified: null, dir: true };
   showFolderMenu(p, item, x, y, above || top, (act) => {
-    if (act === "delete") void load(p, parentOf(p, path));
+    if (act === "delete" || act === "delete-now") void load(p, parentOf(p, path));
   });
   r.classList.add("ctx");
   const m = document.getElementById("ctx")!;

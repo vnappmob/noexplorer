@@ -1,15 +1,56 @@
 // Global keyboard shortcuts. The full table is in README.md — update both together.
 
-import { deleteRemote, openItem, paneAction, transfer, trashLocal } from "./actions";
+import { deleteLocalNow, deleteRemote, openItem, paneAction, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
 import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggleBar } from "./preview";
 import { openSettings, splitView } from "./settings";
 import { copyPath, editPath, openPalette } from "./palette";
-import { renameItem, undo } from "./fileops";
+import { duplicateItems, redo, renameItem, undo } from "./fileops";
+import { cancelCut, copyItems, paste } from "./clipboard";
+import { showInfo } from "./info";
 import { back, forward } from "./history";
 import { zoomStep } from "./zoom";
 import { navKey, stepTile, toggleDetails } from "./gallery";
 import { $, IS_MAC } from "./util";
+import type { Pane } from "./pane";
+
+/** Letters typed in a list jump to the first name that starts with them (design F6). The typed text
+ * resets after a second without keys; accents and case don't count ("anh" finds "Ảnh"). */
+const fold = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+let typed = "";
+let typedAt = 0;
+let typedTimer = 0;
+function typeToSelect(p: Pane, ch: string) {
+  const now = performance.now();
+  typed = now - typedAt > 1000 ? ch : typed + ch;
+  typedAt = now;
+  const q = fold(typed);
+  const i = p.view.findIndex((e) => fold(e.name).startsWith(q));
+  let bubble = p.el.querySelector<HTMLElement>(".typesel");
+  if (!bubble) {
+    bubble = document.createElement("div");
+    bubble.className = "typesel";
+    bubble.setAttribute("aria-hidden", "true");
+    p.el.append(bubble);
+  }
+  bubble.textContent = typed;
+  bubble.classList.toggle("miss", i < 0);
+  bubble.hidden = false;
+  clearTimeout(typedTimer);
+  typedTimer = window.setTimeout(() => (bubble.hidden = true), 1000);
+  if (i >= 0) p.selectIndex(i);
+}
+const typing = () => performance.now() - typedAt < 1000 && typed !== "";
+/** Backspace while typing a name: drop the last letter and select by what's left. */
+function untype(p: Pane) {
+  const rest = typed.slice(0, -1);
+  typed = "";
+  if (rest) return typeToSelect(p, rest);
+  typedAt = 0;
+  const bubble = p.el.querySelector<HTMLElement>(".typesel");
+  if (bubble) bubble.hidden = true;
+}
 import { newWindow } from "./windows";
 import { expand, type Side } from "./tabs";
 import { closesTab, closeTab, cycleTab, nthTab, reopenTab, tabCount } from "./localtabs";
@@ -18,6 +59,7 @@ function onKey(ev: KeyboardEvent) {
   const mod = ev.metaKey || ev.ctrlKey;
   const inInput = ev.target instanceof Element && ev.target.matches("input, select, textarea");
   if (["settings", "ask", "palette", "compare"].some((id) => $<HTMLDialogElement>(id).open)) return;
+  if (document.querySelector("#conflict[open]")) return;
 
   // Preview open: it owns the keyboard.
   if (pv) {
@@ -65,6 +107,23 @@ function onKey(ev: KeyboardEvent) {
     if (ev.key === "F2" && active.selectedItems().length === 1)
       return (ev.preventDefault(), renameItem(active, active.selectedItems()[0]));
     if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) return (ev.preventDefault(), undo());
+    // Redo: ⇧⌘Z everywhere, Ctrl+Y too (the Windows habit; design F0 "also accepted").
+    if (
+      (mod && ev.key.toLowerCase() === "z" && ev.shiftKey) ||
+      (ev.ctrlKey && !ev.metaKey && ev.key.toLowerCase() === "y")
+    )
+      return (ev.preventDefault(), redo());
+    if (mod && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "d" && active.selectedItems().length)
+      return (ev.preventDefault(), duplicateItems(active, active.selectedItems()));
+    // Copy, cut, paste files (design F1); ⌥⌘V pastes as a move. ⌥⌘C stays "copy path" (above).
+    if (mod && !ev.altKey && !ev.shiftKey && (ev.code === "KeyC" || ev.code === "KeyX"))
+      return (ev.preventDefault(), copyItems(active, ev.code === "KeyX"));
+    if (mod && !ev.shiftKey && ev.code === "KeyV") return (ev.preventDefault(), paste(active, ev.altKey));
+    // Get info (design F9): ⌘I, Alt+↵ (the Windows habit).
+    if ((mod && !ev.altKey && !ev.shiftKey && ev.code === "KeyI") || (ev.altKey && !mod && ev.key === "Enter"))
+      return (ev.preventDefault(), showInfo(active));
+    // ⌥⌘A selects nothing (Finder).
+    if (mod && ev.altKey && ev.code === "KeyA") return (ev.preventDefault(), (active.selected.clear(), active.paint()));
   }
   // Back up a level: ⌘[ goes up and restores the folder as it was left (history.ts).
   if (mod && ev.key === "[") return (ev.preventDefault(), back(active));
@@ -102,6 +161,25 @@ function onKey(ev: KeyboardEvent) {
   const p = active;
   const sel = p.selectedItems();
   const i = p.cursor();
+  // Type to select: a letter (or a space while a name is being typed) without ⌘ / Ctrl / ⌥.
+  if (!mod && !ev.altKey && ev.key.length === 1 && (ev.key !== " " || typing()) && !p.isEditing)
+    return (ev.preventDefault(), typeToSelect(p, ev.key));
+  // While a name is being typed, Backspace takes back a letter: it never deletes or goes up.
+  if (ev.key === "Backspace" && !mod && typing() && !p.isEditing) return (ev.preventDefault(), untype(p));
+  // Home / End / PgUp / PgDn on every platform (Mac keyboards: Fn + arrows); ⌥↑ ⌥↓ too, outside the
+  // gallery (which uses them for folders). ⇧ selects the range.
+  const last = p.view.length - 1;
+  const jump =
+    ev.key === "Home" || (ev.altKey && !mod && ev.key === "ArrowUp")
+      ? 0
+      : ev.key === "End" || (ev.altKey && !mod && ev.key === "ArrowDown")
+        ? last
+        : ev.key === "PageUp"
+          ? Math.max(0, i - p.pageSize())
+          : ev.key === "PageDown"
+            ? Math.min(last, (i < 0 ? 0 : i) + p.pageSize())
+            : -1;
+  if (jump >= 0 && last >= 0) return (ev.preventDefault(), p.selectIndex(jump, ev.shiftKey));
   switch (true) {
     case ev.key === "F5" || (mod && ev.key === "Enter"):
       transfer(p, sel);
@@ -144,9 +222,14 @@ function onKey(ev: KeyboardEvent) {
       break;
     // The Mac "delete" key is Backspace: it deletes there (⌘↑ goes up). Elsewhere Backspace goes up,
     // like Explorer, and Delete deletes.
+    // Delete Immediately (ADR-076): ⌥⌘⌫ as in Finder, ⇧Del as in File Explorer. Always asks.
+    case (ev.key === "Backspace" && mod && ev.altKey) || (ev.key === "Delete" && ev.shiftKey):
+      if (p.isRemote) deleteRemote(p);
+      else deleteLocalNow();
+      break;
     case ev.key === "Delete" || (ev.key === "Backspace" && (mod || IS_MAC)):
       if (p.isRemote) deleteRemote(p);
-      else trashLocal();
+      else trashLocal(undefined, true);
       break;
     case ev.key === "Backspace":
       p.up();
@@ -159,7 +242,9 @@ function onKey(ev: KeyboardEvent) {
       if (sel.length === 1 && !sel[0].dir) openItem(p, sel[0]);
       break;
     case ev.key === "Escape":
-      // Esc leaves search results (with nothing selected), else clears the selection.
+      // Esc cancels a cut first (design F1), then leaves search results (with nothing selected),
+      // else clears the selection.
+      if (cancelCut()) break;
       if (p.search && !p.selected.size) p.load();
       p.selected.clear();
       p.paint();

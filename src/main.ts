@@ -13,7 +13,8 @@ import { setupSearch, startSearch } from "./search";
 import { fillThumbs, warmFirstScreen } from "./thumbs";
 import { bindViews, onSelection } from "./gallery";
 import { setupSync, openGhost } from "./sync";
-import { setupFileOps } from "./fileops";
+import { renameItem, setupFileOps } from "./fileops";
+import { bindColumns, setPaneSource } from "./columns";
 import { setupExperimental } from "./experimental";
 import { calcSize, canShare, canShareLink, mkdir, openItem, shareItems, shareLink } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
@@ -23,6 +24,7 @@ import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
 import { setupKeyboard } from "./keyboard";
+import { setupMenubar } from "./menubar";
 import { setupMenu, showMenu } from "./menu";
 import { editPath, setupPalette } from "./palette";
 import { openMenu, setupPopover, type MenuItem } from "./popover";
@@ -32,7 +34,7 @@ import { remoteListed } from "./remotesizes";
 import { setupSpeedTest } from "./speedtest";
 import { setupCompare } from "./compare";
 import { openFolded, paneHooks, type Pane } from "./pane";
-import { local, setActive } from "./panes";
+import { local, remotes, setActive } from "./panes";
 import { bindTab, refreshTree, setupTabs } from "./tabs";
 import { setupLocalTabs } from "./localtabs";
 import {
@@ -126,6 +128,14 @@ paneHooks.created = (p) => {
   bindTab(p);
 };
 
+// Column settings are per pane kind: a change redraws every pane of that kind (columns.ts).
+setPaneSource((kind) => (kind === "local" ? [local] : remotes));
+
+/** Click-to-rename (design F5): armed by a press on the selected item's name, fired 600 ms after the
+ * click unless a double-click (open) or a drag came first. */
+let renameArm: { key: string; x: number; y: number } | null = null;
+let renameTimer = 0;
+
 function bindPane(p: Pane) {
   p.el.addEventListener("mousedown", () => setActive(p));
   p.list.addEventListener("focus", () => setActive(p));
@@ -148,6 +158,22 @@ function bindPane(p: Pane) {
     }
     const i = +row.dataset.i!;
     const key = p.view[i].key;
+    // A second, slower click on the name of the one selected item renames it (Finder, Explorer).
+    clearTimeout(renameTimer);
+    const onName = !!t.closest(".name > span:not(.ico), .cname") && !t.closest(".ico, .where, .cloud-tag");
+    renameArm =
+      ev.button === 0 &&
+      onName &&
+      !ev.metaKey &&
+      !ev.ctrlKey &&
+      !ev.shiftKey &&
+      !ev.altKey &&
+      p.selected.size === 1 &&
+      p.selected.has(key) &&
+      !p.view[i].ghost &&
+      !p.atDrives
+        ? { key, x: ev.clientX, y: ev.clientY }
+        : null;
     if (ev.button === 2) {
       if (!p.selected.has(key)) p.selectIndex(i);
       return;
@@ -181,7 +207,17 @@ function bindPane(p: Pane) {
       );
   });
   p.list.addEventListener("mouseleave", () => clearTimeout(hoverTimer));
+  p.list.addEventListener("click", (ev) => {
+    const arm = renameArm;
+    renameArm = null;
+    if (!arm || ev.detail > 1 || Math.hypot(ev.clientX - arm.x, ev.clientY - arm.y) > 4) return;
+    renameTimer = window.setTimeout(() => {
+      const e = p.view.find((x) => x.key === arm.key);
+      if (e && p.selected.size === 1 && p.selected.has(e.key) && !p.isEditing) void renameItem(p, e);
+    }, 600);
+  });
   p.list.addEventListener("dblclick", (ev) => {
+    clearTimeout(renameTimer);
     const row = (ev.target as HTMLElement).closest<HTMLElement>(".row");
     if (row) p.activate(p.view[+row.dataset.i!]);
   });
@@ -238,16 +274,14 @@ function bindPane(p: Pane) {
     setActive(p);
     showMenu(p, r.left, r.bottom + 6);
   };
-  p.el.querySelectorAll<HTMLElement>(".cols [data-sort]").forEach((s) =>
-    s.addEventListener("click", () => {
-      const by = s.dataset.sort as SortBy;
-      p.sortDir = by === p.sortBy ? -p.sortDir : 1;
-      p.sortBy = by;
-      store.set(`${p.kind}.sortBy`, p.sortBy);
-      store.set(`${p.kind}.sortDir`, p.sortDir > 0 ? "asc" : "desc");
-      p.render();
-    }),
-  );
+  bindColumns(p, (s, dir) => {
+    const by = s as SortBy;
+    p.sortDir = dir ?? (by === p.sortBy ? -p.sortDir : 1);
+    p.sortBy = by;
+    store.set(`${p.kind}.sortBy`, p.sortBy);
+    store.set(`${p.kind}.sortDir`, p.sortDir > 0 ? "asc" : "desc");
+    p.render();
+  });
   p.q(".count").onclick = () => calcSize(p);
 }
 
@@ -343,6 +377,7 @@ async function main() {
   setupFileOps();
   setupSync();
   setupKeyboard();
+  setupMenubar();
   setupWindows();
   // Pick up changes made outside the app; not before the first listing (that one restores the folder).
   window.addEventListener("focus", () => booted && local.load(true));

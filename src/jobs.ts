@@ -32,6 +32,7 @@ export const activeJobCount = () => [...jobs.values()].filter((j) => j.status ==
  * bytes, and nothing moves between panes (no beam). */
 const ITEM_JOBS: Record<string, [doing: string, done: string]> = {
   delete: ["Deleting", "Deleted"],
+  ldelete: ["Deleting", "Deleted"],
   move: ["Moving", "Moved"],
   dup: ["Duplicating", "Duplicated"],
 };
@@ -53,7 +54,12 @@ const ICON: Record<string, string> = {
   zip: "archive",
   unzip: "archive",
   sync: "refresh",
+  lcopy: "copy",
+  lmove: "folder",
+  ldelete: "trash",
 };
+/** Copies and moves on this computer (design F2): both ends are local folders. */
+const isLocalJob = (j: { kind: string }) => j.kind === "lcopy" || j.kind === "lmove" || j.kind === "ldelete";
 const numbersOf = (j: JobView) => {
   if (isItemJob(j)) {
     const [doing, done] = ITEM_JOBS[j.kind];
@@ -187,12 +193,14 @@ const placeHtml = (pl: Place, i: number) => {
 /** A job's route: [from, to] (to may be missing for jobs that work in one place). */
 function route(j: JobView): [Place, Place?] {
   const remote = { account: j.account ?? undefined, bucket: j.bucket ?? undefined, prefix: j.prefix ?? undefined };
+  if (j.kind === "ldelete") return [{ local: j.local_dir ?? "" }];
   if (isItemJob(j)) return [remote];
   if (isInPlace(j)) return [j.account ? remote : { local: j.local_dir ?? "" }];
   if (j.kind === "up") return [{ local: j.src_dir ?? "" }, remote];
   if (j.kind === "down") return [remote, { local: j.local_dir ?? "" }];
   if (j.kind === "backup") return [remote, { local: j.local_dir ?? "" }];
   if (j.kind === "sync") return [{ local: j.local_dir ?? "" }, remote];
+  if (isLocalJob(j)) return [{ local: j.src_dir ?? "" }, { local: j.local_dir ?? "" }];
   return [
     { account: j.src_account ?? undefined, bucket: j.src_bucket ?? undefined, prefix: j.src_dir ?? undefined },
     remote,
@@ -377,6 +385,7 @@ export function noteJobItems(id: string, keys: string[]) {
   if (j && j.status !== "running") {
     // Already over (a quick delete can finish before its id comes back): un-dim right away.
     if (j.kind === "delete") for (const v of remotes) keys.forEach((k) => v.pending.delete(k));
+    if (j.kind === "ldelete") return void (keys.forEach((k) => local.pending.delete(k)), local.load(true));
     return void remotes.forEach((v) => v.render());
   }
   jobItems.set(id, new Set(keys));
@@ -449,7 +458,7 @@ function under(dir: string, cwd: string) {
  * the destination folder or a folder above it (the beam then aims at the row leading into it).
  */
 function placement(j: JobView): { from: Pane; to: Pane; dir: string } | null {
-  if (isItemJob(j) || isInPlace(j) || j.kind === "backup" || j.kind === "sync") return null;
+  if (isItemJob(j) || isInPlace(j) || isLocalJob(j) || j.kind === "backup" || j.kind === "sync") return null;
   let from: Pane | null, to: Pane | null, srcDir: string | null, dstDir: string | null;
   if (j.kind === "up") [from, to, srcDir, dstDir] = [local, viewFor(j.account, j.bucket), j.src_dir, j.prefix];
   else if (j.kind === "down") [from, to, srcDir, dstDir] = [viewFor(j.account, j.bucket), local, j.prefix, j.local_dir];
@@ -555,13 +564,15 @@ function onJob(ev: JobEvent) {
   if (ev.status !== "running") {
     // A finished delete un-dims only its own rows (the refresh below drops the deleted ones).
     if (ev.kind === "delete") for (const v of remotes) jobItems.get(ev.id)?.forEach((k) => v.pending.delete(k));
+    if (ev.kind === "ldelete") jobItems.get(ev.id)?.forEach((k) => local.pending.delete(k));
     jobItems.delete(ev.id);
     // Refresh the views showing the destination. A move changes two folders (source and target),
     // so item jobs refresh every view on that bucket.
     // Our own write: kept listings of the bucket (and of a move's source) may be out of date.
-    if (ev.kind !== "down") dropBucket(ev.account, ev.bucket);
+    if (ev.kind !== "down" && !isLocalJob(ev)) dropBucket(ev.account, ev.bucket);
     if (ev.src_account !== null && ev.src_bucket) dropBucket(ev.src_account, ev.src_bucket);
-    if (ev.kind !== "down")
+    if (isLocalJob(ev)) local.load(true);
+    else if (ev.kind !== "down")
       for (const v of remotes)
         if (v.account === ev.account && v.bucket === ev.bucket && (isItemJob(ev) || ev.prefix.startsWith(v.cwd)))
           v.load(true);
@@ -576,6 +587,8 @@ function onJob(ev: JobEvent) {
       zip: "Compressed",
       unzip: "Extracted",
       sync: "Synced",
+      lcopy: "Copied",
+      lmove: "Moved",
     };
     const verb = ITEM_JOBS[ev.kind]?.[1] ?? verbs[ev.kind];
     if (ev.status === "done") toast(`${verb}: ${ev.label}`);

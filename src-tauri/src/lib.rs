@@ -18,10 +18,12 @@
 //! Plugins: opener, dialog, updater + process (auto-update & relaunch),
 //! single-instance. Launch at login is our own [`autostart`] module (started with `--hidden`).
 
+mod appmenu;
 mod archive;
 mod askpass;
 mod autostart;
 mod azure;
+mod clipboard;
 mod cloud;
 mod compare;
 mod config;
@@ -37,6 +39,7 @@ mod jumpmenu;
 mod local;
 mod oauth;
 mod onedrive;
+mod openwith;
 mod perf;
 mod provider;
 mod proxy;
@@ -105,6 +108,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // The macOS menu bar (appmenu.rs): its clicks go to the window that sent the menu.
+        .on_menu_event(|app, ev| appmenu::on_event(app, ev.id().as_ref()))
         // Local files and previews of providers without presigned URLs stream through nxr://
         // (proxy.rs), answered on the main thread (`proxy::respond`).
         .register_asynchronous_uri_scheme_protocol("nxr", |ctx, request, responder| {
@@ -277,6 +282,15 @@ pub fn run() {
             tls::cert_fingerprint,
             sizes::stop_sizes,
             trash::trash_local,
+            trash::restore_trashed,
+            trash::delete_local,
+            fileops::copy_local,
+            clipboard::clip_files_set,
+            clipboard::clip_files_get,
+            openwith::local_info,
+            openwith::open_with_apps,
+            openwith::open_with,
+            appmenu::set_app_menu,
             local::read_local_text,
             local::mkdir_local,
             local::eject_drive,

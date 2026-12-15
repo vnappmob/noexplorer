@@ -12,9 +12,48 @@ sidebar:
 - Or select files and press <kbd>F5</kbd> (or <kbd>⌘ ↵</kbd>, <kbd>Ctrl ↵</kbd> on Windows and Linux).
 - You can also drop files from Finder or Explorer straight onto the right pane. The left pane opens
   the folder they came from, with them selected, and the upload starts.
-- Dropping files from Finder or Explorer on the left pane **moves** them into the folder it shows
-  (or the folder you drop on). Nothing is replaced: a name that's already taken is skipped with a
-  message. Moves stay on the same disk, and ⌘Z puts them back.
+- Dropping files from Finder or Explorer on the left pane puts them into the folder it shows (or the
+  folder you drop on) the way your system does: on the same disk they **move**, from another disk
+  they're **copied**.
+
+## Copy, cut and paste
+
+<kbd>⌘ C</kbd>, <kbd>⌘ X</kbd> and <kbd>⌘ V</kbd> work on files as they do in Finder and File Explorer
+(<kbd>Ctrl</kbd> on Windows and Linux), also from the **Edit** menu and the right-click menu. Cut files
+are dimmed until you paste them; <kbd>Esc</kbd> cancels a cut. <kbd>⌥ ⌘ V</kbd> (**Move here**) pastes
+what you copied as a move, the way Finder does it. Pasting into another place on this computer copies
+in the background with progress in the ring; pasting from one side to the other uploads or downloads
+(the originals stay where they were). On macOS and Windows, files on this computer go through the
+system's clipboard: copy in Finder or File Explorer and paste in NoExplorer, or the other way round.
+
+## Dragging inside a side
+
+Drag onto a folder in the same pane, a split view or this computer's other tab:
+
+- On the same disk the files **move**; to another disk they're **copied**. The label under the pointer
+  says which ("Move 3 items", "Copy 3 items").
+- Hold <kbd>⌥</kbd> (<kbd>Ctrl</kbd> on Windows) to copy, <kbd>⇧</kbd> to move, whatever the disk.
+  <kbd>⌥</kbd> in the files' own folder duplicates them.
+- Hold the files over a folder for a moment and it opens, so you can drop deeper.
+
+## When a name is taken
+
+When a file with the same name is already there, NoExplorer always asks, showing both files with
+their size and date (the newer one is marked):
+
+- **Skip** leaves that file where it was.
+- **Replace** puts the new one in its place. On this computer the old one goes to the Trash first; on a
+  remote it's gone for good, and the dialog says so.
+- **Keep both** (the default) names the new one `name (2).ext`.
+
+For a folder, **Merge** puts what's inside together with the folder that's there. Tick **All** to give
+the same answer for every name that's taken.
+
+## Moving to another disk
+
+Moving to another disk copies first, checks every file arrived whole, then moves the originals to the
+Trash, so a cable pulled half way loses nothing. **Settings → General → Moving to another disk** can keep
+the originals instead.
 
 Folders keep their structure. Six files move at a time, and big files go up in parallel parts.
 
@@ -30,13 +69,32 @@ Each running transfer has a pause button in the transfer list (and **Pause all**
 
 ## Rename, move and duplicate
 
-<kbd>F2</kbd> renames the selected file or folder. The right-click menu has **Move to…** and **Duplicate**, and dragging onto a folder in the same pane moves there. On a remote, **Move to…** shows the bucket's folders as a tree: folders you've opened before appear at once, and opening or picking one that hasn't been listed yet loads its subfolders right away (←/→ close and open, ↵ moves, **New folder** creates one in the picked folder; you can also type a path). <kbd>⌘ Z</kbd> undoes the last one. It works on this computer and on remotes, and never replaces a file that's already there.
+<kbd>F2</kbd> (or a click on the name of the selected file) renames it in the list: the name without its
+extension is selected, <kbd>↵</kbd> keeps it, <kbd>Esc</kbd> cancels and <kbd>Tab</kbd> goes on to the next
+file. Names can't contain `/ \ : * ? " < > |`, and changing the extension asks first. **New folder**
+starts as "New folder", ready to be renamed. The right-click menu has **Move to…** and **Duplicate**, and dragging onto a folder in the same pane moves there. On a remote, **Move to…** shows the bucket's folders as a tree: folders you've opened before appear at once, and opening or picking one that hasn't been listed yet loads its subfolders right away (←/→ close and open, ↵ moves, **New folder** creates one in the picked folder; you can also type a path). <kbd>⌘ Z</kbd> undoes the last one, up to 10 steps, Move to Trash included (the files come back from the
+Trash); <kbd>⇧ ⌘ Z</kbd> redoes. The message after each one has an **Undo** button too. It works on this
+computer and on remotes.
+
+## Get info and Open with
+
+<kbd>⌘ I</kbd> (<kbd>Alt ↵</kbd> on Windows and Linux) shows where a file is, its size (a folder is counted),
+when it was created, changed and last opened, and its permissions. With several files selected it adds them
+up. **Open with…** in the right-click menu lists the apps that can open the file on macOS; on Windows and
+Linux it opens the system's own chooser. A remote file is downloaded first.
 
 ## Your local files are safe
 
 - Downloads never overwrite: if a file exists, the new one becomes `name (1).ext`.
 - An unfinished download never looks finished: it's written to a temporary file first.
-- Removing a local file moves it to the Trash or Recycle Bin, where you can put it back.
+- Removing a local file moves it to the Trash or Recycle Bin, where you can put it back. A drive with
+  no Recycle Bin (a USB stick or a network drive on Windows) refuses, and says why, instead of deleting.
+- The Delete key asks before it moves anything to the Trash (Cancel is the default). While you're typing a
+  name to jump to it, Backspace only takes back a letter.
+- **Delete Immediately** (<kbd>⌥ ⌘ ⌫</kbd> on macOS, <kbd>Shift Delete</kbd> on Windows and Linux, or hold
+  <kbd>⌥</kbd> / <kbd>Shift</kbd> in the right-click menu) removes files and folders for good, without the Trash.
+  It always asks first and can't be undone. It never follows a link into another folder, and refuses system
+  folders, your home folder and folders that hold a sync pair.
 
 ## Several accounts at once
 

@@ -1,36 +1,214 @@
-//! Move to Trash for the local pane (ADR-023). The app still never deletes local files for good
-//! (ADR-006): everything goes where the OS file manager can put it back.
+//! Move to Trash for the local pane (ADR-023): everything goes where the OS file manager can put it
+//! back. The one exception is `delete_local`, Delete Immediately (⌥⌘⌫ / ⇧Del, ADR-076), which only
+//! runs after the user confirmed it in the app.
 //!
 //! - macOS: `NSFileManager trashItemAtURL` (Finder's "Put Back" works).
-//! - Windows: `SHFileOperationW` with `FOF_ALLOWUNDO`; if an item can't be recycled (too big, a
-//!   drive without a Recycle Bin) Windows asks before deleting it (`FOF_WANTNUKEWARNING`).
+//! - Windows: `SHFileOperationW` with `FOF_ALLOWUNDO`. Items on drives without a Recycle Bin
+//!   (removable, network, optical) are refused before Windows sees them (design Q21: never offer a
+//!   permanent delete); `FOF_WANTNUKEWARNING` stays as a second guard, so Windows asks rather than
+//!   deleting anything it can't recycle.
 //! - Linux & other unix: the freedesktop.org Trash spec (home trash, or `$topdir/.Trash-$uid` on
 //!   other filesystems), so GNOME Files / Dolphin show and restore the items.
 
 use std::path::{Path, PathBuf};
 
-/// Moves local files/folders to the Trash. Returns how many were moved.
+use crate::fileops::OpResult;
+use crate::util::file_name;
+
+/// Moves local files/folders to the Trash, going on past items that fail. `done` pairs each path with
+/// where it went in the Trash ("" when the OS doesn't say: Windows), so ⌘Z can put it back.
 #[tauri::command]
-pub async fn trash_local(paths: Vec<String>) -> Result<usize, String> {
+pub async fn trash_local(paths: Vec<String>) -> Result<OpResult, String> {
     tokio::task::spawn_blocking(move || {
-        let mut n = 0;
-        for p in &paths {
-            let path = PathBuf::from(p);
-            guard(&path)?;
-            trash(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            n += 1;
+        let mut r = OpResult::default();
+        for p in paths {
+            let path = PathBuf::from(&p);
+            match guard(&path).and_then(|_| trash(&path)) {
+                Ok(at) => r.done.push([p, at.map(|a| a.to_string_lossy().into_owned()).unwrap_or_default()]),
+                Err(e) => r.errors.push(format!("{}: {e}", file_name(&p.replace('\\', "/")))),
+            }
         }
-        Ok(n)
+        r
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+/// Delete Immediately (ADR-076): removes local files and folders for good, as a background job
+/// (`ldelete`, progress per file, Stop leaves the rest). The UI always asks first. Never follows a
+/// symlink (the link itself goes), and refuses what `guard` refuses plus system folders and folders
+/// holding a sync pair.
+#[tauri::command]
+pub async fn delete_local(app: tauri::AppHandle, paths: Vec<String>) -> Result<String, String> {
+    use std::sync::atomic::Ordering::Relaxed;
+    let label = crate::util::job_label(paths.iter().map(|p| file_name(&p.replace('\\', "/"))).collect());
+    let job = crate::jobs::Job::new(&app, "ldelete", label, "", "", "");
+    let parent = paths.first().and_then(|p| Path::new(p).parent()).map(|d| d.to_string_lossy().into_owned());
+    *job.local_dir.lock().unwrap() = parent.clone();
+    *job.src_dir.lock().unwrap() = parent;
+    let id = job.id.clone();
+    let j = job.clone();
+    job.spawn(app, async move {
+        let pairs: Vec<PathBuf> = crate::sync::pairs().into_iter().map(|p| PathBuf::from(p.local)).collect();
+        let mut roots = vec![];
+        for p in &paths {
+            let path = PathBuf::from(p);
+            match guard(&path).and_then(|_| guard_delete(&path, &pairs)) {
+                Ok(()) => roots.push(path),
+                Err(e) => j.fail(&file_name(&p.replace('\\', "/")), e),
+            }
+        }
+        // Count first, so the ring shows how far along it is.
+        let items = {
+            let roots = roots.clone();
+            tokio::task::spawn_blocking(move || roots.iter().map(|r| count(r)).sum::<u64>()).await.unwrap_or(0)
+        };
+        j.files_total.store(items, Relaxed);
+        for root in roots {
+            if j.cancelled() {
+                break;
+            }
+            let jj = j.clone();
+            let r = root.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                remove(&r, &|| jj.cancelled(), &|| {
+                    jj.files_done.fetch_add(1, Relaxed);
+                })
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            if let Err(e) = res
+                && !j.cancelled()
+            {
+                j.fail(&file_name(&root.to_string_lossy().replace('\\', "/")), e);
+            }
+        }
+    });
+    Ok(id)
+}
+
+/// What Delete Immediately refuses beyond `guard`: the system's own folders and anything holding a
+/// sync pair's folder (its versions vault and base live with it).
+fn guard_delete(p: &Path, pairs: &[PathBuf]) -> Result<(), String> {
+    #[cfg(windows)]
+    const SYSTEM: &[&str] =
+        &["C:\\Windows", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\ProgramData", "C:\\Users"];
+    #[cfg(not(windows))]
+    const SYSTEM: &[&str] = &[
+        "/System",
+        "/Library",
+        "/Applications",
+        "/Users",
+        "/Volumes",
+        "/private",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/etc",
+        "/var",
+        "/opt",
+        "/home",
+        "/root",
+        "/boot",
+        "/dev",
+        "/proc",
+        "/sys",
+        "/lib",
+        "/lib64",
+        "/mnt",
+        "/media",
+        "/run",
+        "/srv",
+    ];
+    let sys = |s: &&str| {
+        let s = Path::new(s);
+        p == s || (p.starts_with(s) && ["System", "usr", "bin", "sbin", "Windows"].iter().any(|n| s.ends_with(n)))
+    };
+    if SYSTEM.iter().any(sys) {
+        return Err("a system folder can't be deleted".into());
+    }
+    if pairs.iter().any(|l| l.starts_with(p)) {
+        return Err("it holds a sync pair's folder: remove the pair first".into());
+    }
+    Ok(())
+}
+
+/// Items under `p`, itself included (a symlink counts as one).
+fn count(p: &Path) -> u64 {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.is_dir() => {
+            1 + std::fs::read_dir(p).map(|rd| rd.flatten().map(|e| count(&e.path())).sum()).unwrap_or(0)
+        }
+        Ok(_) => 1,
+        Err(_) => 0,
+    }
+}
+
+/// Removes `p` for good, children first, never through a symlink. Stops early when `stop` says so.
+fn remove(p: &Path, stop: &dyn Fn() -> bool, tick: &dyn Fn()) -> Result<(), String> {
+    let m = std::fs::symlink_metadata(p).map_err(|e| e.to_string())?;
+    if m.is_dir() {
+        for e in std::fs::read_dir(p).map_err(|e| e.to_string())?.flatten() {
+            if stop() {
+                return Ok(());
+            }
+            remove(&e.path(), stop, tick)?;
+        }
+        std::fs::remove_dir(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    } else {
+        std::fs::remove_file(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    tick();
+    Ok(())
+}
+
+/// ⌘Z after Move to Trash: `pairs` are `[original, in the Trash]` from `trash_local`. Never replaces
+/// anything at the original place; an item no longer in the Trash is reported, not guessed.
+#[tauri::command]
+pub async fn restore_trashed(pairs: Vec<[String; 2]>) -> OpResult {
+    tokio::task::spawn_blocking(move || {
+        let mut r = OpResult::default();
+        for [orig, at] in pairs {
+            let name = file_name(&orig.replace('\\', "/"));
+            let res = if at.is_empty() {
+                Err("put it back from the Recycle Bin".to_string())
+            } else if std::fs::symlink_metadata(&at).is_err() {
+                Err("no longer in the Trash".to_string())
+            } else {
+                crate::fileops::rename_no_clobber(Path::new(&at), Path::new(&orig))
+            };
+            match res {
+                Ok(()) => {
+                    forget_info(Path::new(&at));
+                    r.done.push([at, orig]);
+                }
+                Err(e) => r.errors.push(format!("{name}: {e}")),
+            }
+        }
+        r
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// freedesktop: the restored item's `.trashinfo` goes too, or file managers list a ghost.
+fn forget_info(at: &Path) {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let (Some(files), Some(name)) = (at.parent(), at.file_name())
+        && files.file_name().is_some_and(|f| f == "files")
+        && let Some(trash) = files.parent()
+    {
+        let _ = std::fs::remove_file(trash.join("info").join(format!("{}.trashinfo", name.to_string_lossy())));
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    let _ = at;
 }
 
 /// Moves one local file to the Trash (sync.rs: a file replaced or deleted by a sync run).
 #[cfg_attr(test, allow(dead_code))]
 pub(crate) fn to_trash(p: &Path) -> Result<(), String> {
     guard(p)?;
-    trash(p)
+    trash(p).map(|_| ())
 }
 
 /// Refuses paths that are never a sensible thing to trash from a file list.
@@ -50,19 +228,35 @@ fn guard(p: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Moves `p` to the Trash; returns where it went, when the OS says.
 #[cfg(target_os = "macos")]
-fn trash(p: &Path) -> Result<(), String> {
+fn trash(p: &Path) -> Result<Option<PathBuf>, String> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let url = NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
+    let mut out = None;
     NSFileManager::defaultManager()
-        .trashItemAtURL_resultingItemURL_error(&url, None)
-        .map_err(|e| e.localizedDescription().to_string())
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut out))
+        .map_err(|e| e.localizedDescription().to_string())?;
+    Ok(out.and_then(|u| u.path()).map(|s| PathBuf::from(s.to_string())))
 }
 
 #[cfg(windows)]
-fn trash(p: &Path) -> Result<(), String> {
+fn trash(p: &Path) -> Result<Option<PathBuf>, String> {
     use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetDriveTypeW(root: *const u16) -> u32;
+    }
+    // Removable, network and optical drives have no Recycle Bin: refuse (design Q21).
+    if let Some(std::path::Component::Prefix(pre)) = p.components().next() {
+        let mut root: Vec<u16> = std::path::Path::new(pre.as_os_str()).join("\\").as_os_str().encode_wide().collect();
+        root.push(0);
+        if matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 4 | 5) {
+            return Err("This drive has no Recycle Bin, so it wasn’t deleted".into());
+        }
+    }
 
     // shellapi.h; natural alignment on 64-bit Windows.
     #[repr(C)]
@@ -106,12 +300,12 @@ fn trash(p: &Path) -> Result<(), String> {
     if op.f_any_operations_aborted != 0 {
         return Err("Cancelled".into());
     }
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn trash(p: &Path) -> Result<(), String> {
-    freedesktop::trash(p).map_err(|e| e.to_string())
+fn trash(p: &Path) -> Result<Option<PathBuf>, String> {
+    freedesktop::trash(p).map(Some).map_err(|e| e.to_string())
 }
 
 /// The freedesktop.org Trash specification 1.0.
@@ -121,7 +315,7 @@ mod freedesktop {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::path::{Path, PathBuf};
 
-    pub fn trash(p: &Path) -> io::Result<()> {
+    pub fn trash(p: &Path) -> io::Result<PathBuf> {
         let p = std::path::absolute(p)?;
         let dev = std::fs::symlink_metadata(&p)?.dev();
         let data_home = std::env::var_os("XDG_DATA_HOME")
@@ -157,7 +351,8 @@ mod freedesktop {
                 let _ = std::fs::remove_file(&info_path);
                 continue;
             }
-            return std::fs::rename(&p, files.join(&candidate)).inspect_err(|_| {
+            let at = files.join(&candidate);
+            return std::fs::rename(&p, &at).map(|_| at).inspect_err(|_| {
                 let _ = std::fs::remove_file(&info_path);
             });
         }
@@ -260,6 +455,40 @@ mod tests {
         assert!(guard(Path::new("/definitely/not/here.txt")).is_err());
     }
 
+    #[test]
+    fn delete_removes_for_good_without_following_links() {
+        let root = std::env::temp_dir().join(format!("noexplorer-del-{}", uuid::Uuid::new_v4()));
+        let keep = std::env::temp_dir().join(format!("noexplorer-keep-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::fs::create_dir_all(&keep).unwrap();
+        std::fs::write(root.join("a/b/f.txt"), "x").unwrap();
+        std::fs::write(keep.join("k.txt"), "k").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&keep, root.join("a/link")).unwrap();
+        let n = std::cell::Cell::new(0);
+        assert!(count(&root) >= 4);
+        remove(&root, &|| false, &|| n.set(n.get() + 1)).unwrap();
+        assert!(!root.exists());
+        assert!(keep.join("k.txt").exists(), "a symlink's target stays");
+        assert_eq!(n.get() as u64, if cfg!(unix) { 5 } else { 4 });
+        std::fs::remove_dir_all(&keep).unwrap();
+    }
+
+    #[test]
+    fn delete_refuses_system_folders_and_sync_pairs() {
+        let pairs = [PathBuf::from("/tmp/pair/here")];
+        #[cfg(not(windows))]
+        {
+            assert!(guard_delete(Path::new("/Users"), &pairs).is_err());
+            assert!(guard_delete(Path::new("/System/Library/x"), &pairs).is_err());
+            assert!(guard_delete(Path::new("/usr/local/bin/tool"), &pairs).is_err());
+            assert!(guard_delete(Path::new("/tmp/pair"), &pairs).is_err());
+            assert!(guard_delete(Path::new("/tmp/pair/here/file.txt"), &pairs).is_ok());
+            assert!(guard_delete(Path::new("/Applications/Some.app"), &pairs).is_ok());
+            assert!(guard_delete(Path::new("/Users/someone/Desktop/x"), &pairs).is_ok());
+        }
+    }
+
     /// Moves a real temp file to the user's Trash: `cargo test trash_roundtrip -- --ignored`.
     #[test]
     #[ignore]
@@ -267,7 +496,14 @@ mod tests {
         let f = std::env::temp_dir().join(format!("noexplorer-trash-test-{}.txt", uuid::Uuid::new_v4()));
         std::fs::write(&f, "noexplorer").unwrap();
         guard(&f).unwrap();
-        trash(&f).unwrap();
-        assert!(!f.exists());
+        let at = trash(&f).unwrap().expect("the OS says where it went");
+        assert!(!f.exists() && at.exists());
+        let r = tauri::async_runtime::block_on(restore_trashed(vec![[
+            f.to_string_lossy().into_owned(),
+            at.to_string_lossy().into_owned(),
+        ]]));
+        assert_eq!(r.done.len(), 1, "{:?}", r.errors);
+        assert!(f.exists());
+        std::fs::remove_file(&f).unwrap();
     }
 }

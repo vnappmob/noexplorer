@@ -1,10 +1,11 @@
 // One file list (local or remote): navigation, listing, sorting, filtering, selection, rendering.
 // A Pane knows nothing about transfers/preview; it calls `paneHooks` for those (wired in main.ts).
 
+import { applyColumns, colPrefs, shownCols, splitExt, type ColKey } from "./columns";
 import { invoke } from "./ipc";
 import { mark, watchScroll } from "./perf";
 import { cachedOrDisk, list as listRemote, prefetch, sigOf } from "./listcache";
-import { driveIcon, driveSpace, isMedia, KIND_ICON, kindOf, placeOf } from "./files";
+import { driveIcon, driveSpace, fileIcon, isMedia, kindOf, placeOf } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
@@ -119,6 +120,9 @@ export type Notice = { kind: "connecting" } | { kind: "error"; msg: string };
 
 /** A listing slower than this gets the loading bar; faster ones would only flicker. */
 const BUSY_AFTER = 150;
+
+/** Items cut with ⌘X (clipboard.ts): dimmed in every pane until pasted or Esc (design F1). */
+export const cutKeys = new Set<string>();
 
 export class Pane {
   readonly el: HTMLElement;
@@ -527,6 +531,7 @@ export class Pane {
     const hidden = new Set(l.hidden);
     for (const e of this.entries) {
       if (hidden.has(e.key)) e.hidden = true;
+      if (l.created?.[e.key]) e.created = l.created[e.key];
       if (l.cloud[e.key]) ((e.cloud = l.cloud[e.key]), cloudMounts.set(normPath(e.key), e.cloud));
       if (online.has(e.key)) e.online = true;
     }
@@ -560,8 +565,6 @@ export class Pane {
     const disks = this.drives.map((d) => ({ name: d.name, path: d.path, icon: driveIcon(d) }));
     const at = [...cloud, ...disks].filter((d) => under(d.path)).sort((a, b) => b.path.length - a.path.length)[0];
     this.el.classList.toggle("drives-page", this.atDrives);
-    const sizeHead = this.q(".cols [data-sort=size]");
-    if (sizeHead) sizeHead.textContent = this.atDrives ? "Space" : "Size";
     this.drive =
       this.cwd === DRIVES
         ? { name: "This PC", path: DRIVES, icon: "drive" }
@@ -754,6 +757,7 @@ export class Pane {
       let r = 0;
       if (sortBy === "size") r = a.size - b.size;
       else if (sortBy === "modified") r = (a.modified ?? 0) - (b.modified ?? 0);
+      else if (sortBy === "created") r = (a.created ?? 0) - (b.created ?? 0);
       if (r === 0) r = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
       return r * sortDir;
     });
@@ -778,8 +782,10 @@ export class Pane {
     this.hiddenByGallery = this.isGallery ? this.entries.filter((e) => !e.dir && !isMedia(e)).length : 0;
     const { sortBy, sortDir } = this;
     this.order(this.view);
-    this.el.querySelectorAll<HTMLElement>(".cols span").forEach((s) => {
-      s.className = s.dataset.sort === sortBy ? (sortDir > 0 ? "asc" : "desc") : "";
+    applyColumns(this);
+    this.el.querySelectorAll<HTMLElement>(".cols [data-sort]").forEach((s) => {
+      s.classList.toggle("asc", s.dataset.sort === sortBy && sortDir > 0);
+      s.classList.toggle("desc", s.dataset.sort === sortBy && sortDir < 0);
     });
 
     this.rowsEl = null;
@@ -881,10 +887,17 @@ export class Pane {
               ? "Stopped counting at a very large number of files: at least this much. Σ counts everything."
               : "Some folders inside were skipped. Click Σ to include them."
             : "";
-    return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}>
-      <span class="name">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[kindOf(e.name)])}<span>${esc(e.name)}</span>${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
-      <span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>
-      <span class="date">${fmtDate(e.modified)}</span>
+    const [stem, ext] = colPrefs(this.kind).ext ? splitExt(e.name, e.dir) : [e.name, ""];
+    const cells: Record<ColKey, string> = {
+      modified: `<span class="date">${fmtDate(e.modified)}</span>`,
+      created: `<span class="date created">${fmtDate(e.created ?? null)}</span>`,
+      size: `<span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>`,
+    };
+    return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${cutKeys.has(e.key) ? " cut" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${ext ? ` title="${esc(e.name)}"` : ""}>
+      <span class="name">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : fileIcon(e.name))}<span>${esc(stem)}</span>${ext ? `<span class="ext">${esc(ext)}</span>` : ""}${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
+      ${shownCols(this)
+        .map((k) => cells[k])
+        .join("")}
     </div>`;
   }
 
@@ -893,9 +906,10 @@ export class Pane {
     const e = this.view[i];
     const k = e.dir ? "" : kindOf(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
-    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
-      <span class="tile">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : KIND_ICON[k])}</span>
-      <span class="cname" title="${esc(e.name)}">${esc(e.name)}</span>
+    const [stem, ext] = colPrefs(this.kind).ext && !this.isGallery ? splitExt(e.name, e.dir) : [e.name, ""];
+    return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${cutKeys.has(e.key) ? " cut" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
+      <span class="tile">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : fileIcon(e.name))}${ext && !this.isGallery ? `<span class="ext">${esc(ext)}</span>` : ""}</span>
+      <span class="cname" title="${esc(e.name)}">${esc(stem)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>
     </div>`;
   }
@@ -937,6 +951,7 @@ export class Pane {
     let html = "";
     for (let i = a; i < b; i++) html += this.cellHtml(i);
     box.innerHTML = html;
+    this.placeEditor();
     paneHooks.drawn(this);
   }
 
@@ -977,6 +992,7 @@ export class Pane {
     let html = "";
     for (let i = a; i < b; i++) html += this.cellHtml(i);
     box.innerHTML = html;
+    this.placeEditor();
     paneHooks.drawn(this);
   }
 
@@ -1005,6 +1021,7 @@ export class Pane {
     let html = "";
     for (let i = a; i < b; i++) html += this.rowHtml(i);
     box.innerHTML = html;
+    this.placeEditor();
   }
 
   /** The view indexes on screen now and the one in the middle, without touching layout (thumbs.ts
@@ -1188,6 +1205,107 @@ export class Pane {
   /** Index of the first selected row in `view`, or -1. */
   cursor() {
     return this.view.findIndex((e) => this.selected.has(e.key));
+  }
+
+  /** Rows (grid: tiles) that fit on one screen: PgUp / PgDn step this far (F6). */
+  pageSize() {
+    const rows = Math.max(1, Math.floor(this.list.clientHeight / (this.rowH || 36)) - 1);
+    return rows * (this.isGrid ? this.cols : 1);
+  }
+
+  /** The name being edited in place (F5). It lives on its row: redraws of the virtualized list put
+   * the same input back, so typing survives scrolling. */
+  private editing: { key: string; input: HTMLInputElement; hint: HTMLElement } | null = null;
+
+  get isEditing() {
+    return !!this.editing;
+  }
+
+  /**
+   * Edits `e`'s name in its row: the name without its extension is selected, as in Finder. Resolves
+   * with the new name (↵, Tab or a click elsewhere) and whether Tab asked for the next row, or null
+   * (Esc, or the name didn't change). `check` returns a message to show under the box when a name
+   * can't be used, and the box stays open.
+   */
+  editName(e: Item, check: (name: string) => string): Promise<{ name: string; next: boolean } | null> {
+    this.editing?.input.blur();
+    const i = this.view.indexOf(e);
+    if (i < 0) return Promise.resolve(null);
+    this.selectIndex(i);
+    const input = document.createElement("input");
+    input.className = "rename";
+    input.value = e.name;
+    input.spellcheck = false;
+    input.setAttribute("aria-label", `Rename ${e.name}`);
+    const hint = document.createElement("span");
+    hint.className = "rename-hint";
+    hint.hidden = true;
+    this.editing = { key: e.key, input, hint };
+    this.placeEditor();
+    input.focus({ preventScroll: true });
+    const dot = e.dir ? -1 : e.name.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : e.name.length);
+    return new Promise((resolve) => {
+      let closed = false;
+      const close = (v: { name: string; next: boolean } | null) => {
+        if (closed) return;
+        closed = true;
+        this.editing = null;
+        hint.remove();
+        input.remove();
+        this.drawRows(true);
+        this.list.focus({ preventScroll: true });
+        resolve(v && v.name !== e.name ? v : null);
+      };
+      const commit = (next: boolean) => {
+        const name = input.value.trim();
+        const why = name === e.name ? "" : check(name);
+        if (!why) return close({ name, next });
+        hint.textContent = why;
+        hint.hidden = false;
+        input.classList.remove("bad");
+        void input.offsetWidth; // restart the shake
+        input.classList.add("bad");
+        input.focus();
+      };
+      input.addEventListener("keydown", (ev) => {
+        ev.stopPropagation(); // the list's keys (type to select, Delete…) stay out of the box
+        if (ev.key === "Enter") (ev.preventDefault(), commit(false));
+        else if (ev.key === "Tab") (ev.preventDefault(), commit(true));
+        else if (ev.key === "Escape") (ev.preventDefault(), close(null));
+      });
+      input.addEventListener("input", () => ((hint.hidden = true), input.classList.remove("bad")));
+      input.addEventListener("mousedown", (ev) => ev.stopPropagation());
+      input.addEventListener("dblclick", (ev) => ev.stopPropagation());
+      // A click elsewhere confirms (Finder). A redraw moving the box around blurs it too: only a
+      // blur that leaves it out of focus while still on screen counts.
+      input.addEventListener("blur", () =>
+        setTimeout(() => {
+          if (!closed && input.isConnected && document.activeElement !== input) {
+            const name = input.value.trim();
+            if (name === e.name || !check(name)) close({ name, next: false });
+            else close(null);
+          }
+        }, 0),
+      );
+    });
+  }
+
+  /** Puts the name editor back on its row after the rows were redrawn. */
+  private placeEditor() {
+    const ed = this.editing;
+    if (!ed) return;
+    const i = this.view.findIndex((x) => x.key === ed.key);
+    const row = i >= 0 ? this.list.querySelector<HTMLElement>(`.row[data-i="${i}"]`) : null;
+    if (!row) return;
+    const text = row.querySelector<HTMLElement>(".name > span:not(.ico)") ?? row.querySelector<HTMLElement>(".cname");
+    if (!text || text.contains(ed.input)) return;
+    const had = document.activeElement === ed.input;
+    text.textContent = "";
+    text.classList.add("editing");
+    text.append(ed.input, ed.hint);
+    if (had || !document.activeElement || document.activeElement === document.body)
+      ed.input.focus({ preventScroll: true });
   }
 
   /** Enter / double-click: open folders here, hand files to the app. */

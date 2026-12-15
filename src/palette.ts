@@ -2,6 +2,8 @@
 // both panes' current folders. Entries are built fresh each time it opens, so they always reflect
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
+import { clipCount } from "./clipboard";
+import { redo, undo, undoLabel } from "./fileops";
 import { stepTile, VIEW_KEYS } from "./gallery";
 import { expand, expandedSide } from "./tabs";
 import { newWindow } from "./windows";
@@ -12,7 +14,19 @@ import { openSync, syncNow, syncPairs } from "./sync";
 import { canManagePolicy, openPolicy } from "./policy";
 import { favorites, openFavorite } from "./favorites";
 import { invoke } from "./ipc";
-import { calcSize, deleteRemote, mkdir, paneAction, remoteName, transfer, trashLocal, TRASH_LABEL } from "./actions";
+import {
+  calcSize,
+  DELETE_NOW_KEY,
+  DELETE_NOW_LABEL,
+  deleteLocalNow,
+  deleteRemote,
+  mkdir,
+  paneAction,
+  remoteName,
+  transfer,
+  trashLocal,
+  TRASH_LABEL,
+} from "./actions";
 import { describeAccount } from "./providers";
 import { accountColorVars, providerIcon } from "./colors";
 import { openCompare } from "./compare";
@@ -57,6 +71,7 @@ function build(): Entry[] {
     cmd(`Preview “${sel[0].name}”`, "eye", () => paneAction(active, "preview"), "Space");
   if (remote.selectedItems().length) cmd(`Delete selection from ${remoteName()}`, "trash", () => deleteRemote(), "⌘⌫");
   if (local.selectedItems().length) cmd(TRASH_LABEL, "trash", () => trashLocal(), "⌘⌫");
+  if (local.selectedItems().length) cmd(DELETE_NOW_LABEL, "trash", () => deleteLocalNow(), DELETE_NOW_KEY);
   if (sel.length && canArchive(active)) {
     cmd("Compress selection to .zip", "archive", () => paneAction(active, "zip"));
     cmd("Compress selection to .tar.gz", "archive", () => paneAction(active, "tgz"));
@@ -64,6 +79,22 @@ function build(): Entry[] {
       cmd(`Extract “${sel[0].name}” here`, "archive", () => paneAction(active, "extract"));
   }
   cmd("New folder", "folderPlus", () => mkdir(active));
+  if (sel.length) {
+    cmd("Copy", "copy", () => paneAction(active, "copy"), "⌘C");
+    cmd("Cut", "copy", () => paneAction(active, "cut"), "⌘X");
+  }
+  if (clipCount()) {
+    cmd(
+      `Paste ${clipCount() === 1 ? "1 item" : `${clipCount()} items`}`,
+      "copy",
+      () => paneAction(active, "paste"),
+      "⌘V",
+    );
+    cmd("Move here (paste as move)", "folder", () => paneAction(active, "paste-move"), "⌥⌘V");
+  }
+  cmd("Get info", "info", () => paneAction(active, "info"), "⌘I");
+  if (undoLabel()) cmd(`Undo ${undoLabel()}`, "history", () => undo(), "⌘Z");
+  if (undoLabel(true)) cmd(`Redo ${undoLabel(true)}`, "history", () => redo(), "⇧⌘Z");
   for (const [m, label, ic] of [
     ["list", "View as List", "list"],
     ["grid", "View as Grid", "grid"],

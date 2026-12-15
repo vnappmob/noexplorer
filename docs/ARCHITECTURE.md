@@ -58,7 +58,10 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `local.rs` | Local disk (left pane) | `list_local` (+ crumbs and Places roots; tells `sizes` which private folders were opened), `local_size`, `read_local_text`, `mkdir_local`, `eject_drive`, `open_local`, `reveal`; `drives()` lists disks with their kind and space |
 | `scan.rs` | Folder-size engine | Parallel scanner (`scan`, `Totals`, `Sink`), macOS `getattrlistbulk` fast path, generic `read_dir` (ADR-022) |
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
-| `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023) |
+| `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023); `restore_trashed` puts items back for undo (ADR-075) |
+| `clipboard.rs` | System file clipboard | `clip_files_set` / `clip_files_get`: NSPasteboard file URLs (macOS), CF_HDROP + Preferred DropEffect (Windows), nothing on Linux (ADR-074) |
+| `openwith.rs` | Get info, Open with | `local_info`, `open_with_apps` (NSWorkspace on macOS), `open_with` |
+| `appmenu.rs` | macOS menu bar | `set_app_menu` builds the native menu from the UI's command list (menubar.ts); clicks come back as a `"menu"` event to the window that sent it |
 | `autostart.rs` | Launch at login | `launcher()` via `auto-launch` (bundle id on macOS, AppImage path on Linux), `refresh()` rewrites an enabled entry at startup (ADR-018) |
 | `windows.rs` | More windows (ADR-060) | `open_window` / `restore_windows` (`windows.json`), `set_title`, `window_at` + `xdrag` for drags between windows, the tray's window list |
 | `scrollphase.rs` | Trackpad stream (macOS) | A local NSEvent monitor for precise scroll events; emits `"scroll-phase"` `{p, dx, dy, t}` to the window under the fingers (touch, began, sideways deltas, ended / cancelled; no momentum) and passes the event on |
@@ -107,9 +110,11 @@ means the active account (ADR-025).
 | `iphone_delete_backup` | `account` | – | iphone_backup | Moves the backup folder to the Trash |
 | `compare` | `id, account?, bucket, prefix, local, verify` | `Diff` | compare | Local folder vs remote folder; emits `"compare-progress"`; `cancel(id)` stops it |
 | `upload_rel` | `account?, bucket, prefix, root, rels[]` | job id | transfer | Uploads `root/rel` to `prefix + rel` (Compare → Upload) |
-| `copy_remote` | `srcAccount?, srcBucket, srcPrefix, items[{key,size}], dstAccount?, dstBucket, dstPrefix` | job id | transfer | Remote → remote (split views, ADR-029). Same S3 account: server-side CopyObject (≤ 5 GB); otherwise relayed through a temp file per object |
+| `copy_remote` | `srcAccount?, srcBucket, srcPrefix, items[{key,size}], dstAccount?, dstBucket, dstPrefix, names?` | job id | transfer | Remote → remote (split views, ADR-029). Same S3 account: server-side CopyObject (≤ 5 GB); otherwise relayed through a temp file per object. `names` {key → new name}: Keep both (ADR-073) |
 | `download_rel` | `account?, bucket, prefix, root, items[{key: rel, size}]` | job id | transfer | Downloads `prefix + rel` to `root/rel` (`safe_rel`, never overwrites) |
-| `trash_local` | `paths[]` | count | trash | Moves local items to the OS Trash / Recycle Bin. Refuses `/`, home and its parents |
+| `trash_local` | `paths[]` | `{done[[original, in Trash]], errors}` | trash | Moves local items to the OS Trash / Recycle Bin, going on past failures. Refuses `/`, home and its parents, and (Windows) drives with no Recycle Bin |
+| `delete_local` | `paths` | job id | trash | Delete Immediately (⌥⌘⌫ / ⇧Del, ADR-076): removes for good as an `ldelete` job, children first, never through a symlink; refuses roots, Home, system folders and folders holding a sync pair. The UI asks first |
+| `restore_trashed` | `pairs[[original, in Trash]]` | `{done, errors}` | trash | Undo of Move to Trash: moves each item back without replacing anything |
 | `list` | `bucket, prefix` | `Entry[]` | remote | One folder level. Folders have `dir: true` and a key ending in `/` |
 | `presign` | `bucket, key, secs, inline` | URL | remote | `secs` is clamped to 60 s–7 d. `inline` forces Content-Type/Disposition for preview |
 | `media_url` | `bucket, key` | URL | remote | Video/audio preview: the presigned link, or the loopback stream (`stream.rs`) for providers without one |
@@ -123,15 +128,22 @@ means the active account (ADR-025).
 | `delete` | `account?, bucket, keys[]` | job id | remote | Background job (kind `delete`): folders with everything inside; progress in `files_done/files_total` (S3: per batch of up to 1000, WebDAV: per item); cancellable between steps |
 | `remote_move` | `account?, bucket, pairs[[from,to]], copy` | job id | fileops | Rename / move (`copy` false) or duplicate (true) inside one container, server-side (`Remote::transfer_within`); job kind `move` / `dup`; never overwrites |
 | `rename_local` | `path, name` | new path | fileops | Same-folder rename; refuses a taken name |
-| `move_local` | `paths, dest` | `{done, errors}` | fileops | Same-disk move; refuses taken names, other disks and moving a folder into itself |
-| `duplicate_local` | `paths` | `{done, errors}` | fileops | Copies next to the original as "name copy.ext" (symlinks skipped) |
+| `move_local` | `paths, dest, names?` | `{done, errors, copy}` | fileops | Same-disk move (`names`: Keep both); refuses taken names and moving a folder into itself. Items on another disk or merging into a folder come back in `copy` for `copy_local` |
+| `copy_local` | `paths, dest, mv, names?` | job id | fileops | Local copy / cross-disk move as a job (`lcopy` / `lmove`): folders merge, `.part` files, sizes checked, times kept; a move then trashes the originals unless `general.move_originals` is "keep" (ADR-072) |
+| `duplicate_local` | `paths` | `{done, errors}` | fileops | Copies next to the original as "name (2).ext" (symlinks skipped) |
+| `clip_files_set` | `paths, cut` | – | clipboard | Puts local files on the system clipboard |
+| `clip_files_get` | – | `[[path, dir][], cut, changeCount]` | clipboard | Files on the system clipboard and its change count |
+| `local_info` | `path` | `LocalInfo` | openwith | Size, created / modified / opened, permissions |
+| `open_with_apps` | `path` | `[{name, path, default}]` | openwith | Apps that open a file (macOS; empty elsewhere) |
+| `open_with` | `path, app?` | – | openwith | Opens with that app (macOS), the system's chooser (Windows), xdg-open (Linux) |
+| `set_app_menu` | `menus[{title, items}]` | – | appmenu | The macOS menu bar (no-op elsewhere) |
 | `pause` | `id, on` | – | resume | Pauses / resumes a running job (data flow waits in `Flow`) |
 | `interrupted_jobs` | – | `PendingJob[]` | resume | Transfers journaled in `pending.json` that didn't finish (not running now) |
 | `resume_job` | `id` | job id | resume | Starts it again with `resume: true`: uploads skip remote files with the same size, downloads skip complete files and continue `.part` files |
 | `dismiss_interrupted` | `id` | – | resume | Forgets an interrupted transfer |
 | `cert_fingerprint` | `endpoint` | `"AB:CD:…"` | tls | SHA-256 of the certificate an https:// server presents, read without trusting it (to pin it in `Profile.cert_pin`) |
-| `upload` | `bucket, prefix, paths` | job id | transfer | `paths` are absolute local files or folders. Folders keep their structure |
-| `download` | `bucket, prefix, items[{key,size}], dest?` | job id | transfer | Writes to `dest` (the left pane's folder), else to the configured or OS Downloads folder |
+| `upload` | `bucket, prefix, paths, names?` | job id | transfer | `paths` are absolute local files or folders. Folders keep their structure; `names` {path → new name} for Keep both |
+| `download` | `bucket, prefix, items[{key,size}], dest?, names?` | job id | transfer | Writes to `dest` (the left pane's folder), else to the configured or OS Downloads folder. With `names` (asked first, ADR-073) folders merge and those items take the new name; without, a taken name becomes `name (n).ext` |
 | `open_object` | `bucket, key` | – | transfer | Downloads to `$TMP/noexplorer/<uuid>/` and opens with the default app |
 | `compress_local` | `paths, format` (`zip`/`tgz`) | job id | archive | Archive beside the first item, at a free name |
 | `extract_local` | `path` | job id | archive | Extracts beside the archive (one top item as itself, else a folder) |
@@ -185,7 +197,7 @@ The TS mirror is `JobEvent` in `src/types.ts`.
 
 ```jsonc
 {
-  "id": "uuid", "kind": "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup", "label": "a.txt, b.txt +3 more",
+  "id": "uuid", "kind": "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup" | "zip" | "unzip" | "sync" | "lcopy" | "lmove" | "ldelete", "label": "a.txt, b.txt +3 more",
   "account": "profile-id", "bucket": "demo", "prefix": "backups/",   // remote side (copy: the destination)
   "src_account": null, "src_bucket": null,         // copy: the source view (for the beam)
   "src_dir": "/Users/me/Projects",                 // upload: local folder; copy: source prefix (route in the ring's panel)

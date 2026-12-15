@@ -108,13 +108,24 @@ const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeSty
 export const fmtDate = (ms: number | null) => (ms ? dateFmt.format(new Date(ms)) : "");
 
 let toastTimer = 0;
-export function toast(msg: string, isErr = false) {
+/** A short message at the bottom. `action` adds a button (Undo after Move to Trash, design F11);
+ * the message then stays longer, and while the pointer is over it. */
+export function toast(msg: string, isErr = false, action?: { label: string; run: () => unknown }) {
   const t = $("toast");
   t.textContent = msg;
   t.className = isErr ? "err" : "";
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = action.label;
+    b.onclick = () => ((t.hidden = true), action.run());
+    t.append(b);
+  }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (t.hidden = true), isErr ? 6000 : 2200);
+  const ms = isErr ? 6000 : action ? 6000 : 2200;
+  const hide = () => (toastTimer = window.setTimeout(() => (!t.matches(":hover") ? (t.hidden = true) : hide()), ms));
+  hide();
 }
 export const fail = (e: unknown) => toast(String(e), true);
 

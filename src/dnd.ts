@@ -15,13 +15,18 @@
 //    highlights its drop target and, on drop, copies (or, local to local, moves) like a drop
 //    between panes. Over no window, the drag goes out to other apps as in 3.
 //
+// What a drop does (design F4, Q19): same disk = move, another disk = copy, between this computer and
+// a remote (or two accounts) = copy. ⌥ forces a copy and ⇧ a move on every platform; the OS habits
+// work too (Ctrl copies on Windows, ⌘ moves on macOS). The ghost says which. Into the folder the
+// items are already in: nothing, or with ⌥ a duplicate. Holding over a folder row for 600 ms opens it.
+//
 // Drop targets: a folder row, a breadcrumb, or anywhere else in the pane (= its current folder).
 // "…" in the path bar opens its list of folded levels after 600 ms; its rows are drop targets too.
 
 import { invoke } from "./ipc";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { transfer } from "./actions";
-import { moveItems } from "./fileops";
+import { copyLocal, transfer } from "./actions";
+import { copyWithin, duplicateItems, moveItems } from "./fileops";
 import { closeFolded, folded, foldedOpen, openFolded, type Pane } from "./pane";
 import { local, paneOf } from "./panes";
 import { collapsedTab, expand, paneOfTab } from "./tabs";
@@ -68,7 +73,48 @@ function dropTargetAt(x: number, y: number): DropTarget | null {
   return { pane, dir: pane.cwd, el: null };
 }
 
+type Op = "move" | "copy" | "dup";
+const IS_WIN = navigator.userAgent.includes("Windows");
+const IS_MAC_UA = navigator.userAgent.includes("Mac");
+const tr = (p: string) => p.replace(/[\\/]+$/, "");
+
+/** The disk a local path is on: the longest drive path above it ("" when unknown). */
+function diskOf(path: string) {
+  const p = tr(path).toLowerCase() + "/";
+  let best = "";
+  for (const d of local.drives) {
+    const r = tr(d.path).toLowerCase() + "/";
+    if (p.replace(/\\/g, "/").startsWith(r.replace(/\\/g, "/")) && r.length > best.length) best = r;
+  }
+  return best;
+}
+
+/** What dropping `items` from `from` on `t` does with these modifier keys; null = nothing. */
+function dropOp(
+  from: Pane,
+  items: Item[],
+  t: DropTarget,
+  ev: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+): Op | null {
+  if (t.pane !== from) return "copy";
+  const into = (e: Item) =>
+    tr(t.dir) === tr(e.key) || tr(t.dir).startsWith(tr(e.key) + "/") || tr(t.dir).startsWith(tr(e.key) + "\\");
+  if (items.some(into)) return null;
+  const parent = (k: string) => (/[\\/]/.test(tr(k)) ? tr(k).replace(/[\\/][^\\/]*$/, "") : "");
+  const here = items.every((e) => parent(e.key) === tr(t.dir) || (from.isRemote && parent(e.key) + "/" === t.dir));
+  const copy = ev.altKey || (IS_WIN && ev.ctrlKey && !ev.shiftKey);
+  const move = ev.shiftKey || (IS_MAC_UA && ev.metaKey);
+  if (here) return copy ? "dup" : null;
+  if (copy) return "copy";
+  if (move || from.isRemote) return "move";
+  return diskOf(items[0].key) === diskOf(t.dir) ? "move" : "copy";
+}
+
+const OP_LABEL: Record<Op, string> = { move: "Move", copy: "Copy", dup: "Duplicate" };
+
 let highlighted: Element[] = [];
+let rowTimer = 0;
+let rowHeld: Element | null = null;
 let ellTimer = 0;
 let ellAt: Element | null = null;
 let tabTimer = 0;
@@ -111,6 +157,17 @@ function highlight(t: DropTarget | null) {
     treeHeld = onTree;
     if (onTree) treeTimer = window.setTimeout(() => ((treeHeld = null), unfoldHeld(onTree, paneOf)), 600);
   }
+  // Held over a folder row (or tile) for 600 ms: it opens, to drop deeper (spring-loaded folders).
+  const onRow = t?.el?.closest<HTMLElement>(".list .row[data-dir]") ?? null;
+  if (onRow !== rowHeld) {
+    clearTimeout(rowTimer);
+    rowHeld = onRow;
+    if (onRow) {
+      const p = t!.pane;
+      const dir = onRow.dataset.dir!;
+      rowTimer = window.setTimeout(() => ((rowHeld = null), p.go(dir)), 600);
+    }
+  }
   if (!t) return;
   t.pane.el.classList.add("drop-pane");
   highlighted.push(t.pane.el);
@@ -138,6 +195,11 @@ let drag: {
   prep?: Promise<string[]>;
   /** Label of the other NoExplorer window under the pointer (4). */
   over?: string;
+  /** What letting go does here (design F4), the keys held, the ghost's text, the last place aimed at. */
+  op?: Op | null;
+  mods?: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
+  label?: string;
+  lastT?: DropTarget | null;
 } | null = null;
 
 const DRAG_THRESHOLD = 5;
@@ -246,9 +308,35 @@ function askForeign(ev: MouseEvent) {
     });
 }
 
+/** Points the drag at `t` (or nothing) and shows on the ghost what letting go would do. */
+function aim(d: NonNullable<typeof drag>, t: DropTarget | null) {
+  d.lastT = t;
+  const op = t && d.mods ? dropOp(d.from, d.items, t, d.mods) : null;
+  // Over the pane the items came from, only a folder (or ⌥ for a duplicate) is a target.
+  const ok = !!t && !!op && (t.pane !== d.from || !!t.el || op === "dup");
+  d.target = ok ? t : null;
+  d.op = ok ? op : null;
+  highlight(d.target);
+  const label = `${d.op ? `${OP_LABEL[d.op]} ` : ""}${labelOf(d.items)}`;
+  if (label !== d.label) {
+    d.label = label;
+    setGhost(label, d.op === "copy" || d.op === "dup" ? "copy" : iconOf(d.items));
+    $("ghost").classList.toggle("op-copy", d.op === "copy" || d.op === "dup");
+  }
+}
+
+/** Does what a drop between or inside panes means (design F4). */
+async function drop(from: Pane, items: Item[], t: DropTarget, op: Op) {
+  if (t.pane !== from) return transfer(from, items, t.dir, t.pane);
+  if (op === "dup") return duplicateItems(from, items);
+  if (op === "move") return moveItems(from, items, t.dir);
+  return from.isRemote ? copyWithin(from, items, t.dir) : copyLocal(items, t.dir, false);
+}
+
 function endDrag() {
   document.body.classList.remove("dragging");
   $("ghost").hidden = true;
+  $("ghost").classList.remove("op-copy");
   highlight(null);
   drag = null;
 }
@@ -276,23 +364,23 @@ function setupInternalDrag() {
     g.style.left = `${ev.clientX + 14}px`;
     g.style.top = `${ev.clientY + 10}px`;
     const t = dropTargetAt(ev.clientX, ev.clientY);
-    // Cross-pane drops copy. Dropping on a folder (row or crumb) in the same pane moves there, but
-    // never onto one of the dragged items or into the folder they're already in.
-    const sameOk =
-      !!t?.el &&
-      t.pane === drag.from &&
-      t.dir.replace(/[\\/]+$/, "") !== drag.from.cwd.replace(/[\\/]+$/, "") &&
-      !drag.items.some((e) => t.dir === e.key || t.dir.startsWith(e.key.replace(/[\\/]*$/, "/")));
-    drag.target = t && (t.pane !== drag.from || sameOk) ? t : null;
-    highlight(drag.target);
+    drag.mods = ev;
+    aim(drag, t);
   });
+  // ⌥ / ⇧ pressed or let go while holding still: the ghost follows.
+  const onMod = (ev: KeyboardEvent) => {
+    if (!drag?.active || drag.out || !["Alt", "Shift", "Control", "Meta"].includes(ev.key)) return;
+    drag.mods = ev;
+    aim(drag, drag.target ?? drag.lastT ?? null);
+  };
+  document.addEventListener("keydown", onMod);
+  document.addEventListener("keyup", onMod);
   document.addEventListener("mouseup", () => {
     if (!drag) return;
     const d = drag;
     endDrag();
     if (d.active && d.over) return crossDrop(d);
-    if (d.active && d.target && d.target.pane === d.from) moveItems(d.from, d.items, d.target.dir);
-    else if (d.active && d.target) transfer(d.from, d.items, d.target.dir, d.target.pane);
+    if (d.active && d.target && d.op) void drop(d.from, d.items, d.target, d.op);
     else if (!d.active && d.collapseTo >= 0) d.from.selectIndex(d.collapseTo);
   });
   // WebKit keeps sending moves past the window edge while the button is down; this covers it if not.
@@ -501,14 +589,23 @@ async function uploadDropped(paths: string[], t: DropTarget) {
   transfer(local, items, t.dir, t.pane);
 }
 
+/** Files dropped from Finder / File Explorer on this computer's side (Q19): the system's rule, a
+ * move on the same disk and a copy from another one. */
 async function moveDropped(paths: string[], dir: string) {
   const list = movable(paths, dir);
   if (!list.length) return toast("Already in this folder");
-  await moveItems(
-    local,
-    list.map((p) => ({ key: p, name: baseName(p), size: 0, modified: null, dir: false })),
-    dir,
-  );
+  // Which are folders, from their own folder's listing (the conflict question needs it).
+  const from = sharedParent(list);
+  const dirs = new Set<string>();
+  if (from)
+    await invoke<{ entries: Item[] }>("list_local", { path: from, hidden: true })
+      .then((l) => l.entries.forEach((e) => e.dir && dirs.add(trim(e.key))))
+      .catch(() => {});
+  const items = list.map((p): Item => ({ key: p, name: baseName(p), size: 0, modified: null, dir: dirs.has(trim(p)) }));
+  const same = items.filter((e) => diskOf(e.key) === diskOf(dir));
+  const other = items.filter((e) => diskOf(e.key) !== diskOf(dir));
+  if (same.length) await moveItems(local, same, dir);
+  if (other.length) await copyLocal(other, dir, false);
   if (trim(local.cwd) === trim(dir)) local.selectKeys(list.map((p) => joinPath(dir, baseName(p))));
 }
 

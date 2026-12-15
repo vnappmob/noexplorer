@@ -1,9 +1,12 @@
 // Right-click / "⋯" menu. Items are action names handled by `paneAction` (actions.ts).
 
+import { clipCount } from "./clipboard";
 import { invoke } from "./ipc";
 import {
   canShare,
   canShareLink,
+  DELETE_NOW_LABEL,
+  deleteLocalNow,
   deleteRemote,
   paneAction,
   remoteName,
@@ -24,7 +27,7 @@ import type { Pane } from "./pane";
 import { local, remote } from "./panes";
 import { app } from "./state";
 import type { Item as Entry } from "./types";
-import { $, esc, fail, toast } from "./util";
+import { $, esc, fail, IS_MAC, toast } from "./util";
 
 type Item = [action: string, label: string, iconName: string];
 
@@ -52,19 +55,21 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (one?.dir && !p.onRight) items.push(["new-tab", "Open in new tab", "tabs"]);
     if (one?.dir && !p.search && (!p.isRemote || p.bucket)) items.push(["new-window", "Open in new window", "window"]);
     if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
-    if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open", "Open with default app", "external"]);
+    if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open-with", "Open with…", "external"]);
     if (!p.isRemote && one) items.push(["reveal", "Show in Finder / Explorer", "search"]);
     // Share… = the system share sheet, both sides (remote items come to temp first); Share link… = a link
     // that expires, one remote file.
     if (canShare()) items.push(["share", "Share…", "share"]);
     if (one && !one.dir && canShareLink(p)) items.push(["share-link", "Share link…", "link"]);
     if (one && !one.dir && canManagePolicy(p)) items.push(["public-link", "Copy public link", "link"]);
+    items.push(["info", "Get info", "info"]);
+    if (!p.search) items.push(["cut", "Cut", "copy"], ["copy", "Copy", "copy"]);
     if (one) items.push(["copy-path", "Copy path", "copy"]);
     items.push(["transfer", transferLabel(p), p.onRight ? "arrowLeft" : "arrowRight"]);
     // Search results come from many folders: folder-level actions belong to a folder view.
     if (!p.search) {
       items.push("-");
-      if (one) items.push(["rename", "Rename…", "pencil"]);
+      if (one) items.push(["rename", "Rename", "pencil"]);
       items.push(["move", "Move to…", "folder"], ["duplicate", "Duplicate", "copy"]);
       if (canArchive(p)) {
         // .tar.gz is in ⌘K: one row per feature here.
@@ -78,7 +83,9 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
   } else if (p.search) {
     items.push(["end-search", "Back to the folder", "x"]);
   } else {
-    items.push(["mkdir", "New folder", "folderPlus"], ["refresh", "Refresh", "refresh"]);
+    items.push(["mkdir", "New folder", "folderPlus"]);
+    if (clipCount()) items.push(["paste", `Paste ${clipCount() === 1 ? "1 item" : `${clipCount()} items`}`, "copy"]);
+    items.push(["refresh", "Refresh", "refresh"], ["info", "Get info", "info"]);
     if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
     items.push(["copy-path", "Copy folder path", "copy"]);
     if (!p.onRight) items.push(["new-tab", "Open this folder in a new tab", "tabs"]);
@@ -135,6 +142,7 @@ async function folderAction(p: Pane, f: NonNullable<typeof folder>, act: string)
       navigator.clipboard.writeText(p.isRemote ? `${p.bucket}/${key}` : key).then(() => toast("Copied")),
     transfer: () => transfer(p, [f.item]),
     delete: () => (p.isRemote ? deleteRemote(p, [f.item]) : trashLocal([f.item])),
+    "delete-now": () => (p.isRemote ? deleteRemote(p, [f.item]) : deleteLocalNow([f.item])),
   };
   await run[act]?.();
   f.done?.(act);
@@ -161,15 +169,29 @@ function draw(p: Pane, all: (Item | "-")[], x: number, y: number, above: boolean
     .map((it) =>
       it === "-"
         ? "<hr/>"
-        : `<div data-a="${it[0]}"${it[0] === "delete" ? ' class="danger"' : ""}>${icon(it[2])}<span>${esc(it[1])}</span></div>`,
+        : it[0] === "delete" && !p.isRemote
+          ? `<div data-a="delete" class="danger" data-l0="${esc(it[1])}">${icon(it[2])}<span>${esc(it[1])}</span></div>`
+          : `<div data-a="${it[0]}"${it[0] === "delete" ? ' class="danger"' : ""}>${icon(it[2])}<span>${esc(it[1])}</span></div>`,
     )
     .join("");
   menuPane = p;
+  swapDelete();
   m.hidden = false;
   const r = m.getBoundingClientRect();
   m.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 4))}px`;
   const top = above ? y - r.height : y;
   m.style.top = `${Math.max(4, Math.min(top, innerHeight - r.height - 4))}px`;
+}
+
+/** ⌥ (macOS) / ⇧ (Windows, Linux) held: this computer's Delete row becomes Delete Immediately
+ *  (ADR-076), as Finder's menus do with ⌥; it swaps back when the key is let go. */
+let modHeld = false;
+const modOf = (ev: KeyboardEvent | MouseEvent) => (IS_MAC ? ev.altKey : ev.shiftKey);
+function swapDelete() {
+  const row = $("ctx").querySelector<HTMLElement>("[data-l0]");
+  if (!row) return;
+  row.dataset.a = modHeld ? "delete-now" : "delete";
+  row.querySelector("span")!.textContent = modHeld ? DELETE_NOW_LABEL : row.dataset.l0!;
 }
 
 /** The keyboard highlight (↑↓), shared with the pointer so there's one gray row, as in popover.ts. */
@@ -189,6 +211,13 @@ function choose(row: HTMLElement | undefined) {
 
 export function setupMenu() {
   document.addEventListener("contextmenu", (ev) => ev.preventDefault()); // no browser menu
+  window.addEventListener("contextmenu", (ev) => (modHeld = modOf(ev)), true);
+  for (const t of ["keydown", "keyup"] as const)
+    window.addEventListener(t, (ev) => {
+      if (ev.key !== (IS_MAC ? "Alt" : "Shift")) return;
+      modHeld = modOf(ev);
+      if ($("ctx").hidden === false) swapDelete();
+    });
   document.addEventListener("mousedown", (ev) => {
     if (!(ev.target as HTMLElement).closest("#ctx")) $("ctx").hidden = true;
   });

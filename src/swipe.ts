@@ -109,8 +109,16 @@ let nstate: "idle" | "deciding" | "follow" | "no" = "idle";
 let nacc = 0;
 let nsum = { x: 0, y: 0 };
 let ntrail: { t: number; dx: number }[] = [];
+/** Fingers put on the pad so far (native stream). A swipe that stepped stays spent until this
+ *  changes: its momentum, however late the wheel events arrive, is never a new swipe. Guessing that
+ *  from a pause failed when the page was busy after a step (the native menu rebuilt, a big listing):
+ *  the delayed momentum looked like new fingers and Back ran again and again, up to the top. */
+let touches = 0;
+/** `touches` when the last arrow swipe stepped (-1: none spent). */
+let spent = -1;
 
 function onScroll(e: Scroll) {
+  if (e.p === "maybegin" || e.p === "began") touches++;
   if (e.p === "maybegin" || (e.p === "began" && nstate !== "deciding")) {
     // Fingers on the pad: over a follow zone they catch the picture where it is, sliding or not.
     nacc = 0;
@@ -229,6 +237,10 @@ function onWheel(ev: WheelEvent) {
   lastAt = now;
   const dx = ev.deltaMode === 1 ? ev.deltaX * 16 : ev.deltaX;
   const ax = Math.abs(dx);
+  // The stepped swipe's momentum (see `touches`). A long rest frees it too: a mouse's sideways wheel
+  // sends no stream at all.
+  if (native && spent === touches && gap < 600) return;
+  spent = -1;
   if (done) {
     if (gap > PAUSE || (low <= FADED && ax >= AGAIN)) reset();
     else {
@@ -265,6 +277,7 @@ function onWheel(ev: WheelEvent) {
   if (t >= 1) {
     done = true;
     low = ax;
+    if (native) spent = touches;
     zone.o.go(d);
     window.setTimeout(() => done && draw(0, d), 160);
   }

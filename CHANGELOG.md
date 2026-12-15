@@ -5,6 +5,48 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.17] - 2026-12-15
+
+### Added
+- **Delete Immediately**: ⌥⌘⌫ on macOS, Shift+Delete on Windows and Linux, or hold ⌥ / Shift in the right-click
+  menu. Removes files on this computer for good, without the Trash, after asking. Runs in the background with
+  progress in the ring.
+- **Copy, cut and paste files** with ⌘C, ⌘X and ⌘V (Ctrl on Windows and Linux), and ⌥⌘V to paste as a move. Cut
+  files are dimmed until you paste; Esc cancels. Files on this computer go through the system's clipboard on macOS
+  and Windows, so you can copy in Finder or File Explorer and paste in NoExplorer, or the other way round.
+- **Copies and moves on this computer run in the background** with progress in the ring. Moving to another disk
+  copies, checks every file arrived whole, then puts the originals in the Trash (Settings → General → Moving to
+  another disk can keep them).
+- **NoExplorer always asks when a name is taken**: Skip, Replace or Keep both (the default, “name (2).ext”), with
+  both files side by side and the newer one marked; Merge for folders; All for every clash. Replace on this
+  computer puts the old file in the Trash first.
+- **Rename in the list**: F2 or a click on the selected file's name; the name without its extension is selected,
+  Tab goes on to the next file. Changing the extension asks first. New folder starts ready to be renamed.
+- **Type a name to jump to it** (accents and case ignored), Home / End / Page Up / Page Down and ⌥↑ / ⌥↓, ⌥⌘A to
+  select none, ⌘D to duplicate.
+- **Columns**: Date created (this computer), extension chips (also on picture thumbnails in the grid), resizable
+  columns (the line between two columns follows the pointer), and a ⚙ button before Name (or a right-click on the
+  header) to choose them. Grid and gallery sort from one dropdown.
+- **Icons for kinds of files**: documents, spreadsheets, slides, PDFs, plain text, code, databases, fonts, books,
+  design files, 3D models, disk images, installers, keys and shortcuts each get their own icon.
+- **Get info** (⌘I, Alt+Enter on Windows and Linux) and **Open with…** (macOS lists the apps; Windows and Linux open
+  the system's chooser).
+- **Undo up to 10 steps, Move to Trash included** (the files come back from the Trash), redo with ⇧⌘Z (Ctrl+Y),
+  and an Undo button in the message after each one.
+- **A menu bar**: File, Edit, View, Go, Window, Help, in the macOS menu bar and as a row at the top of the window
+  on Windows and Linux (Alt or F10; folds into ⋯ when the window is narrow).
+
+### Changed
+- The Delete key asks before moving files to the Trash, and Backspace while typing a name to jump to it only
+  removes a letter: a delete meant for the typed name used to trash the folder it had picked.
+- Two-finger swipes go back or forward one folder per swipe again; a busy moment after a step made the rest of
+  the swipe count as new ones, all the way up to the top.
+- **Dragging inside a side follows the system**: on the same disk files move, to another disk they're copied; ⌥
+  (Ctrl on Windows) copies, ⇧ moves, and the label under the pointer says which. Holding files over a folder opens
+  it. Drops from Finder or Explorer follow the same rule.
+- **Copies are named “name (2).ext”** (was “name copy.ext”).
+- **Windows: a drive with no Recycle Bin refuses to delete** and says why, instead of deleting for good.
+
 ## [0.5.16] - 2026-12-13
 
 ### Added

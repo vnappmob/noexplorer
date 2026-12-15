@@ -34,6 +34,8 @@ export type MenuItem =
       iconStyle?: string;
       badge?: string;
       checked?: boolean;
+      /** Shown dimmed and does nothing (the menu bar's items that can't run now, menubar.ts). */
+      disabled?: boolean;
       run: () => unknown;
       /** A second action as a small button at the row's end (shown on hover, or always with `always`;
        *  ⌘↵ from the keyboard). */
@@ -65,10 +67,11 @@ export function isMenuOpenFor(el: HTMLElement) {
 
 /** Opens a menu under `anchor`. `search` adds a filter box (for long lists like buckets). */
 /** `grid`: the rows as cards in that many columns (the gallery's subfolders, gallerynav.ts). */
+/** `toggles`: on/off settings, where ✓ marks what's on (no "current item" tint). */
 export function openMenu(
   anchor: HTMLElement,
   list: MenuItem[],
-  opts: { search?: string; width?: number; grid?: number } = {},
+  opts: { search?: string; width?: number; grid?: number; toggles?: boolean } = {},
 ) {
   if (isMenuOpenFor(anchor)) return closeMenu(); // second click toggles it closed
   closeMenu();
@@ -78,6 +81,7 @@ export function openMenu(
   anchor.setAttribute("aria-expanded", "true");
   const p = pop();
   p.classList.toggle("pop-grid", !!opts.grid);
+  p.classList.toggle("pop-toggles", !!opts.toggles);
   p.style.setProperty("--pg-cols", String(opts.grid ?? 1));
   p.style.minWidth = `${Math.max(opts.width ?? 0, anchor.offsetWidth, 220)}px`;
   p.innerHTML =
@@ -141,7 +145,7 @@ function render(filter: string) {
         const side = m.side
           ? `<button class="mi-side" tabindex="-1" title="${esc(keys(m.side.title))}" aria-label="${esc(keys(m.side.title))}">${icon(m.side.icon)}</button>`
           : "";
-        return `<div class="mi${m.checked ? " checked" : ""}${m.side ? " has-side" : ""}${m.side?.always ? " side-always" : ""}" role="menuitem" data-i="${items.indexOf(m)}" data-s="${i}"${m.title ? ` title="${esc(m.title)}"` : ""}>${ico}<span class="mi-text"><span>${esc(m.label)}</span>${sub}${meter}</span>${badge}${check}${side}</div>`;
+        return `<div class="mi${m.checked ? " checked" : ""}${m.disabled ? " disabled" : ""}${m.side ? " has-side" : ""}${m.side?.always ? " side-always" : ""}" role="menuitem"${m.disabled ? ' aria-disabled="true"' : ""} data-i="${items.indexOf(m)}" data-s="${i}"${m.title ? ` title="${esc(m.title)}"` : ""}>${ico}<span class="mi-text"><span>${esc(m.label)}</span>${sub}${meter}</span>${badge}${check}${side}</div>`;
       })
       .join("") || `<div class="mh">No matches</div>`;
   paintHl();
@@ -159,6 +163,7 @@ function paintHl(scroll = true) {
 function choose(el: HTMLElement | undefined, side = false) {
   const m = el ? items[+el.dataset.i!] : undefined;
   if (side && !(m && isRunnable(m) && m.side)) return;
+  if (m && isRunnable(m) && m.disabled) return;
   closeMenu();
   if (m && isRunnable(m)) (side ? m.side!.run : m.run)();
 }

@@ -11,7 +11,7 @@ import { rememberRemote } from "./remotesizes";
 import { copyPublicLink, openPolicy } from "./policy";
 import { invoke } from "./ipc";
 import { openCompare } from "./compare";
-import { duplicateItems, moveItems, renameItem } from "./fileops";
+import { copyName, duplicateItems, moveItems, push as pushUndo, renameItem, undo } from "./fileops";
 import { noteJobItems } from "./jobs";
 import { requestSizes } from "./sizes";
 import { showInFolder } from "./search";
@@ -21,8 +21,11 @@ import { splitView } from "./settings";
 import { openPreview } from "./preview";
 import { copyPath } from "./palette";
 import { app } from "./state";
-import type { Item, SizeInfo } from "./types";
-import { askChoice, askText, confirmAsk, DRIVES, fail, fmtSize, plural, store, toast } from "./util";
+import type { Item, LocalListing, SizeInfo } from "./types";
+import { resolveConflicts, type Plan } from "./conflict";
+import { copyItems, paste } from "./clipboard";
+import { openWith, showInfo } from "./info";
+import { askChoice, confirmAsk, DRIVES, fail, fmtSize, IS_MAC, keys, plural, store, toast } from "./util";
 
 /**
  * Copies `items` from `from` to `to`: local → remote uploads, remote → local downloads, and
@@ -38,6 +41,15 @@ export async function transfer(from: Pane, items: Item[], targetDir?: string, to
   if (!dest.isRemote && (targetDir ?? dest.cwd) === DRIVES) return toast("Open a drive first", true);
   for (const v of [from, dest])
     if (v.isRemote && (!v.profile() || !v.bucket)) return toast("Add a remote account first", true);
+  // Same names there: asked first (design F3), Keep both by default.
+  const dir = targetDir ?? dest.cwd;
+  const plan = await planFor(items, dest, dir, from);
+  if (!plan) return;
+  items = plan.send;
+  if (!items.length) return;
+  const names = Object.keys(plan.names).length ? plan.names : null;
+  // Replace: on this computer the old ones go to the Trash first; remote uploads write over them.
+  if (!dest.isRemote && plan.replace.length && !(await trashFirst(plan))) return;
   const list = items.map((e) => ({ key: e.key, size: e.size }));
   try {
     let id: string;
@@ -50,12 +62,14 @@ export async function transfer(from: Pane, items: Item[], targetDir?: string, to
         dstAccount: dest.account || null,
         dstBucket: dest.bucket,
         dstPrefix: targetDir ?? dest.cwd,
+        names,
       });
     } else if (dest.isRemote) {
       id = await invoke<string>("upload", {
         ...dest.where(),
         prefix: targetDir ?? dest.cwd,
         paths: items.map((e) => e.key),
+        names,
       });
     } else {
       id = await invoke<string>("download", {
@@ -63,12 +77,97 @@ export async function transfer(from: Pane, items: Item[], targetDir?: string, to
         prefix: from.cwd,
         items: list,
         dest: targetDir ?? local.cwd,
+        names: names ?? {},
       });
     }
     noteJobItems(
       id,
       items.map((e) => e.key),
     ); // the beam starts at these rows
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** What's in `dir` of `dest` now: the pane's own list when it shows that folder, else a fresh listing. */
+async function entriesAt(dest: Pane, dir: string): Promise<Item[]> {
+  if (dest.cwd === dir && !dest.search) return dest.entries.filter((e) => !e.ghost);
+  try {
+    return dest.isRemote
+      ? await invoke<Item[]>("list", { ...dest.where(), prefix: dir })
+      : (await invoke<LocalListing>("list_local", { path: dir, hidden: true })).entries;
+  } catch {
+    return [];
+  }
+}
+
+const placeName = (p: Pane, dir: string) =>
+  p.isRemote
+    ? remoteName(p)
+    : dir
+        .replace(/[\\/]+$/, "")
+        .split(/[\\/]/)
+        .pop() || dir;
+
+/** Asks about names taken in `dir` (conflict.ts); null = stopped. */
+export async function planFor(items: Item[], dest: Pane, dir: string, from: Pane): Promise<Plan | null> {
+  const there = await entriesAt(dest, dir);
+  return resolveConflicts(items, there, {
+    remote: dest.isRemote,
+    from: placeName(from, from.cwd),
+    to: placeName(dest, dir),
+    fromIcon: from.isRemote ? "cloud" : "folder",
+    toIcon: dest.isRemote ? "cloud" : "folder",
+  });
+}
+
+/** Replace on this computer: the files being replaced go to the Trash first (never overwritten). */
+/** An undo step for items put in the Trash, when the system said where they went (Windows doesn't). */
+function pushTrash(done: [string, string][]) {
+  const pairs = done.filter(([, there]) => there);
+  if (pairs.length) pushUndo({ side: "local", kind: "trash", pairs });
+  return pairs.length > 0;
+}
+
+async function trashFirst(plan: Plan) {
+  const r = await invoke<{ done: [string, string][]; errors: string[] }>("trash_local", {
+    paths: plan.replace.map((e) => e.key),
+  });
+  pushTrash(r.done);
+  if (r.errors.length) {
+    fail(`Couldn’t replace: ${r.errors[0]}`);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Copies or moves files on this computer into `dir` as a background job (design F2): the ring
+ * shows it, with pause and cancel. Same names are asked about first.
+ */
+export async function copyLocal(items: Item[], dir: string, move: boolean) {
+  items = items.filter((e) => !e.ghost);
+  if (!items.length || dir === DRIVES) return;
+  // Into its own folder: nothing to move; a copy there is a duplicate (design F4).
+  const parent = (k: string) => k.replace(/[\\/][^\\/]*$/, "");
+  if (items.every((e) => parent(e.key) === dir.replace(/[\\/]+$/, ""))) {
+    if (!move) await duplicateItems(local, items);
+    return;
+  }
+  const plan = await planFor(items, local, dir, local);
+  if (!plan?.send.length) return;
+  if (plan.replace.length && !(await trashFirst(plan))) return;
+  try {
+    const id = await invoke<string>("copy_local", {
+      paths: plan.send.map((e) => e.key),
+      dest: dir,
+      mv: move,
+      names: Object.keys(plan.names).length ? plan.names : null,
+    });
+    noteJobItems(
+      id,
+      plan.send.map((e) => e.key),
+    );
   } catch (e) {
     fail(e);
   }
@@ -157,13 +256,37 @@ export const transferLabel = (p: Pane) =>
 /** "Move to Trash" / "Recycle Bin" on Windows: the label the OS uses. */
 export const TRASH_LABEL = navigator.userAgent.includes("Windows") ? "Delete (to Recycle Bin)" : "Move to Trash";
 
-/** Local selection → the OS Trash (recoverable, so no confirmation, like Finder/Explorer). */
-export async function trashLocal(list = local.selectedItems()) {
+/** Local selection → the OS Trash (recoverable). `ask`: the Delete key asks first (maintainer,
+ *  2026-12-15: a delete meant for a typed name trashed the folder type-to-select had picked). */
+export async function trashLocal(list = local.selectedItems(), ask = false) {
   if (!list.length) return;
-  try {
-    const n = await invoke<number>("trash_local", { paths: list.map((e) => e.key) });
+  if (ask) {
     const bin = navigator.userAgent.includes("Windows") ? "the Recycle Bin" : "the Trash";
-    toast(`Moved ${list.length === 1 ? `“${list[0].name}”` : plural(n, "item")} to ${bin}`);
+    const what = list.length === 1 ? `“${list[0].name}”` : plural(list.length, "item");
+    const ok = await confirmAsk(
+      `You can put ${list.length === 1 ? "it" : "them"} back from ${bin}, or with ${keys("⌘Z")}.`,
+      {
+        title: `Move ${what} to ${bin}?`,
+        danger: true,
+        okLabel: navigator.userAgent.includes("Windows") ? "Delete" : "Move to Trash",
+        cancelLabel: "Cancel",
+      },
+    );
+    if (!ok) return;
+  }
+  try {
+    const r = await invoke<{ done: [string, string][]; errors: string[] }>("trash_local", {
+      paths: list.map((e) => e.key),
+    });
+    const bin = navigator.userAgent.includes("Windows") ? "the Recycle Bin" : "the Trash";
+    const undoable = pushTrash(r.done);
+    if (r.errors.length) fail(`${r.errors.length} not moved to ${bin}. ${r.errors[0]}`);
+    else
+      toast(
+        `Moved ${list.length === 1 ? `“${list[0].name}”` : plural(r.done.length, "item")} to ${bin}`,
+        false,
+        undoable ? { label: "Undo", run: undo } : undefined,
+      );
   } catch (e) {
     fail(e);
   }
@@ -171,6 +294,35 @@ export async function trashLocal(list = local.selectedItems()) {
   const next = local.view.findIndex((e) => list.some((x) => x.key === e.key));
   await local.load(true);
   if (next >= 0) local.selectIndex(Math.min(next, local.view.length - 1));
+}
+
+/** Delete Immediately (ADR-076): what each OS calls it, and its key (⌥⌘⌫ as in Finder, ⇧Del as in
+ *  File Explorer). On a remote it's the same as Delete: that's for good already. */
+export const DELETE_NOW_LABEL = IS_MAC ? "Delete Immediately…" : "Delete permanently…";
+export const DELETE_NOW_KEY = IS_MAC ? "⌥⌘⌫" : "Shift+Del";
+
+/** Local selection → gone for good, after the app's own question (Cancel is the default). A
+ *  background job (`ldelete`): the rows stay dimmed until it's done and the folder refreshes. */
+export async function deleteLocalNow(list = local.selectedItems()) {
+  if (!list.length) return;
+  const dirs = list.filter((e) => e.dir).length;
+  const what = list.length === 1 ? `“${list[0].name}”` : plural(list.length, "item");
+  const ok = await confirmAsk(
+    `${dirs ? "Folders go with everything inside them. " : ""}They don’t go to the ${IS_MAC ? "Trash" : "Recycle Bin"}: this can’t be undone.`,
+    { title: `Delete ${what} immediately?`, danger: true, okLabel: "Delete", cancelLabel: "Cancel" },
+  );
+  if (!ok) return;
+  const keys = list.map((e) => e.key);
+  keys.forEach((k) => local.pending.add(k));
+  local.selected.clear();
+  local.render();
+  try {
+    noteJobItems(await invoke<string>("delete_local", { paths: keys }), keys);
+  } catch (e) {
+    keys.forEach((k) => local.pending.delete(k));
+    local.render();
+    fail(e);
+  }
 }
 
 export async function deleteRemote(v: Pane = remote, list = v.selectedItems()) {
@@ -203,16 +355,21 @@ export async function deleteRemote(v: Pane = remote, list = v.selectedItems()) {
   }
 }
 
+/** New folder (design F5): made at once as "New folder" (or "New folder (2)"…), then its name is
+ * edited in place; Esc keeps the default name. */
 export async function mkdir(p: Pane) {
-  const name = await askText("New folder name");
-  if (!name?.trim()) return;
+  const name = copyName("New folder", true, new Set(p.entries.map((e) => e.name)));
+  const plain = p.entries.every((e) => e.name.toLowerCase() !== "new folder") ? "New folder" : name;
   try {
-    if (p.isRemote) await invoke("mkdir", { ...p.where(), prefix: p.cwd, name });
-    else await invoke("mkdir_local", { path: p.cwd, name });
+    if (p.isRemote) await invoke("mkdir", { ...p.where(), prefix: p.cwd, name: plain });
+    else await invoke("mkdir_local", { path: p.cwd, name: plain });
+    p.toggleFilter(false);
     await p.load();
   } catch (e) {
-    fail(e);
+    return fail(e);
   }
+  const made = p.view.find((e) => e.dir && e.name === plain);
+  if (made) await renameItem(p, made);
 }
 
 async function sizeOf(p: Pane, key: string) {
@@ -278,10 +435,17 @@ export function paneAction(p: Pane, act: string) {
     return toast("Only on the server: choose Sync again (right-click) to bring it here", true);
   // The page of drives (Windows) is no folder: the drives themselves can't be renamed, trashed or
   // zipped, and nothing can be made in it.
-  const WRITES = ["delete", "rename", "move", "duplicate", "zip", "tgz", "extract", "mkdir", "paste"];
+  const WRITES = ["delete", "delete-now", "rename", "move", "duplicate", "zip", "tgz", "extract", "mkdir", "paste"];
   if (!p.isRemote && p.cwd === DRIVES && WRITES.includes(act)) return toast("Open a drive first", true);
   const actions: Record<string, () => unknown> = {
     transfer: () => transfer(p, sel),
+    copy: () => copyItems(p, false),
+    cut: () => copyItems(p, true),
+    paste: () => paste(p),
+    "paste-move": () => paste(p, true),
+    info: () => showInfo(p),
+    "open-with": () => one && !one.dir && openWith(p, one, p.list.querySelector<HTMLElement>(".row.sel") ?? p.list),
+    "select-all": () => p.selectKeys(p.view.map((e) => e.key)),
     preview: () => one && !one.dir && openPreview(p, one),
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),
@@ -303,6 +467,7 @@ export function paneAction(p: Pane, act: string) {
         : copyPath(p),
     reveal: () => invoke("reveal", { path: one ? one.key : p.cwd }).catch(fail),
     delete: () => (p.isRemote ? deleteRemote(p, sel) : trashLocal(sel)),
+    "delete-now": () => (p.isRemote ? deleteRemote(p, sel) : deleteLocalNow(sel)),
     size: () => calcSize(p),
     compare: () => openCompare(),
     rename: () => one && renameItem(p, one),

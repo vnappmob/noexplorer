@@ -706,7 +706,8 @@ pub async fn iphone_delete_backup(state: State<'_, AppState>, account: String) -
         return Err("It's being backed up right now".into());
     }
     ph.forget_backup();
-    crate::trash::trash_local(vec![dir.to_string_lossy().to_string()]).await.map(|_| ())
+    let r = crate::trash::trash_local(vec![dir.to_string_lossy().to_string()]).await?;
+    r.errors.into_iter().next().map_or(Ok(()), Err)
 }
 
 #[cfg(test)]

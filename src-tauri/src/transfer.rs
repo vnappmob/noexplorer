@@ -60,6 +60,7 @@ pub fn collect_uploads(paths: &[String], prefix: &str) -> Vec<(PathBuf, String, 
 
 /// Starts an upload job for local files/folders into `bucket/prefix`. Returns the job id.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri commands take their arguments flat
 pub async fn upload(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -68,10 +69,19 @@ pub async fn upload(
     prefix: String,
     paths: Vec<String>,
     resume: Option<bool>,
+    names: Option<HashMap<String, String>>,
 ) -> Result<String, String> {
     let c = state.remote(account.as_deref())?;
     let label = job_label(paths.iter().map(|p| file_name(&p.replace('\\', "/"))).collect());
     let job = Job::new(&app, "up", label.clone(), c.account(), &bucket, &prefix);
+    // Keep both (design F3): an item the user renamed on the way, as (old key root, new key root).
+    let renames: Vec<(String, String)> = paths
+        .iter()
+        .filter_map(|p| {
+            let n = names.as_ref()?.get(p)?;
+            Some((format!("{prefix}{}", file_name(&p.replace('\\', "/"))), format!("{prefix}{n}")))
+        })
+        .collect();
     if job.resume {
         crate::resume::pending_add(crate::resume::PendingJob {
             id: job.id.clone(),
@@ -83,6 +93,7 @@ pub async fn upload(
             paths: paths.clone(),
             items: vec![],
             dest: None,
+            names: names.clone(),
         });
     }
     let resuming = resume.unwrap_or(false);
@@ -99,6 +110,9 @@ pub async fn upload(
             })
             .collect();
         let mut files = tokio::task::spawn_blocking(move || collect_uploads(&paths, &prefix)).await.unwrap_or_default();
+        for f in files.iter_mut() {
+            f.1 = rename_root(&f.1, &renames);
+        }
         j.files_total.store(files.len() as u64, Ordering::Relaxed);
         j.bytes_total.store(files.iter().map(|f| f.2).sum(), Ordering::Relaxed);
         if resuming {
@@ -281,7 +295,9 @@ pub async fn copy_remote(
     dst_account: Option<String>,
     dst_bucket: String,
     dst_prefix: String,
+    names: Option<HashMap<String, String>>,
 ) -> Result<String, String> {
+    let names = names.unwrap_or_default();
     let src = state.remote(src_account.as_deref())?;
     let dst = state.remote(dst_account.as_deref())?;
     let same = src.account() == dst.account();
@@ -296,16 +312,22 @@ pub async fn copy_remote(
         let mut files: Vec<(String, u64, String)> = vec![];
         for it in items {
             let rel = it.key.strip_prefix(&src_prefix).unwrap_or(&it.key).to_string();
+            // Keep both: the item lands under the name the user agreed to.
+            let ren: Vec<(String, String)> = names
+                .get(&it.key)
+                .map(|n| (format!("{dst_prefix}{}", rel.trim_end_matches('/')), format!("{dst_prefix}{n}")))
+                .into_iter()
+                .collect();
             if it.key.ends_with('/') {
                 match src.list_all(&src_bucket, &it.key).await {
                     Ok(objs) => files.extend(objs.into_iter().filter(|(k, _)| !k.ends_with('/')).map(|(k, size)| {
                         let r = k.strip_prefix(&src_prefix).unwrap_or(&k).to_string();
-                        (k, size, format!("{dst_prefix}{r}"))
+                        (k, size, rename_root(&format!("{dst_prefix}{r}"), &ren))
                     })),
                     Err(e) => j.fail(&rel, e),
                 }
             } else {
-                files.push((it.key, it.size, format!("{dst_prefix}{rel}")));
+                files.push((it.key, it.size, rename_root(&format!("{dst_prefix}{rel}"), &ren)));
             }
         }
         j.files_total.store(files.len() as u64, Ordering::Relaxed);
@@ -345,6 +367,21 @@ pub async fn copy_remote(
     Ok(id)
 }
 
+/// `key` with its leading `old` root swapped for `new` (Keep both renames a whole folder).
+fn rename_root(key: &str, renames: &[(String, String)]) -> String {
+    for (old, new) in renames {
+        if key == old {
+            return new.clone();
+        }
+        if let Some(rest) = key.strip_prefix(old.as_str())
+            && rest.starts_with('/')
+        {
+            return format!("{new}{rest}");
+        }
+    }
+    key.to_string()
+}
+
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct DlItem {
     /// Object key; a key ending in `/` downloads the whole folder. For `download_rel`: the path
@@ -373,6 +410,7 @@ pub async fn download(
     items: Vec<DlItem>,
     dest: Option<String>,
     resume: Option<bool>,
+    names: Option<HashMap<String, String>>,
 ) -> Result<String, String> {
     let c = state.remote(account.as_deref())?;
     let dest = match dest.filter(|d| !d.trim().is_empty()) {
@@ -392,6 +430,7 @@ pub async fn download(
             paths: vec![],
             items: items.clone(),
             dest: Some(dest.to_string_lossy().into_owned()),
+            names: names.clone(),
         });
     }
     let resuming = resume.unwrap_or(false);
@@ -415,11 +454,23 @@ pub async fn download(
         let mut files: Vec<(String, u64, PathBuf)> = vec![];
         let mut skipped: Vec<u64> = vec![]; // resuming: files already complete
         let mut reveal: Option<PathBuf> = None;
+        // Asked first (design F3, conflict.ts): `names` holds the Keep both names, and a folder
+        // without one merges into the one there (its files still never replace anything).
+        let planned = names.is_some();
+        let names = names.unwrap_or_default();
         for it in items {
-            let rel = it.key.strip_prefix(&prefix).unwrap_or(&it.key).to_string();
+            let mut rel = it.key.strip_prefix(&prefix).unwrap_or(&it.key).to_string();
+            if let Some(n) = names.get(&it.key) {
+                rel = if it.key.ends_with('/') { format!("{n}/") } else { n.clone() };
+            }
             if it.key.ends_with('/') {
-                // Resuming continues in the same folder; otherwise a new one never mixes with old files.
-                let root = if resuming { dest.join(safe_rel(&rel)) } else { unique_path(dest.join(safe_rel(&rel))) };
+                // Resuming continues in the same folder; otherwise a new one never mixes with old files
+                // unless the user chose to merge.
+                let root = if resuming || planned {
+                    dest.join(safe_rel(&rel))
+                } else {
+                    unique_path(dest.join(safe_rel(&rel)))
+                };
                 reveal.get_or_insert(root.clone());
                 match c.list_all(&bucket, &it.key).await {
                     Ok(objs) => {
@@ -867,6 +918,7 @@ mod tests {
             paths: vec![dir.join("f0.bin").to_string_lossy().into_owned()],
             items: vec![],
             dest: None,
+            names: None,
         });
         assert_eq!(crate::resume::pending_list().len(), 1);
         crate::resume::pending_remove("j1");

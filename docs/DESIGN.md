@@ -1,8 +1,8 @@
 # NoExplorer design reference
 
 > The UI standard. Read it before adding any button, chip, badge, menu item or dialog.
-> It describes what the app already does well (v0.3 redesign, ADR-019) and fixes the places
-> where it drifted. When code and this file disagree, this file wins; fix the code or update
+> It describes what the app already does well (v0.3 redesign, ADR-019; v2 window, ADR-061) and fixes
+> the places where it drifted. When code and this file disagree, this file wins; fix the code or update
 > this file in the same change. Section 9 lists the known violations.
 
 ## 1. Principles
@@ -19,7 +19,7 @@
    and in the detail view.
 5. **Three ways in for every action:** right-click (and ⋯, the same menu), keyboard, ⌘K.
    Buttons are shortcuts to those, not the only door.
-6. **Progress lives in the activity card, lanes, beam and tray.** No system notifications, no
+6. **Progress lives in the transfer ring, the beam and the tray.** No system notifications, no
    modal progress. Errors belong to the view they happened in (`Pane.notice`), toasts only for
    results of an action the user just took.
 7. **Idle is idle** (ADR-057). Nothing animates unless work is running, and nothing animates
@@ -81,9 +81,9 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
   cards, disk bar, Sync sections; replaces `--sy-r`), `--r-xl: 16px` (pane cards, Sync and
   Settings windows), `999px` (pills, dots, progress bars). 2/3/4/7/9/14/20/99 px are drift.
 - **Elevation:** level 0 flat (`--ground`, path bar); level 1 `--shadow` (pane cards; none in
-  dark); level 2 `--shadow-pop` (menus, popovers, activity card, tooltips, toast, dialogs).
+  dark); level 2 `--shadow-pop` (menus, popovers, the transfer ring panel, tooltips, toast, dialogs).
   Dialogs add the backdrop `rgba(0,0,0,.4)`. No third shadow value.
-- **Layers (z-index):** pane internals 0–7 · lanes/beam 10 · activity card 20 · menus and
+- **Layers (z-index):** pane internals 0–7 · beam 10 · transfer ring panel 20 · menus and
   popovers 60 · drop overlay 70–80 · toast 90. Dialogs use the top layer (`showModal`), so
   anything shown inside a dialog is built inside it (as the provider dropdown is).
 
@@ -107,7 +107,7 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
 | Kind | Duration | Easing |
 |---|---|---|
 | Hover / color / border | 120–150 ms | ease |
-| Enter, expand, lanes, menus | 200–250 ms | ease-out |
+| Enter, expand, menus | 200–250 ms | ease-out |
 | Bars and sizes (disk, progress width) | 300–350 ms | ease |
 | Spinner | `spin` 1.2 s linear (one keyframe for the app; drop `sy-spin`, 0.8/1/1.4 s variants) | |
 
@@ -118,32 +118,42 @@ All tokens live on `:root` in `src/styles.css` and are redefined twice for dark 
 
 ## 3. Window anatomy
 
+The v2 window (ADR-061, 0.5.3 onwards). Drawings of every part, and the proposals still under
+review, are in the design reference artifact "NoExplorer v2 Rework"; chapter F there holds the
+0.6 explorer work (copy / paste, conflicts, drag rules, inline rename, columns, Get Info).
+
+Chapter F as built (Unreleased): the conflict dialog `#conflict` (conflict.ts: two compare rows,
+three pictogram tiles Skip / Replace / Keep both, Merge for folders, "All N"), the inline rename
+`input.rename` with its hint line, the type-to-select bubble `.typesel`, Get info `#info` (info.ts),
+cut rows at 45 % opacity, the drag label's `op-copy` tint, column headers with grips and a ✓ menu
+(columns.ts), and on Windows / Linux the menu row `#menubar` left of the search box (menubar.ts;
+min 280 px kept for the search, menus that don't fit fold into ⋯ from the right). Items that can't
+run are dimmed (`.mi.disabled`), never hidden.
+
 ```
-┌ topbar 48px: [traffic lights 90px] ──── [⌘K search, max 480] ──── [Sync][Settings] ┐
-│ update bar (only when an update waits)                                             │
-│ lanes (only for transfers whose folders the panes left)                            │
-│ ┌ local pane ───────────────┐ ┊ ┌ remote view 1 ───────────────────────────────┐   │
-│ │ row 1  where + tools       │ ┊ │ row 1  account › bucket + tools              │   │
-│ │ row 2  path bar            │ ┊ │ row 2  path bar                              │   │
-│ │ (context strip, if a mode) │ ┊ │ cols   NAME · count/total   SIZE  MODIFIED   │   │
-│ │ cols                       │ ┊ │ list / grid (virtualized)                    │   │
-│ │ list / grid                │ ┊ ├ remote view 2, 3 (stacked) ─────────────────┤   │
-│ │ storage bar (local only)   │ ┊ │                          [activity card]     │   │
-└─┴────────────────────────────┴─┴─┴──────────────────────────────────────────────┴───┘
+┌ topbar 48px: [traffic lights | menu row (Win/Linux)] ── [⌘K search, max 480] ── [↑ update][speed][sync][settings] ┐
+│ tab row: [▾ This computer tabs…]        (transfer ring)        [remote view tab ▾] │
+│ ┌ this computer ─────────────────────┐ ┊ ┌ remote view 1 ───────────────────────────┐ │
+│ │ line: ← [tree] crumbs ★ · tools ⋯  │ ┊ │ line: ← [bucket ▾] [tree] crumbs ★ · tools ⋯│ │
+│ │ (context strip, if a mode)         │ ┊ │ cols  NAME · count/total   SIZE  MODIFIED  │ │
+│ │ cols                               │ ┊ │ list / grid / gallery (virtualized)       │ │
+│ │ list / grid / gallery              │ ┊ ├ view 2, 3: own tab on their top edge ────┤ │
+│ │ footer: storage bar or device card │ ┊ │                                           │ │
+└─┴────────────────────────────────────┴─┴─┴───────────────────────────────────────────┴─┘
+Expanded (double-click a tab): one side fills the window, its folder tree on the outer edge.
 ```
 
 | Area | Belongs here | Cap | Goes elsewhere |
 |---|---|---|---|
-| Topbar right (`.top-right`, 90px) | Global windows: Sync folders, Settings; a dot badge on them for alerts | **2** icon buttons | Any other global tool: ⌘K, Settings, tray menu |
+| Topbar right (`.top-right`) | The update chip when one waits; Speed test, Sync folders, Settings; a dot badge on them for alerts | **3** icon buttons + the update chip | Any other global tool: ⌘K, Settings, tray menu |
 | Topbar center | ⌘K search field only | 1 | |
-| Header row 1 (`.src`) | Where-chips (This computer / account › bucket); view, filter, new folder, refresh, ⋯; remote: split, close | Chips + **5** `.ib` (remote **7** with split/close). At container ≤ 560px: **3** (view, filter, ⋯) + close | New pane-level actions: ⋯ menu (it is the right-click menu), ⌘K, shortcut |
-| Header row 2 (`.pathbar`) | Navigation: Back, folder tree, crumbs (sync state on the crumb), favorite | See §4: **3** `.ib` + crumbs | Copy path, Σ, scheme, chips: §4 |
-| Context strip (under row 2) | A temporary mode with an exit: search results (`.search-bar`) | **1** at a time, only while the mode is on | Persistent status: badges |
+| Tab row (`#tabs`) | This computer's tabs (▾ = drives and places), the top remote view's tab (▾ = accounts); the transfer ring in the middle while jobs exist | | Lower remote views carry their own tab on their top edge (W3) |
+| Pane line (`header.src`) | ←, the folder tree button, crumbs (sync state on the crumb), ★, then filter, List · Grid · Gallery, details, new folder, ⋯ | Path part per §4; tools **4** + ⋯. Narrow: view switch and details fold into ⋯ | New pane-level actions: ⋯ menu (it is the right-click menu), ⌘K, shortcut |
+| Context strip (under the line) | A temporary mode with an exit: search results (`.search-bar`) | **1** at a time, only while the mode is on | Persistent status: badges |
 | Column header (`.cols`) | Sort headers; count + total (`.count`), selection summary, loading bar | Text only + the count button | |
-| List / grid | Rows, tiles, notices (`Pane.notice`), empty state | | |
-| Footer | Local storage bar only | 1 | |
-| Activity card (bottom right, ≤ 460px) | Running and finished transfers, resume banner | | Never per-pane errors |
-| Lanes | One per transfer whose folders are off-screen (`placement()` rule) | | |
+| List / grid / gallery | Rows, tiles, notices (`Pane.notice`), empty state | | |
+| Footer (this computer only) | The disk's storage bar, or the iPhone / iPad card on a device | 1 | |
+| Transfer ring panel | Running and finished transfers, resume banner, each with its route | | Never per-pane errors |
 
 ## 4. Path bar (row 2) — the spec
 
@@ -309,7 +319,7 @@ Order, separated by `<hr>`:
   Never for listing errors (those are `Pane.notice` with Try again).
 - **Empty state** (`.empty`): one bold line + one muted line + at most one action.
 - **Loading**: the 2px loading bar under `.cols` after 150 ms (`BUSY_AFTER`); inline 1em
-  spinners only inside the thing being worked on; job progress only in card/lanes/beam.
+  spinners only inside the thing being worked on; job progress only in the transfer ring and the beam.
 
 ### Badges and status dots
 
