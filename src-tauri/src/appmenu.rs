@@ -8,6 +8,7 @@
 
 use serde::Deserialize;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Deserialize, Debug)]
 pub struct MenuEntry {
     /// Command id ("new-folder"); none for a separator or a system item.
@@ -35,6 +36,7 @@ fn yes() -> bool {
     true
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Deserialize, Debug)]
 pub struct MenuDef {
     title: String,

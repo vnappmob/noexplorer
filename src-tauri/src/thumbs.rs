@@ -33,6 +33,7 @@ pub const SIZE: u32 = 256;
 /// scaled up to the stage looked blurred before ▶ (maintainer, 2026-12-12). One frame from
 /// AVFoundation, as cheap to grab as the small one, about 150–400 KB, in the same caches.
 const POSTER: u32 = 1920;
+#[cfg(target_os = "macos")]
 const POSTER_QUALITY: f64 = 0.82;
 /// A server's thumbnail bigger than this is scaled down to `SIZE` before it's kept.
 const SERVER_THUMB_MAX: usize = 96 << 10;

@@ -8,6 +8,7 @@
 //! screen, and WebKit already drops to 60 or lower on battery saving or when the window is covered.
 //! Elsewhere nothing is done.
 
+#[cfg(target_os = "macos")]
 const FLAG: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
 
 pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
