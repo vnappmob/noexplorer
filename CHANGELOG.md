@@ -5,6 +5,28 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Photo and video details** in Get info (⌘I): for photos, the camera, lens, exposure, when it was taken
+  and where (coordinates with Copy, nothing looked up); for videos, length, resolution and frame rate, codec, bit
+  rate and audio. The gallery's details show a short version. Read from the start of the file only, on
+  this computer and on remotes.
+- **Thumbnails of big pictures and camera RAW files on remotes** (and RAW files on Windows / Linux), from
+  the preview the camera stored inside: a few hundred KB read instead of the whole file.
+- **Remote dot files** (`.DS_Store`, `desktop.ini`…) are hidden like local ones; ⌘⇧. / Ctrl+H shows them dimmed.
+- **The preview loads the pictures beside the one shown**, so the next one appears at once.
+- **Pictures, Music and Movies (Videos on Windows and Linux) in Places**, found where the system keeps them (moved to
+  another disk or into OneDrive too); a missing one isn't listed.
+- **Favorites in the folder tree**: folders starred in the path bar are a group after Places.
+
+### Changed
+- **The gallery's details open from the line on the picture** and close with a × in their column; the ⓘ beside the
+  view switch is gone, so the switch no longer moves when you change views.
+- **This computer's tab opens the folder tree** instead of a menu: the drives (each saying how much is free, ⏏ for
+  ones that eject, the one you're on unfolded down to the current folder), places, cloud, devices, and Add a NAS at
+  the end. The path bar's tree button on this side opens the same tree.
+- **The folder tree on Windows looks like the one on macOS**: the drives sit at the same depth, under a heading
+  that reads This PC and opens the page of all drives.
+
 ## [0.5.17] - 2026-12-15
 
 ### Added

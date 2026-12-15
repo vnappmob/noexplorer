@@ -79,8 +79,10 @@ computer and on remotes.
 ## Get info and Open with
 
 <kbd>⌘ I</kbd> (<kbd>Alt ↵</kbd> on Windows and Linux) shows where a file is, its size (a folder is counted),
-when it was created, changed and last opened, and its permissions. With several files selected it adds them
-up. **Open with…** in the right-click menu lists the apps that can open the file on macOS; on Windows and
+when it was created, changed and last opened, and its permissions. A photo adds what the camera wrote:
+its size in pixels, when it was taken, the camera and lens, aperture, shutter speed and ISO, and where it
+was taken (as coordinates you can copy; nothing is looked up online). A video adds its length, resolution
+and frame rate, codec, bit rate and audio. With several files selected it adds them up. **Open with…** in the right-click menu lists the apps that can open the file on macOS; on Windows and
 Linux it opens the system's own chooser. A remote file is downloaded first.
 
 ## Your local files are safe

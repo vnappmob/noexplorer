@@ -3,7 +3,7 @@
 // gallery's stage: the chosen file big with its details above the folder's tiles, a strip that scrolls
 // sideways (pane.ts draws it), pictures and videos only. The stage has two grips (the details column's
 // width, the strip's size, both per side); the details column shows when a side is expanded and hides when
-// the panes are side by side, each changeable (the ⓘ in the pane's line, I, the view menu). Folders:
+// the panes are side by side, each changeable (click the line on the picture, × in the column, I, the view menu). Folders:
 // gallerynav.ts (K14). The big picture slides (K13): it sits on a track with the ones beside it; a
 // swipe or a mouse drag moves the track with the fingers, letting go past a third (or flicking) carries
 // it on to the next one on a spring, otherwise back; ← → and clicks on the strip move it the same way.
@@ -18,6 +18,7 @@ import { openMenu, type MenuItem } from "./popover";
 import { emptyStage, lookAt, navKey, needLook, renderTile } from "./gallerynav";
 import { STRIP, TILE_NAMES, type Pane, type ViewMode } from "./pane";
 import type { Item } from "./types";
+import { mediaInfo, mediaRows } from "./media";
 import { esc, fail, fmtDate, fmtSize, keys, plural, store } from "./util";
 import { app } from "./state";
 import { bindSwipe } from "./swipe";
@@ -40,7 +41,6 @@ export function bindViews(p: Pane) {
     ev.stopPropagation();
     openViewMenu(p, seg);
   });
-  p.q(".info-btn").onclick = () => toggleDetails(p);
   bindPinch(p);
   bindStrip(p);
   p.applyMode();
@@ -69,22 +69,12 @@ export function detailsOn(p: Pane) {
   return v === null || v === "" ? p.el.classList.contains("expanded") : v === "1";
 }
 
-/** The pane's class and the bar's ⓘ follow the setting (also after a side is expanded, tabs.ts). */
+/** The pane's class follows the setting (also after a side is expanded, tabs.ts). No button in the
+ *  pane's line: one that came and went with the gallery made the view switch jump (maintainer,
+ *  2026-12-15). The details open from the line on the picture and close with their own ×. */
 export function applyDetails(p: Pane) {
   p.el.classList.toggle("no-details", p.isGallery && !detailsOn(p));
-  syncInfoBtn(p);
   if (p.isGallery) onSelection(p);
-}
-
-/** ⓘ in the pane's line (gallery only), lit while the details show. On the picture it covered a
- *  corner of every photo (maintainer, 2026-12-12); the line is where the view switch already is. */
-function syncInfoBtn(p: Pane) {
-  const b = p.el.querySelector<HTMLElement>(".info-btn");
-  if (!b) return;
-  const on = detailsOn(p);
-  b.classList.toggle("on", on);
-  b.setAttribute("aria-pressed", String(on));
-  b.title = keys(`${on ? "Hide" : "Show"} details (I)`);
 }
 
 export function toggleDetails(p: Pane) {
@@ -283,7 +273,6 @@ export function onSelection(p: Pane) {
   if (!p.isGallery || !p.stage) return;
   setupStage(p);
   p.el.classList.toggle("no-details", !detailsOn(p));
-  syncInfoBtn(p);
   renderTile(p);
   clearTimeout(timers.get(p));
   // The picture moves at once (← →, a click on the strip); the words follow after a short wait.
@@ -457,8 +446,9 @@ async function draw(p: Pane) {
   const what = e.dir
     ? [look ? plural(look.n, "picture") : "", look?.dirs ? plural(look.dirs, "folder") : ""].filter(Boolean).join(" · ")
     : esc(fmtSize(e.size));
-  const cap = `<span class="stage-cap">${e.dir ? icon("folder") : ""}${esc(e.name)} · ${what}<span class="dim"></span></span>`;
-  const info = `<div class="stage-info"><b>${esc(e.name)}</b><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join("")}</dl></div>`;
+  const cap = `<button type="button" class="stage-cap" title="${esc(keys("Show details (I)"))}">${e.dir ? icon("folder") : ""}${esc(e.name)} · ${what}<span class="dim"></span>${icon("info")}</button>`;
+  const shut = `<button type="button" class="ib stage-x" title="${esc(keys("Hide details (I)"))}" aria-label="Hide details">${icon("x")}</button>`;
+  const info = `<div class="stage-info">${shut}<b>${esc(e.name)}</b><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join("")}</dl></div>`;
   // The frame stays (the track's pictures live in it, maybe moving now); only the words change.
   let media = mediaOf(p);
   if (!media || stage.classList.contains("folders")) {
@@ -470,6 +460,8 @@ async function draw(p: Pane) {
   stage.querySelector(".stage-info")?.remove();
   media.insertAdjacentHTML("afterend", info);
   stage.append(...(grips.get(p) ?? []));
+  media.querySelector<HTMLElement>(".stage-cap")!.onclick = () => toggleDetails(p);
+  stage.querySelector<HTMLElement>(".stage-x")!.onclick = () => toggleDetails(p);
   media.ondblclick = (ev) => {
     const t = ev.target as HTMLElement;
     if (t.closest("button")) return;
@@ -493,6 +485,7 @@ async function draw(p: Pane) {
       if (stage.dataset.id === id) ((stage.dataset.id = ""), void draw(p));
     });
   }
+  if (k === "image" || k === "video") void addMedia(p, e, stage, id);
   if (k !== "image") return;
   try {
     const url = p.isRemote
@@ -507,13 +500,29 @@ async function draw(p: Pane) {
       if (stage.dataset.id !== id) return;
       tracks.get(p)?.t.els.get(e.key)?.querySelector("img, .stage-ico")?.replaceWith(img);
       const dim = `${img.naturalWidth} × ${img.naturalHeight}`;
-      stage.querySelector("dl")?.insertAdjacentHTML("beforeend", `<dt>Dimensions</dt><dd>${dim}</dd>`);
+      const dl = stage.querySelector("dl");
+      if (dl && !dl.querySelector("[data-dim]"))
+        dl.insertAdjacentHTML("beforeend", `<dt data-dim>Dimensions</dt><dd>${dim}</dd>`);
       const d = stage.querySelector(".stage-cap .dim");
       if (d) d.textContent = ` · ${dim}`;
     };
     img.src = url;
   } catch {
     // No full-size link (or the sample account): the thumbnail stays.
+  }
+}
+
+/** The short EXIF / video rows under the details (design F12), when the file has them. */
+async function addMedia(p: Pane, e: Item, stage: HTMLElement, id: string) {
+  const m = await mediaInfo(p, e);
+  if (!m || stage.dataset.id !== id) return;
+  const dl = stage.querySelector("dl");
+  if (!dl) return;
+  for (const [a, b] of mediaRows(m, true)) {
+    if (a === "Dimensions") {
+      if (dl.querySelector("[data-dim]")) continue;
+      dl.insertAdjacentHTML("beforeend", `<dt data-dim>${a}</dt><dd>${esc(b)}</dd>`);
+    } else dl.insertAdjacentHTML("beforeend", `<dt>${a}</dt><dd>${esc(b)}</dd>`);
   }
 }
 

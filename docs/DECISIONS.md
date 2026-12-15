@@ -2041,3 +2041,27 @@ what Delete does, which is already for good.
 for it by name and confirms". Every other path out still goes through the Trash. The plain Delete key
 asks too now (2026-12-15), after type-to-select picked a folder and a Backspace meant for the typed
 name trashed it.
+
+## ADR-077: Photo and video details, and stored previews
+
+Accepted · 2026-12-15
+
+**Context.** Design F12 asked for remote pictures to behave like local ones: thumbnails for big pictures
+and camera RAW files (remote ones over 25 MB kept their icon, since a thumbnail meant downloading the whole
+file), and the maintainer asked for EXIF details in Get info (comment, 2026-12-15).
+
+**Decision.** `media.rs` reads only the start of a file (512 KB) by a ranged read, on this computer or a
+remote, and only when Get info opens or a picture is chosen in the gallery, never ahead of time. Photos:
+EXIF through the `kamadak-exif` crate (pure Rust, one small dependency, `mutate_once`), the same on every
+OS so tests run in CI; JPEG, HEIC / HEIF, TIFF and the TIFF-based RAW formats. Videos: the MP4 /
+QuickTime boxes, parsed by hand (a few hundred lines; a video crate would be far bigger), walking the
+top-level box headers to find `moov` even when it's at the end. Thumbnails of remote pictures over 25 MB,
+local ones over 64 MB, RAW files on remotes, and RAW files locally off macOS come from the biggest JPEG
+the EXIF points at (a RAW file's preview strip in IFD0, the thumbnail in IFD1), turned by the main
+picture's orientation; a second ranged read fetches it when it lies past the first 512 KB (up to 8 MB).
+A location is shown as coordinates with Copy, in Get info only: nothing is sent anywhere to name a place.
+
+**Consequences.** One new dependency. A big picture with no stored preview (some PNG, TIFF scans) keeps
+its icon, as before. CR3 (an ISO box format, not TIFF) gets no RAW preview yet. ImageIO / AVFoundation
+could read more on macOS, but would give different answers per OS.
+

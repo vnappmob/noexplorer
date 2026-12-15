@@ -901,7 +901,7 @@ export function openProfileMenu(v: Pane, anchor: HTMLElement = v.tab!) {
 }
 
 // ---------- devices (experimental): connected iPhones / iPads, no account to add (devices.rs) ----------
-// They open on this computer's side, from its drives menu (drives.ts), like a memory card.
+// They open on this computer's side, from its folder tree (tree.ts, drives.ts), like a memory card.
 
 /** Applies a new device list: views on a device that came or went list again (a device that left
  * still shows its backup, if any), and a device plugged in says so. */
@@ -910,7 +910,7 @@ function applyDevices(list: IPhoneDevice[], announce: boolean) {
   app.devices = list;
   rememberDevices(list);
   for (const d of list)
-    if (announce && d.connected && !before.get(d.udid)) toast(`${d.name} connected · in this computer's drives menu`);
+    if (announce && d.connected && !before.get(d.udid)) toast(`${d.name} connected · in this computer's folder tree`);
   // This computer's pane on a device that came or went lists again (drives.ts).
   if (
     local.onDevice &&

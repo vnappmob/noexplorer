@@ -4,6 +4,7 @@
 // system offers; remote files come through a temp download first.
 
 import { invoke } from "./ipc";
+import { mediaInfo, mediaPlace, mediaRows } from "./media";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { openMenu, type MenuItem } from "./popover";
@@ -104,6 +105,7 @@ export async function showInfo(p: Pane) {
   }
   d.innerHTML = frame(e.name, e.dir ? "folder" : "doc", body);
   d.showModal();
+  if (!e.dir) void addMedia(d, my, mediaInfo(p, e));
   if (e.dir) {
     const s = await sizeOf(e).catch((err) => (fail(err), null));
     if (my !== seq || !d.open) return;
@@ -113,6 +115,28 @@ export async function showInfo(p: Pane) {
         ? `${s.partial ? "≥ " : ""}${fmtSize(s.bytes)} · ${plural(s.files, "file")}`
         : "Couldn’t count it";
   }
+}
+
+/** The Photo / Video section (design F12), added when the file has told its story. */
+async function addMedia(d: HTMLDialogElement, my: number, info: ReturnType<typeof mediaInfo>) {
+  const m = await info;
+  if (!m || my !== seq || !d.open) return;
+  const place = mediaPlace(m);
+  const rows = mediaRows(m)
+    .map(([a, b]) => row(a, esc(b)))
+    .join("");
+  const loc = place
+    ? row("Location", `${esc(place)} <button type="button" class="link" data-copy="${esc(place)}">Copy</button>`)
+    : "";
+  if (!rows && !loc) return;
+  d.querySelector(".inf-b")?.insertAdjacentHTML(
+    "beforeend",
+    `<h4 class="inf-sec">${m.kind === "photo" ? "Photo" : "Video"}</h4>${rows}${loc}`,
+  );
+  d.querySelector<HTMLElement>("[data-copy]")?.addEventListener("click", (ev) => {
+    const v = (ev.currentTarget as HTMLElement).dataset.copy!;
+    void navigator.clipboard.writeText(v).then(() => toast("Copied"));
+  });
 }
 
 const frame = (title: string, ico: string, body: string) => `<div class="inf">

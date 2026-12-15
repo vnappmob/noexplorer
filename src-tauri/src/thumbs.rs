@@ -193,6 +193,29 @@ async fn make_new(
     if is_video(key) {
         return video_thumb(app, account, container, key, id, file, t0, SIZE).await;
     }
+    // A picture too big to read whole, or a camera RAW (not decodable here, and many MB a tile on a
+    // remote): the preview JPEG the camera stored in it, from a ranged read (design F12).
+    let big = if account == crate::proxy::LOCAL {
+        size > LOCAL_MAX || (!cfg!(target_os = "macos") && crate::media::is_raw(key))
+    } else {
+        size > REMOTE_MAX || crate::media::is_raw(key)
+    };
+    if big {
+        let _turn = NET.acquire().await.map_err(|e| e.to_string())?;
+        let (jpg, o) = crate::media::embedded_preview(app, account, container, key).await?;
+        let _cpu = CPU.acquire().await.map_err(|e| e.to_string())?;
+        let thumb = tokio::task::spawn_blocking(move || {
+            let t = make_turned(&jpg, o)?;
+            if let Some(f) = file {
+                save(&f, &t);
+            }
+            Ok::<_, String>(t)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        crate::perf::span("thumb", account, t0, serde_json::json!({ "from": "embedded", "out": thumb.len() }));
+        return Ok(MEM.lock().unwrap().put(id.to_owned(), Arc::new(thumb)));
+    }
     // Local originals are read under the decode turn (a disk read is quick, and this bounds how
     // many whole files sit in memory); remote ones download under their own, wider gate.
     let mb = u32::try_from(size.div_ceil(1 << 20)).unwrap_or(ORIGINALS_MB).clamp(1, ORIGINALS_MB);
@@ -431,6 +454,19 @@ fn make(src: &[u8]) -> Result<Vec<u8>, String> {
         return Ok(t);
     }
     make_portable(src)
+}
+
+/// A camera's stored preview (a JPEG with no orientation of its own) turned by the main picture's
+/// EXIF orientation `o` (1–8), then made small.
+fn make_turned(jpg: &[u8], o: u32) -> Result<Vec<u8>, String> {
+    use image::metadata::Orientation;
+    let e = |e: image::ImageError| e.to_string();
+    let mut img = image::load_from_memory_with_format(jpg, image::ImageFormat::Jpeg).map_err(e)?;
+    img.apply_orientation(Orientation::from_exif(o as u8).unwrap_or(Orientation::NoTransforms));
+    let t = img.thumbnail(SIZE, SIZE);
+    let mut out = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY).encode_image(&t.into_rgb8()).map_err(e)?;
+    Ok(out)
 }
 
 /// The `image` crate's way (Windows, Linux, and what ImageIO refused).

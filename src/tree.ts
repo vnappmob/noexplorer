@@ -18,8 +18,8 @@ import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { showFolderMenu } from "./menu";
 import { app, isSample } from "./state";
-import type { Item, LocalListing } from "./types";
-import { DRIVES, esc, IS_WIN } from "./util";
+import type { Drive, Item, LocalListing } from "./types";
+import { DRIVES, esc, fmtSize, IS_WIN } from "./util";
 import { driveIcon, placeOf } from "./files";
 
 /** `h`: hidden by the system or a dot name (this computer only): left out unless hidden files are shown. */
@@ -37,8 +37,8 @@ export const rootOf = (p: Pane) => (p.isRemote ? `${p.account}|${p.bucket}` : "l
 /** A path as the pane navigates to it: remote prefixes end in "/" (the bucket root is ""). */
 /** The path to open for a row: a remote prefix ends in "/"; locally "" is "/" and a Windows drive's
  *  top is "C:\\" ("C:" alone would be that drive's working folder). */
-const target = (p: Pane, path: string) =>
-  p.isRemote
+const target = (p: Pane, path: string, fs = false) =>
+  p.isRemote && !fs
     ? path && `${trim(path)}/`
     : path === ""
       ? "/" // the chain's name for "/" (an empty path would list Home)
@@ -250,19 +250,25 @@ let bucketTop = false;
 /** While drawing this computer's side tree: the Place a row sits under ("" under Drives; null in
  *  other trees). A click there tells the tree which way the user came (`placeFrom`). */
 let rowTop: string | null = null;
-/** This computer's pane, opened from a Place (its row in the tree, or the drives menu): its path. The
+/** This computer's pane, opened from a Place (its row in the tree): its path. The
  *  way to the folder unfolds under that Place while the folder stays inside it; otherwise under its
  *  drive, as you walk down from the disk's top. */
 const placeFrom = new WeakMap<Pane, string>();
 
-/** The user picked a Place (drives menu): unfold under it. "" = came by a drive. */
-export const cameFromPlace = (p: Pane, path: string) => placeFrom.set(p, trim(path));
-
 /** While drawing this computer's side tree: the icons of the drive and place rows, by path. */
 let topIcons = new Map<string, string>();
+/** While drawing this computer's tree: the drives by path, for their ⏏ (and free space in the pop-up). */
+let driveAt = new Map<string, Drive>();
+/** Drawing the pop-up (wider, so drive rows also say how much is free). */
+let inPop = false;
+/** Drawing this computer's drives and places while the pane shows an iPhone: one row each, nothing
+ *  unfolded and nothing "here", since the tree's folder cache and current path are the phone's. */
+let flat = false;
+/** Drawing the Drives group: only its rows carry free space and ⏏ (a favorite can be a drive's top). */
+let inDrives = false;
 
 function row(p: Pane, n: Folder, depth: number, kids: Folder[] | undefined, expanded: boolean) {
-  const here = n.path === trim(p.cwd);
+  const here = !flat && n.path === trim(p.cwd);
   const k = id(p, n.path);
   const err = failed.get(k);
   // Not listed yet: it may have subfolders, so it gets a ▸ (unless listing it failed).
@@ -276,7 +282,14 @@ function row(p: Pane, n: Folder, depth: number, kids: Folder[] | undefined, expa
   const name = n.name || n.path || "/";
   const aria = `role="treeitem" aria-level="${depth + 1}" aria-selected="${here}"${expandable ? ` aria-expanded="${expanded}"` : ""}`;
   const ico = topIcons.get(n.path);
-  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}"${rowTop === null ? "" : ` data-top="${esc(rowTop)}"`} title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon(ico ?? "folder")}<span class="tn">${esc(name)}</span></button>`;
+  const d = depth === 0 && inDrives ? driveAt.get(n.path) : undefined;
+  const tail = d
+    ? (inPop && d.total > 0 ? `<span class="tree-free">${esc(fmtSize(d.available))} free</span>` : "") +
+      (d.eject
+        ? `<span class="tree-eject" role="button" data-eject="${esc(d.path)}" title="Eject ${esc(d.name)}">${icon("eject")}</span>`
+        : "")
+    : "";
+  return `<button type="button" class="tree-row${here ? " here" : ""}${top ? " bucket open" : ""}" ${aria} tabindex="-1" data-go="${esc(n.path)}"${rowTop === null ? "" : ` data-top="${esc(rowTop)}"`} title="${esc(err ? `${name}: ${err}` : name)}" style="--d:${depth}">${tog}${top ? `<span class="bucket-ico">${icon("bucket")}</span>` : icon(ico ?? "folder")}<span class="tn">${esc(name)}</span>${tail}</button>`;
 }
 
 function drawTree(p: Pane): string {
@@ -304,6 +317,7 @@ function walkFrom(
   const onChain = new Map(chain.map((c, i) => [c.path, i]));
   const out: string[] = [];
   const walk = (n: Folder, depth: number, followChain: boolean) => {
+    if (flat) return void out.push(row(p, n, depth, [], false));
     const i = followChain ? onChain.get(n.path) : undefined;
     const kids = children(p, n.path, i !== undefined ? chain[i + 1] : undefined)?.filter((c) => !skip?.has(c.path));
     const k = id(p, n.path);
@@ -338,10 +352,14 @@ function ownerOf(p: Pane, disks: Folder[], places: Folder[]): Folder | undefined
 
 /** This computer's side tree (design W5/W6), like a bucket remote's: the drives on top, the one
  *  holding the folder unfolded down to it, then Home and the common folders, then cloud folders.
- *  On Windows the drives sit inside a This PC row, as in Explorer. Network shares aren't listed. */
+ *  On Windows the group's heading reads This PC, as in Explorer, and opens the page of all drives; the
+ *  drives sit under it at the same depth as on macOS (maintainer, 2026-12-15: a This PC row beside the
+ *  drives read as one more drive). Network shares aren't listed. */
 function driveRows(p: Pane): string {
   const drives = p.drives.filter((d) => d.kind !== "network");
   const places = p.roots.filter((r) => !/^💽/u.test(r.name));
+  driveAt = new Map(drives.map((d) => [trim(d.path), d]));
+  flat = p.onDevice;
   topIcons = new Map([
     ...drives.map((d) => [trim(d.path), driveIcon(d)] as [string, string]),
     ...places.map((r) => [trim(r.path), placeOf(r).icon] as [string, string]),
@@ -353,20 +371,25 @@ function driveRows(p: Pane): string {
     `<div class="tree-head" aria-hidden="true">${esc(t)}${n !== undefined ? `<span>${n}</span>` : ""}</div>`;
   const folders = places.filter((r) => !placeOf(r).cloud).map((r) => asFolder(placeOf(r).label, r.path));
   const cloud = places.filter((r) => placeOf(r).cloud).map((r) => asFolder(placeOf(r).label, r.path));
-  const owner = ownerOf(p, disks, [...folders, ...cloud]);
+  // Favorites (★ in the path bar) after Places, design F7; a folder reached from one unfolds under it.
+  const favs = treeHooks.favorites().map((f) => asFolder(f.name, f.path));
+  for (const f of favs) if (!topIcons.has(f.path)) topIcons.set(f.path, "star");
+  const owner = ownerOf(p, disks, [...folders, ...favs, ...cloud]);
   const mine = (t: Folder) => t === owner;
   // A disk mounted inside another (/Volumes/Card) is its own drive row, never a folder of the startup disk.
   const mounts = new Set(disks.map((d) => d.path).filter(Boolean));
-  let out = "";
-  if (IS_WIN) {
-    topIcons.set(DRIVES, "drive");
-    const here = p.cwd === DRIVES;
-    out += `<button type="button" class="tree-row${here ? " here" : ""}" role="treeitem" aria-level="1" aria-selected="${here}" aria-expanded="true" tabindex="-1" data-go="${DRIVES}" title="All drives" style="--d:0"><span class="tw"></span>${icon("drive")}<span class="tn">This PC</span></button>`;
-    out += walkFrom(p, disks, 1, mine, mounts);
-  } else out += head("Drives", disks.length) + walkFrom(p, disks, 0, mine, mounts);
+  let out = IS_WIN
+    ? `<button type="button" class="tree-head pc${p.cwd === DRIVES ? " here" : ""}" tabindex="-1" data-go="${DRIVES}" title="All drives">This PC<span>${disks.length}</span></button>`
+    : head("Drives", disks.length);
+  inDrives = true;
+  out += walkFrom(p, disks, 0, mine, mounts);
+  inDrives = false;
   if (folders.length) out += head("Places") + walkFrom(p, folders, 0, mine, mounts, true);
+  if (favs.length) out += head("Favorites") + walkFrom(p, favs, 0, mine, mounts, true);
   if (cloud.length) out += head("Cloud") + walkFrom(p, cloud, 0, mine, mounts, true);
   topIcons = new Map();
+  driveAt = new Map();
+  flat = false;
   return out;
 }
 
@@ -560,8 +583,32 @@ function draw() {
   const box = document.getElementById("tree-rows")!;
   const had = focusedRow(box);
   const q = (document.getElementById("tree-q") as HTMLInputElement).value.trim();
-  box.innerHTML = q ? drawFound(pane, q) : drawTree(pane);
+  box.innerHTML = q ? drawFound(pane, q) : fullLocal(pane) ? popLocal(pane) : drawTree(pane);
   restoreFocus(box, had);
+}
+
+/** This computer's side (design W7): the pop-up is the whole tree, as on an expanded side: drives,
+ *  places, cloud, then devices and a way to add a NAS on the remote side. */
+const fullLocal = (p: Pane) => !p.onRight && p.drives.length > 0;
+
+function popLocal(p: Pane): string {
+  inPop = true;
+  let out = driveRows(p);
+  inPop = false;
+  const devs = treeHooks.devices();
+  if (devs.length)
+    out +=
+      `<div class="tree-head" aria-hidden="true">Devices</div>` +
+      devs
+        .map(
+          (d) =>
+            `<button type="button" class="tree-row${d.here ? " here" : ""}${d.off ? " off" : ""}" role="treeitem" aria-level="1" aria-selected="${d.here}" tabindex="-1" data-place="${esc(d.place)}" title="${esc(d.sub)}" style="--d:0"><span class="tw"></span>${icon("phone")}<span class="tn">${esc(d.label)}</span></button>`,
+        )
+        .join("");
+  return (
+    out +
+    `<button type="button" class="tree-row tree-add" tabindex="-1" data-act="add-nas"><span class="tw"></span>${icon("plus")}<span class="tn">Add a NAS or server as remote…</span></button>`
+  );
 }
 
 export function closeTree() {
@@ -591,20 +638,38 @@ export function openTree(p: Pane, button: HTMLElement) {
   (el.querySelector("#tree-q") as HTMLElement).focus({ preventScroll: true });
 }
 
-function goTo(p: Pane, path: string) {
-  if (path !== trim(p.cwd)) p.go(target(p, path));
+/** `fs`: a row of this computer's drives / places tree, a path on the disk even while the pane shows
+ *  an iPhone (whose own paths would otherwise take "/" as the phone's top). */
+function goTo(p: Pane, path: string, fs = false) {
+  if (fs && p.onDevice) return void p.go(target(p, path, true));
+  if (path !== trim(p.cwd)) p.go(target(p, path, fs));
 }
 
 function onPopClick(ev: MouseEvent) {
   if (!pane) return;
   const t = ev.target as HTMLElement;
-  const r = t.closest<HTMLElement>(".tree-row");
-  if (t.closest("[data-toggle]") && r) return toggle(pane, r, r.getAttribute("aria-expanded") !== "true");
-  const go = r?.dataset.go;
-  if (go === undefined) return;
   const p = pane;
+  const ej = t.closest<HTMLElement>("[data-eject]");
+  if (ej) return (closeTree(), void treeHooks.eject(ej.dataset.eject!));
+  const pc = t.closest<HTMLElement>(".tree-head[data-go]");
+  if (pc) return (closeTree(), goTo(p, pc.dataset.go!, true));
+  const r = t.closest<HTMLElement>(".tree-row");
+  if (!r) return;
+  if (t.closest("[data-toggle]")) return toggle(p, r, r.getAttribute("aria-expanded") !== "true");
+  if (r.dataset.act === "add-nas") return (closeTree(), void treeHooks.addNas());
+  if (r.dataset.place !== undefined) return (closeTree(), void p.go(r.dataset.place));
+  const go = r.dataset.go;
+  if (go === undefined) return;
+  cameBy(p, r);
   closeTree();
-  goTo(p, go);
+  goTo(p, go, r.dataset.top !== undefined);
+}
+
+/** Which way the user came: a row under a Place keeps the tree there, one under a drive there. */
+function cameBy(p: Pane, r: HTMLElement) {
+  if (r.dataset.top === undefined) return;
+  if (r.dataset.top) placeFrom.set(p, r.dataset.top);
+  else placeFrom.delete(p);
 }
 
 function onPopKey(ev: KeyboardEvent) {
@@ -624,7 +689,7 @@ function onPopKey(ev: KeyboardEvent) {
     return;
   }
   const p = pane;
-  if (treeKey(ev, box, p, (r) => (closeTree(), goTo(p, r.dataset.go!)))) used();
+  if (treeKey(ev, box, p, (r) => r.click())) used();
 }
 
 // ---------- the side tree (an expanded side, tabs.ts) ----------
@@ -640,7 +705,20 @@ export const treeHooks = {
   selectBucket: (_p: Pane, _name: string): unknown => undefined,
   newBucket: (_p: Pane): unknown => undefined,
   canNewBucket: (_p: Pane): boolean => false,
+  /** This computer's side (drives.ts): eject a drive, add a NAS as a remote, iPhones / iPads by cable. */
+  eject: (_path: string): unknown => undefined,
+  addNas: (): unknown => undefined,
+  devices: (): { label: string; sub: string; place: string; here: boolean; off: boolean }[] => [],
+  /** This computer's favorites (favorites.ts), for the group after Places. */
+  favorites: (): { name: string; path: string }[] => [],
 };
+
+// A star added or removed: the trees show the Favorites group again.
+addEventListener("favorites-changed", (ev) => {
+  ver++;
+  const p = (ev as CustomEvent<Pane>).detail;
+  if (p) redraw(p);
+});
 
 /** The view's account has buckets (the bucket box shows): the side tree lists them on top. */
 const listsBuckets = (p: Pane) => p.isRemote && p.el.classList.contains("has-buckets");
@@ -677,16 +755,16 @@ function bindSide(p: Pane, el: HTMLElement) {
     const bucket = r.dataset.bucket;
     if (bucket !== undefined) return void treeHooks.selectBucket(p, bucket);
     if (r.dataset.newBucket) return void treeHooks.newBucket(p);
-    // Which way the user came: a row under a Place keeps the tree there, one under a drive there.
-    if (r.dataset.top !== undefined) {
-      if (r.dataset.top) placeFrom.set(p, r.dataset.top);
-      else placeFrom.delete(p);
-    }
-    if (r.dataset.go !== undefined) goTo(p, r.dataset.go);
+    cameBy(p, r);
+    if (r.dataset.go !== undefined) goTo(p, r.dataset.go, r.dataset.top !== undefined);
   };
   el.addEventListener("contextmenu", (ev) => onContext(ev, p, el));
   el.addEventListener("click", (ev) => {
     const t = ev.target as HTMLElement;
+    const pc = t.closest<HTMLElement>(".tree-head[data-go]");
+    if (pc) return goTo(p, pc.dataset.go!, true);
+    const ej = t.closest<HTMLElement>("[data-eject]");
+    if (ej) return void treeHooks.eject(ej.dataset.eject!);
     const r = t.closest<HTMLElement>(".tree-row");
     if (!r) return;
     // WebKit doesn't focus a clicked button: do it, so the arrow keys work in the tree from here.

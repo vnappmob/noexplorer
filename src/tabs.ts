@@ -232,7 +232,7 @@ function onContext(ev: MouseEvent, openPlaces: () => void, openAccounts: (v: Pan
   items.push(
     p.onRight
       ? { label: "Switch account…", icon: "cloud", run: () => openAccounts(p) }
-      : { label: "Places…", icon: "drive", run: openPlaces },
+      : { label: "Folder tree…", icon: "tree", run: openPlaces },
     { label: "Copy path", icon: "copy", badge: "⌥⌘C", run: () => copyPath(p) },
   );
   // Split / Close live on the remote tab only, not in the pane's own menus (design ref V3, 2026-12-06).

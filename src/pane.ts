@@ -5,7 +5,7 @@ import { applyColumns, colPrefs, shownCols, splitExt, type ColKey } from "./colu
 import { invoke } from "./ipc";
 import { mark, watchScroll } from "./perf";
 import { cachedOrDisk, list as listRemote, prefetch, sigOf } from "./listcache";
-import { driveIcon, driveSpace, fileIcon, isMedia, kindOf, placeOf } from "./files";
+import { driveIcon, driveSpace, fileIcon, isMedia, placeOf, thumbKind } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
@@ -123,6 +123,17 @@ const BUSY_AFTER = 150;
 
 /** Items cut with ⌘X (clipboard.ts): dimmed in every pane until pasted or Esc (design F1). */
 export const cutKeys = new Set<string>();
+
+/** Remote files the system would hide (design F12): dot names, plus the files Windows and macOS
+ *  leave in folders. Left out of the list unless ⌘⇧. / Ctrl+H shows hidden files, then dimmed. Remote
+ *  storage has no hidden flag, so the name is all there is. */
+const REMOTE_HIDDEN = new Set(["desktop.ini", "thumbs.db", "icon\r"]);
+const hiddenName = (n: string) => n.startsWith(".") || REMOTE_HIDDEN.has(n.toLowerCase());
+function shownRemote(list: Item[]): Item[] {
+  if (!app.showHidden) return list.filter((e) => !hiddenName(e.name));
+  for (const e of list) if (hiddenName(e.name)) e.hidden = true;
+  return list;
+}
 
 export class Pane {
   readonly el: HTMLElement;
@@ -456,7 +467,7 @@ export class Pane {
       this.parent = null;
       this.el.classList.remove("drives-page");
       store.set(wkey("localPath"), this.place);
-      // Started on a device (a restart, a tab): the drives menu and the tree still need this
+      // Started on a device (a restart, a tab): the folder tree still needs this
       // computer's disks and places, which only a listing of its own brings.
       if (!this.drives.length)
         void invoke<LocalListing>("list_local", { path: null, hidden: false }).then(
@@ -492,13 +503,13 @@ export class Pane {
     if (seq !== this.seq) return;
     if (hit) {
       this.fromCache = true;
-      this.entries = hit.items;
+      this.entries = shownRemote(hit.items);
       setTimeout(() => void this.revalidate(seq, net, hit.sig));
       return;
     }
     this.q(".count").textContent = "· loading…";
     const list = await net;
-    if (seq === this.seq) this.entries = list;
+    if (seq === this.seq) this.entries = shownRemote(list);
     // The way back up: Back and ⌘↑ show at once too.
     if (this.cwd) prefetch({ ...w, prefix: this.cwd.replace(/[^/]+\/$/, "") });
   }
@@ -512,8 +523,8 @@ export class Pane {
       return; // the kept listing stays; the next visit or ⌘R asks again
     }
     if (seq !== this.seq || sigOf(list) === sig) return;
-    const keys = new Set(list.map((e) => e.key));
-    this.entries = list;
+    this.entries = shownRemote(list);
+    const keys = new Set(this.entries.map((e) => e.key));
     this.selected = new Set([...this.selected].filter((k) => keys.has(k)));
     this.render();
     paneHooks.listed(this);
@@ -904,7 +915,7 @@ export class Pane {
   /** Grid view tile: same `.row` element (selection, drag & drop, menus work unchanged). */
   private cellHtml(i: number) {
     const e = this.view[i];
-    const k = e.dir ? "" : kindOf(e.name);
+    const k = e.dir ? "" : thumbKind(e.name);
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
     const [stem, ext] = colPrefs(this.kind).ext && !this.isGallery ? splitExt(e.name, e.dir) : [e.name, ""];
     return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${cutKeys.has(e.key) ? " cut" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>

@@ -38,7 +38,7 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   track.ts           The sliding track (K13) shared by the gallery and the preview: one position + a spring, fingers / mouse drag (`bindDrag`) / ← → only move it, slides beside it made off screen; QA: scripts/qa-gallery-swipe.js (gallery or an open preview)
   gallerynav.ts      The gallery's folders (K14): the folder tile pinned at the start of the strip and its pop-up list of subfolders with counts (hover 300 ms / click / ⌥↓), ⌥ arrows; no picture covers on folders
   deviceinfo.ts      The card under this computer's pane on an iPhone / iPad: name, model, iOS, battery, storage bar (`iphone_about`, asked at most every 30 s)
-  drives.ts          This computer's drives (W5/W6): the ▾ drives menu (space bars, ⏏ eject, Add a NAS as remote), This PC (`DRIVES`)
+  drives.ts          This computer's drives (W5–W7): eject, and the folder tree's hooks (⏏, Devices, Add a NAS as remote); This PC is `DRIVES`
   colors.ts          Account colors (ADR-061): six names, automatic least-used, CSS vars for the tab icon and menu dots
   marquee.ts         Rubber-band selection: a drag from empty space selects what the box touches (Pane.hitBox, auto-scroll)
   dnd.ts             Drag between panes (mouse events) + drops from the OS (Tauri event)
@@ -65,11 +65,12 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   conflict.ts        The "name is taken" dialog (F3, ADR-073): Skip / Replace / Keep both (Merge for folders), All → a Plan {send, names, replace}
   clipboard.ts       ⌘C / ⌘X / ⌘V (F1, ADR-074): the app's clipboard + the system's for local files; paste picks copy, move, upload or download
   info.ts            Get info (⌘I) and Open with… (F9)
+  media.ts           Photo / video details (F12, ADR-077): `media_info` → Get info's Photo / Video section and the gallery's short rows
   menubar.ts         The one command list for the menu bar (F13): sent to appmenu.rs on macOS, drawn as a row in the top bar on Windows / Linux (⋯ when narrow), Edit's copy / cut / paste events
   history.ts         Back (←, ⌘[, ⌘↑): up a level, restoring the parent's remembered scroll + selection; ⌘[ / ← / mouse back; Forward (⌘], mouse forward, left swipe) back down
   search.ts          Search below the current folder (↵ in the filter box): results in the pane, progress bar, Show in its folder
   listcache.ts       Remote listings kept in memory (300 folders) and IndexedDB (1,000): shown at once, then revalidated; hover / parent prefetch; dropped on our writes (ADR-063, ADR-067)
-  tree.ts            Folder tree (side tree + ↑ dropdown): folders listed so far and folders unfolded by hand (memory + IndexedDB `trees`, per root, restored after a launch), unlisted ones lazy-loaded on unfold, WAI-ARIA tree keys, drops on rows
+  tree.ts            Folder tree (side tree + the pop-up from the path bar's tree button; on this computer's side also from its tab, W7: the whole tree, drives with free space and ⏏, Devices, Add a NAS): folders listed so far and folders unfolded by hand (memory + IndexedDB `trees`, per root, restored after a launch), unlisted ones lazy-loaded on unfold, WAI-ARIA tree keys, drops on rows
   movepick.ts        Move to… on a remote: folder-picker dialog on tree.ts's cache, lists unseen folders on open/pick
   iphonebackup.ts    iPhone backups (experimental): Back up / Delete backup in the right-click menu (device top, Backup/) and ⌘K
   archives.ts        Zip / unzip: Compress to .zip/.tar.gz, Extract here (menu, ⌘K)
@@ -125,6 +126,7 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   trash.rs           Delete Immediately (`delete_local`, ADR-076, always asked first); Move to Trash (macOS / Windows / freedesktop), no extra crates; returns where items went so undo can put them back (`restore_trashed`); Windows refuses drives with no Recycle Bin
   clipboard.rs       The system's file clipboard: NSPasteboard (macOS), CF_HDROP (Windows), none on Linux
   openwith.rs        Get info (`local_info`) and Open with (`open_with_apps`, `open_with`)
+  media.rs           Photo EXIF (kamadak-exif) and video boxes from the file's first 512 KB (`media_info`); the preview JPEG stored in big pictures / RAW files for thumbs.rs (ADR-077)
   appmenu.rs         The macOS menu bar, built from menubar.ts's list (`set_app_menu`); clicks → "menu" event
   diag.rs            Diagnostic log: failed server requests (redacted) in the OS log folder; `log_file` command
   windows.rs         More windows: open/restore (windows.json), titles, window_at + xdrag for drags between windows

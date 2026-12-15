@@ -81,9 +81,17 @@ fn local_roots(drives: &[Drive]) -> Vec<Crumb> {
     if let Some(h) = dirs::home_dir() {
         push(h, "🏠 Home".into());
     }
-    for (d, n) in
-        [(dirs::desktop_dir(), "Desktop"), (dirs::document_dir(), "Documents"), (dirs::download_dir(), "Downloads")]
-    {
+    // The user folders as the system knows them (Known Folders on Windows, XDG on Linux), so one
+    // moved to another disk or into OneDrive is still found; a missing one isn't listed (design F7).
+    let videos = if cfg!(target_os = "macos") { "Movies" } else { "Videos" };
+    for (d, n) in [
+        (dirs::desktop_dir(), "Desktop"),
+        (dirs::document_dir(), "Documents"),
+        (dirs::download_dir(), "Downloads"),
+        (dirs::picture_dir(), "Pictures"),
+        (dirs::audio_dir(), "Music"),
+        (dirs::video_dir(), videos),
+    ] {
         if let Some(d) = d {
             push(d, n.into());
         }

@@ -16,7 +16,8 @@ HTML5 DnD (ADR-003) · **[E]** `esc()` before `innerHTML` · **[N]** no system n
 (ADR-057).
 
 > **Built (Unreleased, 2026-12-14):** F1 + Q13/Q18, F2 + Q15, F3 + Q14, F4 + Q19, F5 + Q17, F6, F8 + Q20,
-> F9, F11 + Q21, F13 + Q22 (see CHANGELOG and ADR-072…075). Not built: F0, F7, F10/Q16, F12. The table
+> F9, F11 + Q21, F13 + Q22 (see CHANGELOG and ADR-072…075); 2026-12-15: F7, F12 + photo / video details
+> (ADR-077). F10/Q16 decided: Back stays up a level. F0 is the principles page. The table
 > below is the audit as it was before that work.
 
 ## 1. Parity table

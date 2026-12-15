@@ -219,15 +219,24 @@ fn protected() -> Vec<PathBuf> {
         return vec![];
     }
     let Some(home) = dirs::home_dir() else { return vec![] };
-    ["Desktop", "Documents", "Downloads", "Library", "Pictures/Photos Library.photoslibrary"]
-        .iter()
-        .map(|p| home.join(p))
-        .chain(
-            ["Containers", "Group Containers", "Mail", "Messages", "Safari"]
-                .iter()
-                .map(|p| home.join("Library").join(p)),
-        )
-        .collect()
+    // Pictures, Music and Movies are in Places too (design F7). The Photos library stays apart: opening
+    // Pictures mustn't let a scan into it (macOS asks for Photos access there).
+    [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Library",
+        "Pictures",
+        "Music",
+        "Movies",
+        "Pictures/Photos Library.photoslibrary",
+    ]
+    .iter()
+    .map(|p| home.join(p))
+    .chain(
+        ["Containers", "Group Containers", "Mail", "Messages", "Safari"].iter().map(|p| home.join("Library").join(p)),
+    )
+    .collect()
 }
 
 /// An automatic scan may run here: same volume as the home folder (no external or network disks).

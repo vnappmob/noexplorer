@@ -37,6 +37,7 @@ mod iphone_backup;
 mod jobs;
 mod jumpmenu;
 mod local;
+mod media;
 mod oauth;
 mod onedrive;
 mod openwith;
@@ -300,6 +301,7 @@ pub fn run() {
             perf::perf_push,
             perf::perf_on,
             thumbs::thumb_cache_info,
+            media::media_info,
             thumbs::clear_thumb_cache,
             search::search_local,
             search::search_remote,

@@ -183,7 +183,7 @@ export type Drive = {
   kind: "internal" | "external" | "removable" | "network";
   total: number;
   available: number;
-  /** It can be ejected from the drives menu (`eject_drive`). */
+  /** It can be ejected from the folder tree (`eject_drive`). */
   eject: boolean;
 };
 
@@ -406,3 +406,27 @@ export interface OpenInApp {
   video: boolean;
   pdf: boolean;
 }
+
+/** What a picture or video says about itself (media.rs `media_info`, design F12). */
+export type MediaInfo = {
+  kind: "photo" | "video";
+  width: number | null;
+  height: number | null;
+  taken: string | null;
+  make: string | null;
+  model: string | null;
+  lens: string | null;
+  focal: number | null;
+  focal35: number | null;
+  f_number: number | null;
+  exposure: string | null;
+  iso: number | null;
+  flash: boolean | null;
+  lat: number | null;
+  lon: number | null;
+  duration: number | null;
+  fps: number | null;
+  codec: string | null;
+  bitrate: number | null;
+  audio: string | null;
+};

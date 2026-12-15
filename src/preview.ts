@@ -108,6 +108,32 @@ export async function openPreview(p: Pane, e: Item, hand?: HandOff) {
   );
   const slide = track.els.get(e.key);
   if (slide) await fill(p, e, slide, hand);
+  warmBeside(p, at);
+}
+
+/* The full pictures beside the one shown, loaded ahead (design F12): one each side, the element kept
+   so the next slide shows it at once (nxr:// answers aren't cached by the webview). Dropped, and their
+   downloads stopped, once they're no longer beside it. */
+const warm = new Map<string, HTMLImageElement>();
+
+function warmBeside(p: Pane, at: number) {
+  const list = files();
+  const want = [list[at + 1], list[at - 1]].filter((f): f is Item => !!f && kindOf(f.name) === "image");
+  const keep = new Set(want.map((f) => f.key));
+  for (const [k, img] of warm) if (!keep.has(k)) (img.removeAttribute("src"), warm.delete(k));
+  for (const f of want) {
+    if (warm.has(f.key) || track?.els.get(f.key)?.dataset.full) continue;
+    const img = new Image();
+    img.alt = "";
+    img.draggable = false;
+    warm.set(f.key, img);
+    void fullUrl(p, f).then(
+      (url) => {
+        if (warm.get(f.key) === img) img.src = url;
+      },
+      () => warm.delete(f.key),
+    );
+  }
 }
 
 /** The chosen file's slide gets the real thing; until then it shows what it had (no "Loading…"). */
@@ -134,15 +160,21 @@ async function fill(p: Pane, e: Item, slide: HTMLElement, hand?: HandOff) {
       return;
     }
     if (k === "image") {
-      const url = await fullUrl(p, e);
-      const img = new Image();
+      // Loaded ahead while its neighbor was shown: that element, finished or still coming.
+      let ahead = warm.get(e.key);
+      warm.delete(e.key);
+      if (ahead?.complete && !ahead.naturalWidth) ahead = undefined; // failed, or not started yet
+      const img = ahead ?? new Image();
       img.alt = "";
       img.draggable = false;
-      await new Promise<void>((ok, no) => {
-        img.onload = () => ok();
-        img.onerror = () => no(new Error("This format can't be shown in the app."));
-        img.src = url;
-      });
+      if (!(ahead?.complete && ahead.naturalWidth)) {
+        const url = ahead?.src || (await fullUrl(p, e));
+        await new Promise<void>((ok, no) => {
+          img.onload = () => ok();
+          img.onerror = () => no(new Error("This format can't be shown in the app."));
+          if (img.src !== url) img.src = url;
+        });
+      }
       if (!slide.isConnected) return;
       slide.replaceChildren(img);
       if (same()) attachZoom(img);
@@ -203,6 +235,8 @@ export function closePreview() {
   const there = pv?.pane.stage?.querySelector<HTMLVideoElement>(`.stage-pic[data-key="${CSS.escape(pv.key)}"] video`);
   if (watched && there) there.currentTime = watched.currentTime;
   pv = null;
+  for (const img of warm.values()) img.removeAttribute("src");
+  warm.clear();
   $("preview").hidden = true;
   detachZoom();
   track?.drop(); // stops media playback

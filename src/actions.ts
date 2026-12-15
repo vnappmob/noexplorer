@@ -16,7 +16,7 @@ import { noteJobItems } from "./jobs";
 import { requestSizes } from "./sizes";
 import { showInFolder } from "./search";
 import type { Pane } from "./pane";
-import { closeView, local, remote } from "./panes";
+import { closeView, local, remote, remotes } from "./panes";
 import { splitView } from "./settings";
 import { openPreview } from "./preview";
 import { copyPath } from "./palette";
@@ -484,6 +484,7 @@ export function paneAction(p: Pane, act: string) {
       app.showHidden = !app.showHidden;
       store.set("hidden", app.showHidden ? "1" : "0");
       local.load(true);
+      for (const v of remotes) if (v.bucket) v.load(true); // remote dot files too (F12)
     },
   };
   actions[act]?.();

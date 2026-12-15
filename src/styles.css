@@ -1052,7 +1052,8 @@ body[data-expand="remote"] #remotes {
 .side-tree .tree-row {
   width: 100%;
 }
-.side-tree .tree-head {
+.side-tree .tree-head,
+.tree-pop .tree-head {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1061,9 +1062,36 @@ body[data-expand="remote"] #remotes {
   font-size: var(--fs-xs);
   font-weight: 600;
 }
-.side-tree .tree-head span {
+.side-tree .tree-head span,
+.tree-pop .tree-head span {
   font-weight: 500;
   color: var(--faint);
+}
+/* Windows: the Drives heading reads This PC and opens the page of all drives. */
+.side-tree button.tree-head,
+.tree-pop button.tree-head {
+  width: calc(100% - 8px);
+  margin: 0 4px 2px;
+  padding: 3px 4px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: start;
+  cursor: pointer;
+}
+.side-tree button.tree-head:hover,
+.tree-pop button.tree-head:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.side-tree button.tree-head.here,
+.tree-pop button.tree-head.here {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .side-tree .tree-row .bucket-ico {
   display: inline-flex;
@@ -2233,7 +2261,16 @@ body.resizing-stage.rows-resize {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.stage-cap:hover {
+  background: rgb(0 0 0 / 0.7);
+}
+.stage-cap > .i:last-child {
+  margin: 0 0 0 6px;
+  opacity: 0.8;
 }
 /* Shown while the pointer is over the picture, not over every photo all the time. */
 .pane.no-details .stage-cap {
@@ -2251,9 +2288,19 @@ body.resizing-stage.rows-resize {
 .pane.no-details .stage-grip.gx {
   display: none;
 }
-/* ⓘ in the pane's line: the gallery's details column (K14); only in the gallery. */
-.pane:not(.gallery-mode) .info-btn {
-  display: none;
+/* The details column closes with its own × (the line on the picture opens it again). */
+.stage-info {
+  position: relative;
+}
+.stage-info .stage-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+}
+.stage-info b {
+  padding-right: 24px;
 }
 .stage-cap .i {
   display: inline-block;
@@ -6005,6 +6052,50 @@ button.danger.subtle:hover:not(:disabled) {
 }
 
 /* Folder tree (experimental, tree.ts): the ↑ button's dropdown */
+/* This computer's tree (W7): drive rows say how much is free (pop-up) and carry ⏏; the pop-up ends
+   with Add a NAS. */
+.tree-row .tree-free {
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.tree-row .tree-eject {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-inline-start: 4px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+.tree-row .tn + .tree-eject {
+  margin-inline-start: auto;
+}
+.tree-row .tree-eject .i {
+  width: 13px;
+  height: 13px;
+}
+.tree-row .tree-eject:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.tree-row.off {
+  opacity: 0.55;
+}
+.tree-pop .tree-head {
+  padding-top: 8px;
+}
+.tree-pop .tree-add {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding-top: 8px;
+  color: var(--muted);
+}
 .tree-pop {
   position: fixed;
   z-index: 60;
@@ -8865,4 +8956,22 @@ body.has-menubar .tl-space {
 }
 body.has-menubar .omni {
   min-width: 280px;
+}
+/* Get info's Photo / Video section (design F12, media.ts). */
+#info .inf-sec {
+  margin: 8px 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+#info .inf-r .link {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }

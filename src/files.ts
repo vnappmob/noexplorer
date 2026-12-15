@@ -13,20 +13,22 @@ export const driveSpace = (d: { total: number; available: number }, fmt: (n: num
   d.total > 0 ? `${fmt(d.available)} free of ${fmt(d.total)}` : "";
 
 /** A place from `list_local`'s roots ("🏠 Home", "💽 T7 Shield", "☁ OneDrive") → its label and icon. */
+/** Places by name (local.rs local_roots): the user folders the system knows, design F7. */
+const PLACE_ICON: Record<string, string> = {
+  Home: "home",
+  Desktop: "desktop",
+  Documents: "doc",
+  Downloads: "download",
+  Pictures: "image",
+  Music: "music",
+  Movies: "film",
+  Videos: "film",
+};
+
 export function placeOf(r: { name: string }) {
   const cloud = r.name.startsWith("☁");
   const label = r.name.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").replace(/^☁\s*/u, "");
-  const icon = cloud
-    ? "cloud"
-    : /Home$/.test(r.name)
-      ? "home"
-      : /Downloads$/.test(r.name)
-        ? "download"
-        : /Desktop$/.test(r.name)
-          ? "desktop"
-          : /^💽/u.test(r.name)
-            ? "drive"
-            : "folder";
+  const icon = cloud ? "cloud" : /^💽/u.test(r.name) ? "drive" : (PLACE_ICON[label] ?? "folder");
   return { label, icon, cloud };
 }
 
@@ -92,6 +94,13 @@ export function kindOf(name: string) {
   for (const [k, list] of Object.entries(KIND)) if (list.includes(e)) return k;
   return "other";
 }
+
+/** Camera RAW files (media.rs `RAW`): no preview in the page, but a thumbnail from the JPEG the
+ *  camera stored inside (design F12). */
+const RAW = ["dng", "cr2", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "pef", "srw", "erf", "3fr", "iiq"];
+
+/** What a grid tile's thumbnail is made from: like `kindOf`, with RAW files as pictures. */
+export const thumbKind = (name: string) => (RAW.includes(ext(name)) ? "image" : kindOf(name));
 
 /** A picture or a video: what the gallery shows (design ref K12, 2026-12-08). */
 export const isMedia = (e: { dir: boolean; name: string }) => {

@@ -63,13 +63,13 @@
           title="This computer · double-click to expand"
         >
           <button
-            class="tab-chev"
+            class="tab-chev tree"
             id="places-chip"
-            aria-haspopup="menu"
-            aria-label="Drives and places"
-            title="Drives and places"
+            aria-haspopup="tree"
+            aria-label="Folder tree"
+            title="Folder tree: drives, places, cloud"
           >
-            <span data-icon="chevDown"></span>
+            <span data-icon="tree"></span>
           </button>
           <span class="tab-ico" data-icon="drive"></span><span class="tab-name" id="ltab-name">This computer</span>
           <button class="tab-x" id="ltab-x" aria-label="Close tab" title="Close tab (⌘W)" hidden>
@@ -145,9 +145,6 @@
               ><button class="ib view-gallery" title="Gallery view" aria-label="Gallery view">
                 <span data-icon="gallery"></span></button
             ></span>
-            <button class="ib info-btn" title="Details (I)" aria-label="Details" aria-pressed="false">
-              <span data-icon="info"></span>
-            </button>
             <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
               <span data-icon="folderPlus"></span>
             </button>
@@ -156,7 +153,11 @@
         </header>
         <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
-          <div class="name-h"><button type="button" class="col-menu" title="Columns" aria-label="Columns" aria-haspopup="menu"><span data-icon="sliders"></span></button><span data-sort="name">Name</span><button type="button" class="count"></button></div>
+          <div class="name-h">
+            <button type="button" class="col-menu" title="Columns" aria-label="Columns" aria-haspopup="menu">
+              <span data-icon="sliders"></span></button
+            ><span data-sort="name">Name</span><button type="button" class="count"></button>
+          </div>
         </div>
         <div class="list" tabindex="0"></div>
         <footer class="disk" hidden>
@@ -171,7 +172,9 @@
         <footer class="disk devcard" hidden>
           <div class="disk-head">
             <span class="dev-name"></span
-            ><span class="dev-bat" hidden><span class="bat"><i></i></span><span></span></span>
+            ><span class="dev-bat" hidden
+              ><span class="bat"><i></i></span><span></span
+            ></span>
           </div>
           <div class="dev-sub"></div>
           <div class="dev-space">
@@ -257,9 +260,6 @@
               ><button class="ib view-gallery" title="Gallery view" aria-label="Gallery view">
                 <span data-icon="gallery"></span></button
             ></span>
-            <button class="ib info-btn" title="Details (I)" aria-label="Details" aria-pressed="false">
-              <span data-icon="info"></span>
-            </button>
             <button class="ib mkdir-btn" title="New folder" aria-label="New folder">
               <span data-icon="folderPlus"></span>
             </button>
@@ -268,7 +268,11 @@
         </header>
         <aside class="side-tree" role="tree" aria-label="Folders" hidden></aside>
         <div class="cols">
-          <div class="name-h"><button type="button" class="col-menu" title="Columns" aria-label="Columns" aria-haspopup="menu"><span data-icon="sliders"></span></button><span data-sort="name">Name</span><button type="button" class="count"></button></div>
+          <div class="name-h">
+            <button type="button" class="col-menu" title="Columns" aria-label="Columns" aria-haspopup="menu">
+              <span data-icon="sliders"></span></button
+            ><span data-sort="name">Name</span><button type="button" class="count"></button>
+          </div>
         </div>
         <div class="list" tabindex="0"></div>
       </section>
@@ -530,9 +534,7 @@
               <label class="set-row"
                 ><span
                   ><b>Recent folders</b
-                  ><small
-                    >The last five folders you opened, for anyone who opens these menus to see.</small
-                  ></span
+                  ><small>The last five folders you opened, for anyone who opens these menus to see.</small></span
                 ><input type="checkbox" class="switch" name="jump_recent"
               /></label>
             </div>
@@ -606,7 +608,8 @@
                 ><span
                   ><b>Move to another drive</b
                   ><small
-                    >The files are copied and their sizes checked first. The originals are never deleted for good.</small
+                    >The files are copied and their sizes checked first. The originals are never deleted for
+                    good.</small
                   ></span
                 ><select name="move_originals" aria-label="After moving to another drive">
                   <option value="trash">Move originals to the Trash</option>

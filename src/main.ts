@@ -8,7 +8,7 @@ import { bindDrag } from "./track";
 import { setupTearOff } from "./tearoff";
 import { noteVisit, setupJumpMenu } from "./jumpmenu";
 import { bindZoom, zoomed } from "./zoom";
-import { bindTree, record, treeHooks } from "./tree";
+import { bindTree, openTree, record, treeHooks } from "./tree";
 import { setupSearch, startSearch } from "./search";
 import { fillThumbs, warmFirstScreen } from "./thumbs";
 import { bindViews, onSelection } from "./gallery";
@@ -67,7 +67,7 @@ import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
 import { $, fail, keys, listenHere, localizeKeys, store, toast, wkey } from "./util";
 import { invoke } from "./ipc";
-import { openDrivesMenu } from "./drives";
+import "./drives"; // the folder tree's ⏏, devices and Add a NAS (treeHooks)
 import { prefetch } from "./listcache";
 import { mark } from "./perf";
 
@@ -358,8 +358,10 @@ async function main() {
   localizeKeys(); // ⌘ → Ctrl in the markup's tooltips and help text, off the Mac
   hydrateIcons();
   bindPane(local);
-  $("places-chip").onclick = (ev) => (ev.stopPropagation(), openDrivesMenu());
-  setupTabs(openDrivesMenu, (v) => openProfileMenu(v));
+  // This computer's tab: the whole folder tree (design W7), as a remote tab's ▾ lists accounts.
+  const openLocalTree = () => openTree(local, $("places-chip"));
+  $("places-chip").onclick = (ev) => (ev.stopPropagation(), openLocalTree());
+  setupTabs(openLocalTree, (v) => openProfileMenu(v));
   setupLocalTabs();
   setupTearOff(); // drag a tab out of the row: a window of its own
   setupJumpMenu(); // the Dock and tray menus' folders

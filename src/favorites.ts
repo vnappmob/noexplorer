@@ -1,5 +1,5 @@
-// Favorites: the star in each path bar saves the folder, per device. They show up in the places
-// menu (local), the account menu (remote) and ⌘K. A location is a local folder, or account +
+// Favorites: the star in each path bar saves the folder, per device. They show up in this computer's
+// folder tree (local, a group after Places), the account menu (remote) and ⌘K. A location is a local folder, or account +
 // bucket + prefix for a remote view.
 
 import { type Pane, paneHooks } from "./pane";
@@ -39,6 +39,7 @@ export function toggleFavorite(p: Pane) {
   const had = list.some((f) => same(f, l));
   store.set("favorites", JSON.stringify(had ? list.filter((f) => !same(f, l)) : [...list, { ...l, name: locName(l) }]));
   toast(had ? `Removed “${locName(l)}” from favorites` : `Added “${locName(l)}” to favorites`);
+  dispatchEvent(new CustomEvent("favorites-changed", { detail: local })); // the folder tree's group
   renderStar(p);
 }
 

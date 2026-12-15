@@ -60,6 +60,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023); `restore_trashed` puts items back for undo (ADR-075) |
 | `clipboard.rs` | System file clipboard | `clip_files_set` / `clip_files_get`: NSPasteboard file URLs (macOS), CF_HDROP + Preferred DropEffect (Windows), nothing on Linux (ADR-074) |
+| `media.rs` | Photo / video details, stored previews (F12, ADR-077) | `media_info`: EXIF via `kamadak-exif`, MP4 / QuickTime boxes by hand, from a ranged read of the file's start; `embedded_preview` for thumbs.rs |
 | `openwith.rs` | Get info, Open with | `local_info`, `open_with_apps` (NSWorkspace on macOS), `open_with` |
 | `appmenu.rs` | macOS menu bar | `set_app_menu` builds the native menu from the UI's command list (menubar.ts); clicks come back as a `"menu"` event to the window that sent it |
 | `autostart.rs` | Launch at login | `launcher()` via `auto-launch` (bundle id on macOS, AppImage path on Linux), `refresh()` rewrites an enabled entry at startup (ADR-018) |
@@ -134,6 +135,7 @@ means the active account (ADR-025).
 | `clip_files_set` | `paths, cut` | – | clipboard | Puts local files on the system clipboard |
 | `clip_files_get` | – | `[[path, dir][], cut, changeCount]` | clipboard | Files on the system clipboard and its change count |
 | `local_info` | `path` | `LocalInfo` | openwith | Size, created / modified / opened, permissions |
+| `media_info` | `account` (`~local` for this computer), `container`, `key`, `stamp` | `MediaInfo \| null` | media | A photo's EXIF or a video's length, size, codec, audio, location |
 | `open_with_apps` | `path` | `[{name, path, default}]` | openwith | Apps that open a file (macOS; empty elsewhere) |
 | `open_with` | `path, app?` | – | openwith | Opens with that app (macOS), the system's chooser (Windows), xdg-open (Linux) |
 | `set_app_menu` | `menus[{title, items}]` | – | appmenu | The macOS menu bar (no-op elsewhere) |
@@ -336,7 +338,7 @@ then `downloadAndInstall()` + `relaunch()` (`updater.ts`). Drafts are invisible 
 On macOS the title bar is an overlay (`titleBarStyle: Overlay`): the traffic lights sit in
 `#topbar`'s `.tl-space`, and `data-tauri-drag-region` makes the bar draggable. Under it, the tab
 row (`#tabs`, `tabs.ts`): this computer's tabs on the left (`#ltabs`: the open one is `#tab-local`
-with the Places ▾, the others `.ltab`, `localtabs.ts`), the transfer ring in the middle (`#hub`),
+with the folder tree button (tree.ts `openTree`, design W7), the others `.ltab`, `localtabs.ts`), the transfer ring in the middle (`#hub`),
 the top remote view's tab on the right (each lower view's tab sits on its own top edge). A
 double-click on a tab expands that side, with a folder tree on its outer edge. Each pane has one
 line: Back, the bucket box (accounts with buckets), the path bar (`.pathbar`, navigation only,

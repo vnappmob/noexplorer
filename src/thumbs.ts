@@ -19,12 +19,13 @@
 
 import { invoke } from "./ipc";
 import { mark } from "./perf";
-import { kindOf, localSrc } from "./files";
+import { localSrc, thumbKind } from "./files";
 import { guessProvider } from "./providers";
 import type { Pane } from "./pane";
 import type { Item } from "./types";
 
-/** Remote files bigger than this keep their icon (a thumbnail would download the whole file). */
+/** Remote videos bigger than this keep their icon off macOS (a live frame would stream too much).
+ *  Big pictures get the preview their camera stored in them (thumbs.rs, design F12). */
 const REMOTE_IMAGE_MAX = 25 * 1024 * 1024;
 /** Presigned links are cached per object for a while, so scrolling doesn't re-sign everything. */
 const LINK_TTL = 50 * 60 * 1000;
@@ -65,7 +66,7 @@ async function srcFor(p: Pane, key: string): Promise<string> {
  * frame's part of the file is read. */
 function thumbUrl(p: Pane, e: Item, kind: "image" | "video"): string | null {
   if (kind === "video" && !VIDEO_THUMBS) return null;
-  if (p.isRemote && (!p.account || (kind === "image" && e.size > REMOTE_IMAGE_MAX))) return null;
+  if (p.isRemote && !p.account) return null;
   const [acct, container] = p.isRemote ? [p.account, p.bucket] : ["~local", "f"];
   const q = encodeURIComponent;
   return `${NXR}/~thumb/${q(acct)}/${q(container)}/${q(e.key)}?${e.size}-${e.modified ?? 0}`;
@@ -91,7 +92,7 @@ export async function fullUrl(p: Pane, e: Item) {
 /** A video's big still (thumbs.rs POSTER, 1920 px) for the gallery's stage and the preview: the
  *  tile's 256 px one scaled up looked blurred (maintainer, 2026-12-12). macOS only, like video tiles. */
 export function posterUrl(p: Pane, e: Item): string | null {
-  const t = kindOf(e.name) === "video" ? thumbUrl(p, e, "video") : null;
+  const t = thumbKind(e.name) === "video" ? thumbUrl(p, e, "video") : null;
   return t && `${t}~big`;
 }
 
@@ -112,7 +113,7 @@ export function loadPicture(url: string): Promise<HTMLImageElement | null> {
 
 /** A picture's or video's thumbnail URL for covers elsewhere (the strip, the preview's slides), or null. */
 export function coverUrl(p: Pane, e: Item): string | null {
-  const k = kindOf(e.name);
+  const k = thumbKind(e.name);
   return k === "image" || k === "video" ? thumbUrl(p, e, k) : null;
 }
 
@@ -314,7 +315,7 @@ function prefetch(p: Pane) {
   for (let i = Math.max(0, lo); i <= hi && i < view.length; i++) {
     if (i >= first && i <= last) continue;
     const e = view[i];
-    const kind = e.dir ? null : kindOf(e.name);
+    const kind = e.dir ? null : thumbKind(e.name);
     if (kind !== "image" && kind !== "video") continue;
     const url = thumbUrl(p, e, kind);
     if (!url || prefetched.has(url)) continue;
@@ -357,7 +358,7 @@ function warm(p: Pane, items: Item[], alive: () => boolean, limit: number): numb
   let n = 0;
   for (const e of items) {
     if (n >= limit) break;
-    const kind = e.dir ? null : kindOf(e.name);
+    const kind = e.dir ? null : thumbKind(e.name);
     if (kind !== "image" && kind !== "video") continue;
     const url = thumbUrl(p, e, kind);
     if (!url || prefetched.has(url)) continue;

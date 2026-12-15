@@ -22,7 +22,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | <kbd>delete</kbd> or <kbd>⌘ ⌫</kbd> (macOS) · <kbd>Delete</kbd> (Windows, Linux) | Remote: delete (asks first). This computer: Move to Trash (asks first) |
 | <kbd>⌥ ⌘ ⌫</kbd> (macOS) · <kbd>Shift Delete</kbd> (Windows, Linux) | Delete immediately, without the Trash (asks first, can't be undone). In the right-click menu, hold <kbd>⌥</kbd> (macOS) or <kbd>Shift</kbd> |
 | <kbd>⌘ K</kbd> | Command palette: commands, accounts, buckets, places, files |
-| <kbd>⌘ ⇧ .</kbd> (Windows / Linux: <kbd>Ctrl H</kbd>) | Show or hide hidden files on this computer: dot files, and what macOS or Windows marks hidden (~/Library, /usr…). Shown ones are dimmed |
+| <kbd>⌘ ⇧ .</kbd> (Windows / Linux: <kbd>Ctrl H</kbd>) | Show or hide hidden files: dot files on both sides, and what macOS or Windows marks hidden on this computer (~/Library, /usr…). Shown ones are dimmed |
 | <kbd>⌘ L</kbd> | Type a path |
 | <kbd>⌥ ⌘ C</kbd> | Copy the current folder's path (also: right-click empty space → **Copy folder path**, or <kbd>⌘ K</kbd>) |
 | <kbd>⌃ ⌘ ←</kbd> · <kbd>⌃ ⌘ →</kbd> · <kbd>⌃ ⌘ ↓</kbd> (Windows, Linux: <kbd>Ctrl Alt</kbd> + arrow) | This computer alone · the remote alone · both side by side (or double-click a tab) |
