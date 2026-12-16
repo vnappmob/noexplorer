@@ -11,8 +11,10 @@ versions: [SemVer](https://semver.org/).
   app is needed. Settings → Experimental → Office previews, with one switch for this computer (files
   up to 100 MB) and one for remotes (off by default, since each one downloads the whole file; up to
   5, 20 or 50 MB, only for tiles on screen). Space reads the whole document: its pages one under
-  the other (slides for a deck, printed pages for a workbook), "Page 3 of 12", zoom with + − or the
-  bar, Fit width with 0, ↑ ↓ PgUp PgDn to scroll. **Open in new window** (⇧↵, right-click, ⋯ in the
+  the other (slides for a deck), drawn sharp at any zoom, "Page 3 of 12", zoom with + − or the bar,
+  Fit width with 0, ↑ ↓ PgUp PgDn to scroll; drag to select text and ⌘C to copy it. A workbook
+  opens at once as a spreadsheet grid (big ones finish reading behind it) with a tab per sheet: click or drag to select cells, arrows to move,
+  ⌘C copies them as a table. **Open in new window** (⇧↵, right-click, ⋯ in the
   preview, ⌘K) reads it in a window of its own, like Preview on macOS; macOS lists every window
   under Window. A file that can't be read shows why, with Open with default app.
 

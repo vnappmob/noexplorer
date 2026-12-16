@@ -80,7 +80,7 @@ function onKey(ev: KeyboardEvent) {
     // An Office document: ↑ ↓ PgUp PgDn Home End scroll its pages, + − 0 zoom them (officeview.ts).
     else if (ev.key === "Enter" && ev.shiftKey && !mod && canDocWindow(item))
       return void (ev.preventDefault(), openDocWindow(pv.pane, item));
-    else if (!mod && officeScroll(ev.key)) return void ev.preventDefault();
+    else if (!mod && officeScroll(ev.key, ev.defaultPrevented)) return void ev.preventDefault();
     else if ((ev.key === "+" || ev.key === "=") && officeZoom(1)) return void ev.preventDefault();
     else if (ev.key === "-" && officeZoom(-1)) return void ev.preventDefault();
     else if (ev.key === "0" && officeZoom(0)) return void ev.preventDefault();

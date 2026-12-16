@@ -2109,3 +2109,21 @@ unknown for workbooks, whose count grows as pages answer. Documents also open in
 own (`open_doc_window`, `dN` labels loading doc.html), one per file; macOS's Window menu lists them
 (`set_as_windows_menu_for_nsapp`). They aren't restored at the next launch yet.
 
+**Update 2026-12-16 (amba's viewer).** amba's viewer landed ahead of plan, on its public main
+(rev `cd6cd22`, then `5ff3ff4`; not yet on crates.io or npm), so `amba-office` is pinned to that git rev and its
+TypeScript painter is copied into `vendor/amba-office-render` (no runtime dependencies; replace it
+with the npm package and the crate release together). Pages travel as AMBD display lists
+(`page_display`) with a small JSON header naming their faces; the webview registers each face once
+(`office_font` → `registerFonts`) and paints vectors, so pages are sharp at any zoom and a Word
+page costs ~40 ms instead of ~0.5 s as a JPEG (dev build). Text can be selected and copied.
+Workbooks are shown as amba's read-only grid (`sheet_layout_json` + 64 × 32 AMBT tiles, a tab per
+visible sheet) rather than printed pages: a spreadsheet is read as cells, and the grid copies them
+as a table. The first screen comes from the sheet's head (40 ms for 1.3 MB in a dev build, ~6 ms
+for 100 MB in amba's measure); `office_sheet_full` then reads the whole sheet without holding the
+document (tiles keep coming) and the grid takes the exact layout (`updateLayout`): merges,
+conditional formats and the real extent appear then. Rev `5ff3ff4` (2026-12-16) brought that, the
+`countchange` event and `splitFramedPage`. The fonts stay the system's (no bundled
+faces, +2.3 MB): a missing Calibri falls back to Arial or Helvetica, so some text sits a little
+wider than in Excel. Not yet: find UI (the commands are in), restoring document windows at
+launch.
+

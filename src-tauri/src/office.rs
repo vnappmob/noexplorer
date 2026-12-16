@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use amba_office::preview::{Cancel, Document, Error, FontLibrary, Format, Limits, Thumbnail};
+use amba_office::preview::{Cancel, Document, Error, FindOptions, FontLibrary, FontUse, Format, Limits, Thumbnail};
 use tokio::sync::Semaphore;
 
 /// The extensions drawn in this first version (OOXML only; the binary formats need amba's
@@ -148,22 +148,26 @@ fn why(e: Error) -> String {
 // ---------- the page viewer (design O, Space and document windows) ----------
 //
 // A document opened for reading stays open while its preview or window shows it: amba keeps its
-// layout between pages, so page 40 doesn't lay out pages 1–39 again. Until amba's display lists
-// and canvas renderer land (page_display + amba-office-render), pages travel as JPEGs drawn by
-// `render_page`; the frontend's viewer has the same interface either way (officeview.ts).
+// layout between pages (page 40 doesn't lay out pages 1–39 again) and a workbook read once for
+// the grid. Pages travel as amba's display lists (AMBD) and sheets as cell tiles (AMBT), painted
+// by amba-office-render in the webview (officeview.ts); fonts go across once per face.
 
 /// Documents kept open at once (each holds its file and layout); the oldest is closed past this.
 const OPEN_MAX: usize = 6;
-/// Time for one page; a dense sheet page in a dev build takes a few hundred ms.
+/// Time for one call: a dense page, or the first tile of a big workbook (read in full once).
 const PAGE_DEADLINE: Duration = Duration::from_secs(20);
-/// Longest side a page is drawn at, in pixels (a full-screen page on a 2× screen).
-const PAGE_PX: u32 = 2400;
+/// A whole worksheet read behind the grid's first screen (a 100 MB workbook takes seconds).
+const WHOLE_DEADLINE: Duration = Duration::from_secs(120);
+/// Whole-sheet reads, one at a time: each holds the whole workbook in memory while it reads.
+static WHOLE: Semaphore = Semaphore::const_new(1);
 
 struct Open {
     id: u64,
     doc: Mutex<Document>,
-    /// Cancelled when the document is closed, so a page being drawn stops.
+    /// Cancelled when the document is closed, so a page being laid out stops.
     cancel: Cancel,
+    /// Faces handed to the webview so far; it asks for their bytes by index (`office_font`).
+    fonts: Mutex<Vec<FontUse>>,
 }
 
 static OPEN: LazyLock<Mutex<VecDeque<Arc<Open>>>> = LazyLock::new(Default::default);
@@ -173,19 +177,33 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 #[derive(Serialize)]
 pub struct OpenDoc {
     pub id: u64,
-    /// "word", "slides" or "sheet".
+    /// "word", "slides" or "sheet" (a sheet is shown as a grid: `office_sheet`).
     pub kind: &'static str,
     /// Page count when known without layout (`exact` says whether it's counted or as stored).
     pub pages: Option<usize>,
     pub exact: bool,
-    /// The first page's size in points.
+    /// The size of pages not in `sizes`, in points.
     pub width: f32,
     pub height: f32,
+    /// Exact sizes page by page, when known; empty means every page is `width` × `height`.
+    pub sizes: Vec<(f32, f32)>,
     pub simplified: bool,
 }
 
+/// A face a page or sheet is drawn with, as amba-office-render's `registerFonts` takes it, plus
+/// the index to fetch its bytes with.
+#[derive(Serialize)]
+struct FontRef {
+    index: usize,
+    family: String,
+    weight: u16,
+    italic: bool,
+    synthetic_bold: bool,
+    synthetic_italic: bool,
+}
+
 /// Opens an Office file for the viewer: reads it (this computer or a remote), checks it, reads its
-/// page count and size without laying anything out.
+/// page count and sizes without laying anything out.
 #[tauri::command]
 pub async fn office_open(app: AppHandle, account: String, container: String, key: String) -> Result<OpenDoc, String> {
     let on = app.state::<crate::state::AppState>().settings().general.experimental.office;
@@ -221,54 +239,199 @@ fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), String> {
     let cancel = Cancel::new();
     let limits = Limits::page().with_max_input_bytes(LOCAL_MAX).with_timeout(PAGE_DEADLINE).with_cancel(&cancel);
     let mut doc = Document::open_with_fonts(bytes, Some(name), &limits, fonts()).map_err(why)?;
-    let info = doc.info().map_err(why)?;
     let kind = match doc.format() {
         Format::Docx | Format::Doc => "word",
         Format::Pptx | Format::Ppt => "slides",
         _ => "sheet",
     };
-    // A workbook's info counts no printed pages; a deck's count is exact; a document's is as stored.
-    let (pages, exact) = match kind {
-        "sheet" => (None, false),
-        _ => (info.pages, info.pages.is_some() && !info.pages_stored),
+    // No layout here: a deck's count is exact, a document's as stored; a workbook is a grid.
+    let (pages, exact, (width, height), sizes) = if kind == "sheet" {
+        (None, false, (612.0, 792.0), vec![])
+    } else {
+        let s = doc.page_sizes().map_err(why)?;
+        (s.count, s.count_exact, s.default, s.sizes)
     };
-    let (width, height) = info.page_size_pt.unwrap_or((612.0, 792.0));
-    let meta = OpenDoc { id: 0, kind, pages, exact, width, height, simplified: doc.simplified() };
+    let meta = OpenDoc { id: 0, kind, pages, exact, width, height, sizes, simplified: doc.simplified() };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    Ok((Open { id, doc: Mutex::new(doc), cancel }, meta))
+    Ok((Open { id, doc: Mutex::new(doc), cancel, fonts: Mutex::new(vec![]) }, meta))
 }
 
 fn find(id: u64) -> Option<Arc<Open>> {
     OPEN.lock().unwrap().iter().find(|o| o.id == id).cloned()
 }
 
-/// Page `index` of an open document as a JPEG whose long side is at most `px`; empty when the
-/// document has no such page (the viewer then knows the count).
-#[tauri::command]
-pub async fn office_page(id: u64, index: usize, px: u32) -> Result<tauri::ipc::Response, String> {
+impl Open {
+    /// Index of each face in this document's list (added when new), as the webview gets them.
+    fn refs(&self, used: Vec<FontUse>) -> Vec<FontRef> {
+        let mut known = self.fonts.lock().unwrap();
+        used.into_iter()
+            .map(|f| {
+                let index = known.iter().position(|k| *k == f).unwrap_or_else(|| {
+                    known.push(f.clone());
+                    known.len() - 1
+                });
+                FontRef {
+                    index,
+                    family: f.family,
+                    weight: f.weight,
+                    italic: f.italic,
+                    synthetic_bold: f.synthetic_bold,
+                    synthetic_italic: f.synthetic_italic,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Runs `f` on an open document off the async threads, two documents at a time, with a fresh
+/// deadline; a closed document says so instead.
+async fn with_doc<T: Send + 'static>(
+    id: u64,
+    what: &'static str,
+    f: impl FnOnce(&Open, &mut Document) -> Result<T, Error> + Send + 'static,
+) -> Result<T, String> {
     let open = find(id).ok_or("This document was closed")?;
     let _turn = TURN.acquire().await.map_err(|e| e.to_string())?;
     let t0 = Instant::now();
-    let px = px.clamp(64, PAGE_PX);
     let out = tokio::task::spawn_blocking(move || {
         let mut doc = open.doc.lock().unwrap();
         if open.cancel.is_cancelled() {
             return Err("This document was closed".to_string());
         }
         doc.set_deadline(Some(Instant::now() + PAGE_DEADLINE));
-        match doc.render_page(index, px) {
-            Ok(t) => jpeg(t, px, 88),
-            Err(Error::OutOfRange) => Ok(vec![]),
-            Err(e) => Err(why(e)),
-        }
+        f(&open, &mut doc).map_err(why)
     })
     .await
-    .map_err(|e| e.to_string())??;
-    crate::perf::span("office-page", "", t0, serde_json::json!({ "index": index, "px": px, "bytes": out.len() }));
+    .map_err(|e| e.to_string())?;
+    crate::perf::span(what, "", t0, serde_json::json!({ "ok": out.is_ok() }));
+    out
+}
+
+/// Page `index` of an open document: a little-endian u32 length, a JSON header (`{w, h,
+/// simplified, fonts}`), then the page's AMBD display list. Empty when the document has no such
+/// page (the viewer then knows the count).
+#[tauri::command]
+pub async fn office_page(id: u64, index: usize) -> Result<tauri::ipc::Response, String> {
+    let out = with_doc(id, "office-page", move |open, doc| match doc.page_display(index) {
+        Ok(p) => {
+            let head = serde_json::json!({
+                "w": p.width, "h": p.height, "simplified": p.simplified, "fonts": open.refs(p.fonts),
+            });
+            let head = serde_json::to_vec(&head).unwrap_or_default();
+            let mut out = Vec::with_capacity(4 + head.len() + p.ambd.len());
+            out.extend_from_slice(&(head.len() as u32).to_le_bytes());
+            out.extend_from_slice(&head);
+            out.extend_from_slice(&p.ambd);
+            Ok(out)
+        }
+        Err(Error::OutOfRange) => Ok(vec![]),
+        Err(e) => Err(e),
+    })
+    .await?;
     Ok(tauri::ipc::Response::new(out))
 }
 
-/// Closes an open document: a page being drawn stops, its memory goes.
+/// A page's plain text, for find without drawing it; null past the last page.
+#[tauri::command]
+pub async fn office_text(id: u64, index: usize) -> Result<Option<String>, String> {
+    with_doc(id, "office-text", move |_, doc| match doc.page_text(index) {
+        Ok(t) => Ok(Some(t)),
+        Err(Error::OutOfRange) => Ok(None),
+        Err(e) => Err(e),
+    })
+    .await
+}
+
+/// The bytes of face `index` (from a page's or sheet's font list); empty when it has none.
+#[tauri::command]
+pub async fn office_font(id: u64, index: usize) -> Result<tauri::ipc::Response, String> {
+    let out = with_doc(id, "office-font", move |open, doc| {
+        let font = open.fonts.lock().unwrap().get(index).cloned();
+        Ok(font.and_then(|f| doc.font_data(&f)).unwrap_or_default())
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+/// A worksheet for the grid: its layout (amba's JSON, passed through, with the sheet names and
+/// `complete`) and the faces its cells use. The first call reads only the sheet's head, so the
+/// first screen is quick; `office_sheet_full` reads the rest.
+#[derive(Serialize)]
+pub struct Sheet {
+    layout: String,
+    fonts: Vec<FontRef>,
+}
+
+#[tauri::command]
+pub async fn office_sheet(id: u64, sheet: usize) -> Result<Sheet, String> {
+    with_doc(id, "office-sheet", move |open, doc| {
+        let layout = doc.sheet_layout_json(sheet)?;
+        let fonts = open.refs(doc.sheet_fonts(sheet)?);
+        Ok(Sheet { layout, fonts })
+    })
+    .await
+}
+
+/// Reads the rest of a worksheet the grid first showed from its head (`complete: false` in the
+/// layout), off the document so its tiles keep coming meanwhile, then answers as `office_sheet`
+/// with the exact layout. One sheet at a time across documents: it reads the whole file.
+#[tauri::command]
+pub async fn office_sheet_full(id: u64, sheet: usize) -> Result<Sheet, String> {
+    let open = find(id).ok_or("This document was closed")?;
+    let _turn = WHOLE.acquire().await.map_err(|e| e.to_string())?;
+    let t0 = Instant::now();
+    let out = tokio::task::spawn_blocking(move || {
+        let loader = {
+            let mut doc = open.doc.lock().unwrap();
+            if open.cancel.is_cancelled() {
+                return Err("This document was closed".to_string());
+            }
+            doc.set_deadline(Some(Instant::now() + WHOLE_DEADLINE));
+            doc.sheet_loader(sheet).map_err(why)?
+        };
+        let loaded = loader.load().map_err(why)?;
+        let mut doc = open.doc.lock().unwrap();
+        doc.finish_sheet(loaded).map_err(why)?;
+        let layout = doc.sheet_layout_json(sheet).map_err(why)?;
+        let fonts = open.refs(doc.sheet_fonts(sheet).map_err(why)?);
+        Ok(Sheet { layout, fonts })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    crate::perf::span("office-sheet-full", "", t0, serde_json::json!({ "ok": out.is_ok() }));
+    out
+}
+
+/// Cells `rows` × `cols` (half-open) of a worksheet as an AMBT tile.
+#[tauri::command]
+pub async fn office_tile(
+    id: u64,
+    sheet: usize,
+    rows: [u32; 2],
+    cols: [u32; 2],
+) -> Result<tauri::ipc::Response, String> {
+    let out =
+        with_doc(id, "office-tile", move |_, doc| doc.sheet_tile(sheet, rows[0]..rows[1], cols[0]..cols[1])).await?;
+    Ok(tauri::ipc::Response::new(out))
+}
+
+/// The cells of a worksheet whose shown text matches, row-major, as `[row, col]`.
+#[tauri::command]
+pub async fn office_find(
+    id: u64,
+    sheet: usize,
+    query: String,
+    case_sensitive: bool,
+    whole_cell: bool,
+) -> Result<Vec<(u32, u32)>, String> {
+    with_doc(id, "office-find", move |_, doc| {
+        let opts = FindOptions::default().with_case_sensitive(case_sensitive).with_whole_cell(whole_cell);
+        Ok(doc.sheet_find(sheet, &query, opts)?.cells)
+    })
+    .await
+}
+
+/// Closes an open document: a page being laid out stops, its memory goes.
 #[tauri::command]
 pub fn office_close(id: u64) {
     let mut list = OPEN.lock().unwrap();
@@ -328,16 +491,25 @@ mod tests {
             t0.elapsed()
         );
         let mut doc = open.doc.lock().unwrap();
+        if meta.kind == "sheet" {
+            let t0 = std::time::Instant::now();
+            let layout = doc.sheet_layout_json(0).unwrap();
+            println!("sheet layout: {} B in {:?}", layout.len(), t0.elapsed());
+            let t0 = std::time::Instant::now();
+            let tile = doc.sheet_tile(0, 0..64, 0..32).unwrap();
+            println!("tile 64×32: {} B in {:?}, fonts {:?}", tile.len(), t0.elapsed(), doc.sheet_fonts(0).unwrap());
+            let t0 = Instant::now();
+            let loaded = doc.sheet_loader(0).unwrap().load().unwrap();
+            doc.finish_sheet(loaded).unwrap();
+            let whole = doc.sheet_layout_json(0).unwrap();
+            assert!(whole.contains("\"complete\":true"), "{whole}");
+            println!("whole sheet: {} B in {:?}", whole.len(), t0.elapsed());
+            return;
+        }
         for i in 0..6 {
             let t0 = std::time::Instant::now();
-            match doc.render_page(i, 1600) {
-                Ok(t) => {
-                    let j = jpeg(t, 1600, 88).unwrap();
-                    println!("page {i}: {} B in {:?}", j.len(), t0.elapsed());
-                    if i == 0 {
-                        std::fs::write(std::env::temp_dir().join("office-page.jpg"), &j).unwrap();
-                    }
-                }
+            match doc.page_display(i) {
+                Ok(p) => println!("page {i}: {} B AMBD, {} fonts in {:?}", p.ambd.len(), p.fonts.len(), t0.elapsed()),
                 Err(e) => {
                     println!("page {i}: {e}");
                     break;
@@ -349,7 +521,7 @@ mod tests {
     /// A closed document stops answering, and an unknown id says so.
     #[tokio::test]
     async fn closed_documents() {
-        assert!(office_page(999_999, 0, 800).await.is_err());
+        assert!(office_page(999_999, 0).await.is_err());
         office_close(999_999);
     }
 }

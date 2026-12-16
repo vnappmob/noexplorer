@@ -14,7 +14,7 @@ import { $, esc, fmtDate, fmtSize, toast } from "./util";
 import { coverUrl, fullId, fullUrl, fullUrls, loadPicture, posterUrl, postersLoaded } from "./thumbs";
 import { Track } from "./track";
 import { attachZoom, detachZoom, toggleActualZoom, zoomed } from "./zoom";
-import { closeDoc, fetchFor, openDoc, PageViewer, where, type OpenDoc } from "./officeview";
+import { closeDoc, OfficeView, openDoc, type OpenDoc } from "./officeview";
 import { exp } from "./state";
 
 const TEXT_MAX = 512 * 1024;
@@ -231,7 +231,7 @@ async function fill(p: Pane, e: Item, slide: HTMLElement, hand?: HandOff) {
 /* An Office document's pages (officeview.ts, design O, ADR-078): one open at a time, the one shown.
    Opening reads the file once (a remote one is downloaded, up to 100 MB) and keeps it open in
    office.rs while the preview shows it; stepping to another file or closing closes it. */
-let office: { key: string; slide: HTMLElement; light: string; doc: OpenDoc; view: PageViewer } | null = null;
+let office: { key: string; slide: HTMLElement; light: string; doc: OpenDoc; view: OfficeView } | null = null;
 
 function dropOffice() {
   if (!office) return;
@@ -263,20 +263,16 @@ async function showOffice(p: Pane, e: Item, slide: HTMLElement) {
   const light = slide.innerHTML;
   slide.replaceChildren();
   slide.classList.add("doc");
-  const view = new PageViewer(slide, {
-    fetchPage: fetchFor(doc.id),
-    pageCount: doc.pages ?? 1,
-    exact: doc.exact,
-    defaultSize: { w: doc.width, h: doc.height },
-    zoom: "fit",
-    onChange: (s) => {
+  const view: OfficeView = new OfficeView(slide, doc, {
+    onChange: (st) => {
       if (office?.view !== view) return;
-      $("pv-pos").textContent = where(doc.kind, s);
-      $("pv-zoomv").textContent = `${s.zoom}%`;
-      $("pv-fit").classList.toggle("on", s.fit);
+      $("pv-pos").textContent = st.pos;
+      $("pv-zoomv").textContent = `${st.zoom}%`;
+      $("pv-fit").classList.toggle("on", st.fit);
+      $("pv-simple").hidden = !st.simplified;
     },
-    onError: (why, page) => {
-      if (page !== 0 || office?.view !== view) return;
+    onError: (why) => {
+      if (office?.view !== view) return;
       dropOffice();
       slide.dataset.full = "1";
       officeCard(p, e, slide, why);
@@ -285,11 +281,26 @@ async function showOffice(p: Pane, e: Item, slide: HTMLElement) {
   office = { key: e.key, slide, light, doc, view };
   $("pv-simple").hidden = !doc.simplified;
   $("pv-office").hidden = false;
-  view.root.focus({ preventScroll: true });
+  view.focus();
 }
 
-/** ↑ ↓ PgUp PgDn Home End scroll an Office document's pages (keyboard.ts); false when none is shown. */
-export const officeScroll = (key: string) => !!office && office.key === pv?.key && office.view.scrollKey(key);
+/** ↑ ↓ PgUp PgDn Home End scroll an Office document's pages, or move in its sheet (keyboard.ts);
+ *  false when none is shown. `taken`: the viewer already handled the key. */
+export const officeScroll = (key: string, taken: boolean) =>
+  !!office && office.key === pv?.key && office.view.scrollKey(key, taken);
+/** ⌘C on an Office document: its selected text or cells (menubar.ts); false when there's none. */
+export function officeCopy() {
+  const t = officeShown()?.view.selection();
+  if (!t) return false;
+  void navigator.clipboard.writeText(t).then(() => toast("Copied"));
+  return true;
+}
+/** ⌘A on an Office document selects all of it; false when none is shown. */
+export function officeSelectAll() {
+  const o = officeShown();
+  o?.view.selectAll();
+  return !!o;
+}
 /** + − 0 zoom an Office document (keyboard.ts); false when none is shown. */
 export function officeZoom(d: number) {
   if (!office || office.key !== pv?.key) return false;

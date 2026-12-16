@@ -1,26 +1,31 @@
-// Office documents' pages (design O, ADR-078): the viewer the preview (Space) and document windows
-// (docwin.ts) show a .docx / .pptx / .xlsx in. office.rs keeps the document open and draws a page
-// when asked; this side lays out page boxes at the right size up front, asks for the pages near
-// the screen (three at a time, dropping answers for pages scrolled away), zooms, and reports
-// "Page n of N".
-//
-// Stand-in until amba-office-render lands (19/12): amba's PageViewer draws display lists on <canvas>
-// and takes the same options (`fetchPage`, page count, default size, zoom). Here the pages arrive as
-// JPEGs drawn by amba's render_page, decoded straight into a canvas (no URLs). Swapping keeps
-// `openDoc` / `fetchFor` and the class's surface.
+// Office documents (design O, ADR-078): the viewer the preview (Space) and document windows
+// (docwin.ts) show a .docx / .pptx / .xlsx in. office.rs keeps the document open; amba-office-render
+// (vendor/, the painter amba's own app uses) draws it on canvases: a document or deck as pages
+// from display lists (PageViewer, with select, copy and find), a workbook as a read-only grid of
+// cell tiles (GridViewer) with a tab per visible sheet. This module adapts them to the preview's
+// bar ("Page 3 of 12", zoom, Fit) and keys, and registers the faces each page or sheet asks for.
 
 import { invoke } from "./ipc";
+import {
+  GridViewer,
+  PageViewer,
+  registerFonts,
+  SheetTabs,
+  splitFramedPage,
+  type SheetLayoutJson,
+} from "../vendor/amba-office-render/src/index";
 
 export type OpenDoc = {
   id: number;
   kind: "word" | "slides" | "sheet";
-  /** Known without layout; null when it isn't (a workbook's printed pages). */
+  /** Known without layout; null when it isn't. */
   pages: number | null;
   /** Counted, not as the file stored it. */
   exact: boolean;
-  /** First page, in points. */
+  /** Pages not in `sizes`, in points. */
   width: number;
   height: number;
+  sizes: [number, number][];
   simplified: boolean;
 };
 
@@ -30,296 +35,261 @@ export const openDoc = (account: string, container: string, key: string) =>
 
 export const closeDoc = (id: number) => void invoke("office_close", { id }).catch(() => {});
 
-/** Page fetcher for an open document: the page's bytes, null when there's no such page. */
-export const fetchFor =
-  (id: number) =>
-  async (i: number, px: number, signal: AbortSignal): Promise<ArrayBuffer | null> => {
-    const b = await invoke<ArrayBuffer>("office_page", { id, index: i, px });
-    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-    return b.byteLength ? b : null;
-  };
+/** What the bar shows: where you are, the zoom, whether it fits, and whether amba simplified it. */
+export type ViewState = { pos: string; zoom: number; fit: boolean; simplified: boolean };
 
-export type ViewState = { page: number; count: number; exact: boolean; zoom: number; fit: boolean };
-
-export type ViewerOptions = {
-  fetchPage: (i: number, px: number, signal: AbortSignal) => Promise<ArrayBuffer | null>;
-  /** Pages to lay out at first (a guess when not `exact`). */
-  pageCount: number;
-  exact: boolean;
-  /** Page size in points. */
-  defaultSize: { w: number; h: number };
-  zoom?: number | "fit";
-  onChange?: (s: ViewState) => void;
-  /** A page that couldn't be drawn (the first one failing means the document can't be shown). */
-  onError?: (why: string, page: number) => void;
+type FontRef = {
+  index: number;
+  family: string;
+  weight: number;
+  italic: boolean;
+  synthetic_bold: boolean;
+  synthetic_italic: boolean;
 };
 
+/** Faces this window has registered (or is registering), by CSS identity: each goes across once. */
+const faces = new Map<string, Promise<unknown>>();
+function ensureFonts(doc: number, refs: FontRef[]) {
+  return Promise.all(
+    refs.map((f) => {
+      const k = `${f.family}\n${f.weight}\n${f.italic}`;
+      let p = faces.get(k);
+      if (!p) {
+        p = invoke<ArrayBuffer>("office_font", { id: doc, index: f.index })
+          .then((data) => (data.byteLength ? registerFonts([{ ...f, data }]) : null))
+          .catch(() => null);
+        faces.set(k, p);
+      }
+      return p;
+    }),
+  );
+}
+
+const aborted = () => new DOMException("Aborted", "AbortError");
 /** CSS pixels per point at 100 %. */
 const PT = 96 / 72;
 const STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-/** Page sizes asked of the backend: a few steps, so zooming a little doesn't redraw every page. */
-const PX = [600, 900, 1200, 1600, 2000, 2400];
-const IN_FLIGHT = 3;
-const GAP = 16;
+const next = (now: number, d: number) =>
+  (d > 0 ? STEPS.find((s) => s > now + 0.001) : [...STEPS].reverse().find((s) => s < now - 0.001)) ??
+  (d > 0 ? STEPS[STEPS.length - 1] : STEPS[0]);
 
-type Page = {
-  el: HTMLDivElement;
-  /** Aspect (height / width) once known from the page itself. */
-  aspect: number;
-  /** Pixels of the drawn page's long side (0: not drawn). */
-  drawn: number;
-  ctl?: AbortController;
-  failed?: boolean;
+const NAV = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
+
+export type ViewerHooks = {
+  onChange?: (s: ViewState) => void;
+  /** The document can't be shown (its first page or sheet failed). */
+  onError?: (why: string) => void;
 };
 
-export class PageViewer {
+/** One open document on screen: pages, or a workbook's grid with its sheet tabs. */
+export class OfficeView {
+  /** The element the viewer lives in. */
   readonly root: HTMLDivElement;
-  private col: HTMLDivElement;
-  private pages: Page[] = [];
-  private seen = new Set<number>();
-  private exact: boolean;
-  private zoom: number | "fit";
-  private last = "";
-  private io: IntersectionObserver;
-  private ro: ResizeObserver;
+  private pages: PageViewer | null = null;
+  private grid: GridViewer | null = null;
+  private tabs: SheetTabs | null = null;
+  private sheet = 0;
+  private names: string[] = [];
+  private simplified: boolean;
+  private fitting = true;
+  /** The page count is final (countchange). */
+  private ended = false;
+  /** Bumped per sheet shown: a whole-sheet read for one we left is dropped. */
+  private turn = 0;
   private gone = false;
-  /** Reports wait until the constructor has returned (the caller's handler may name the viewer). */
-  private ready = false;
+  private last = "";
 
   constructor(
-    container: HTMLElement,
-    private o: ViewerOptions,
+    host: HTMLElement,
+    private doc: OpenDoc,
+    private hooks: ViewerHooks = {},
   ) {
-    this.exact = o.exact;
-    this.zoom = o.zoom ?? "fit";
+    this.simplified = doc.simplified;
     this.root = document.createElement("div");
-    this.root.className = "ov";
-    this.root.tabIndex = -1;
-    this.col = document.createElement("div");
-    this.col.className = "ov-col";
-    this.root.append(this.col);
-    container.append(this.root);
-    this.io = new IntersectionObserver((list) => this.onSeen(list), { root: this.root, rootMargin: "100% 0px" });
-    this.ro = new ResizeObserver(() => this.zoom === "fit" && this.relayout());
-    this.ro.observe(this.root);
-    this.root.addEventListener("scroll", () => this.report(), { passive: true });
-    for (let i = 0; i < Math.max(1, o.pageCount); i++) this.add();
-    this.relayout();
-    queueMicrotask(() => {
-      this.ready = true;
+    this.root.className = `ov ${doc.kind === "sheet" ? "ov-grid" : "ov-pages"}`;
+    host.append(this.root);
+    if (doc.kind === "sheet") void this.openSheet(0);
+    else this.openPages();
+  }
+
+  private openPages() {
+    const d = this.doc;
+    const v = new PageViewer(this.root, {
+      // A count as the file stored it may be wrong both ways: grow as pages answer instead.
+      pageCount: d.exact ? d.pages : null,
+      defaultSize: { width: d.width, height: d.height },
+      sizes: d.sizes.map(([width, height]) => ({ width, height })),
+      zoom: "fit-width",
+      label: (i) => `${d.kind === "slides" ? "Slide" : "Page"} ${i + 1}`,
+      fetchPage: async (i, signal) => {
+        const b = await invoke<ArrayBuffer>("office_page", { id: d.id, index: i });
+        if (signal.aborted) throw aborted();
+        if (!b.byteLength) return null; // No such page: the viewer cuts the count.
+        // A JSON header (size, simplified, the faces it's drawn with), then the display list.
+        const { meta, ambd } = splitFramedPage<{ simplified: boolean; fonts: FontRef[] }>(b);
+        await ensureFonts(d.id, meta.fonts);
+        if (signal.aborted) throw aborted();
+        if (meta.simplified) this.simplified = true;
+        queueMicrotask(() => this.report());
+        return ambd;
+      },
+      fetchText: (i) => invoke<string | null>("office_text", { id: d.id, index: i }),
+      onPageError: (i, e) => {
+        if (i === 0 && !this.gone) this.hooks.onError?.(String(e));
+      },
+    });
+    v.addEventListener("pagechange", () => this.report());
+    v.addEventListener("countchange", (e) => {
+      this.ended = (e as CustomEvent<{ exact: boolean }>).detail.exact;
       this.report();
     });
+    v.addEventListener("zoomchange", () => this.report());
+    this.pages = v;
+    // Not during the constructor: the caller's hooks may refer to the view being built.
+    queueMicrotask(() => this.report());
   }
 
-  /** CSS width of a page at the current zoom. */
-  private width() {
-    const w = this.o.defaultSize.w;
-    if (this.zoom !== "fit") return w * PT * this.zoom;
-    const room = Math.max(200, this.root.clientWidth - 48);
-    return Math.min(room, w * PT * 2.5);
-  }
-
-  private scale() {
-    return this.width() / (this.o.defaultSize.w * PT);
-  }
-
-  private add() {
-    const el = document.createElement("div");
-    el.className = "ov-pg wait";
-    el.dataset.i = String(this.pages.length);
-    this.col.append(el);
-    this.pages.push({ el, aspect: this.o.defaultSize.h / this.o.defaultSize.w, drawn: 0 });
-    this.io.observe(el);
-  }
-
-  /** Sizes every page box, keeping the page at the top of the screen in place. */
-  private relayout() {
-    const anchor = this.anchor();
-    const w = this.width();
-    for (const p of this.pages) {
-      p.el.style.width = `${w}px`;
-      p.el.style.height = `${w * p.aspect}px`;
+  private async openSheet(i: number) {
+    const d = this.doc;
+    let s: { layout: string; fonts: FontRef[] };
+    try {
+      s = await invoke<{ layout: string; fonts: FontRef[] }>("office_sheet", { id: d.id, sheet: i });
+    } catch (e) {
+      if (!this.gone && !this.grid) this.hooks.onError?.(String(e));
+      return;
     }
-    this.restore(anchor);
-    this.pump();
+    if (this.gone) return;
+    const layout = JSON.parse(s.layout) as SheetLayoutJson & { sheetNames?: string[] };
+    await ensureFonts(d.id, s.fonts);
+    if (this.gone) return;
+    this.sheet = i;
+    this.names = layout.sheetNames ?? [];
+    const turn = ++this.turn;
+    if (this.grid) {
+      this.grid.reset(layout);
+      this.grid.refresh();
+      this.whole(i, turn, layout);
+      return this.report();
+    }
+    const area = document.createElement("div");
+    area.className = "ov-sheet";
+    this.root.append(area);
+    const g = new GridViewer(area, {
+      layout,
+      label: this.names[i],
+      fetchTile: (rows, cols, signal) => {
+        if (signal.aborted) return Promise.reject(aborted());
+        return invoke<ArrayBuffer>("office_tile", { id: d.id, sheet: this.sheet, rows, cols });
+      },
+      findCells: (query, o) =>
+        invoke<[number, number][]>("office_find", {
+          id: d.id,
+          sheet: this.sheet,
+          query,
+          caseSensitive: !!o.caseSensitive,
+          wholeCell: !!o.wholeCell,
+        }),
+    });
+    g.addEventListener("zoomchange", () => this.report());
+    g.addEventListener("selectionchange", () => this.report());
+    this.grid = g;
+    if (this.names.length > 1) {
+      const bar = document.createElement("div");
+      bar.className = "ov-tabs";
+      this.root.append(bar);
+      this.tabs = new SheetTabs(bar, { names: this.names, onChange: (n) => void this.openSheet(n) });
+    }
+    this.whole(i, turn, layout);
     this.report();
   }
 
-  /** The page at the top of the screen and how far into it. */
-  private anchor() {
-    const top = this.root.scrollTop;
-    const i = this.pageAt(top);
-    const el = this.pages[i]?.el;
-    return { i, f: el ? (top - el.offsetTop) / Math.max(1, el.offsetHeight) : 0 };
+  /** The first screen came from the sheet's head: read the rest behind it, then take the exact
+   * layout (merges, conditional formats and the real extent come with it). */
+  private whole(i: number, turn: number, layout: SheetLayoutJson) {
+    if (layout.complete !== false) return;
+    invoke<{ layout: string; fonts: FontRef[] }>("office_sheet_full", { id: this.doc.id, sheet: i })
+      .then(async (s) => {
+        await ensureFonts(this.doc.id, s.fonts);
+        if (this.gone || turn !== this.turn || !this.grid) return;
+        this.grid.updateLayout(JSON.parse(s.layout) as SheetLayoutJson);
+        this.report();
+      })
+      .catch(() => {}); // The head stays: what's on screen is still right.
   }
 
-  private restore(a: { i: number; f: number }) {
-    const el = this.pages[a.i]?.el;
-    if (el) this.root.scrollTop = el.offsetTop + a.f * el.offsetHeight;
-  }
-
-  private pageAt(y: number) {
-    let lo = 0;
-    let hi = this.pages.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (this.pages[mid].el.offsetTop - GAP / 2 <= y) lo = mid;
-      else hi = mid - 1;
+  private state(): ViewState {
+    if (this.grid) {
+      const sel = this.grid.getSelection().range;
+      const name = this.names[this.sheet] ?? "Sheet";
+      const zoom = Math.round(this.grid.zoom() * 100);
+      return { pos: sel ? `${name} · ${sel}` : name, zoom, fit: zoom === 100, simplified: false };
     }
-    return lo;
-  }
-
-  private onSeen(list: IntersectionObserverEntry[]) {
-    for (const e of list) {
-      const i = Number((e.target as HTMLElement).dataset.i);
-      if (e.isIntersecting) this.seen.add(i);
-      else {
-        this.seen.delete(i);
-        // Scrolled far away before it came: drop the request (stale answers are ignored).
-        const p = this.pages[i];
-        if (p?.ctl) (p.ctl.abort(), (p.ctl = undefined));
-      }
-    }
-    this.pump();
-  }
-
-  /** Pixels wanted for page `p`'s long side at this zoom. */
-  private want(p: Page) {
-    const w = this.width();
-    const long = Math.max(w, w * p.aspect) * (window.devicePixelRatio || 1);
-    return PX.find((n) => n >= long) ?? PX[PX.length - 1];
-  }
-
-  /** Asks for the pages near the screen that need drawing, nearest first, a few at a time. */
-  private pump() {
-    if (this.gone) return;
-    let busy = this.pages.filter((p) => p.ctl).length;
-    const mid = this.root.scrollTop + this.root.clientHeight / 2;
-    const order = [...this.seen]
-      .filter((i) => i < this.pages.length)
-      .sort((a, b) => Math.abs(this.center(a) - mid) - Math.abs(this.center(b) - mid));
-    for (const i of order) {
-      if (busy >= IN_FLIGHT) break;
-      const p = this.pages[i];
-      if (p.ctl || p.failed || p.drawn >= this.want(p)) continue;
-      busy++;
-      void this.load(i, p);
-    }
-  }
-
-  private center(i: number) {
-    const el = this.pages[i].el;
-    return el.offsetTop + el.offsetHeight / 2;
-  }
-
-  private async load(i: number, p: Page) {
-    const ctl = new AbortController();
-    p.ctl = ctl;
-    const px = this.want(p);
-    try {
-      const buf = await this.o.fetchPage(i, px, ctl.signal);
-      if (ctl.signal.aborted || this.gone) return;
-      if (!buf) return this.end(i);
-      const bmp = await createImageBitmap(new Blob([buf], { type: "image/jpeg" }));
-      if (ctl.signal.aborted || this.gone) return bmp.close();
-      let canvas = p.el.querySelector("canvas");
-      if (!canvas) {
-        canvas = document.createElement("canvas");
-        p.el.append(canvas);
-      }
-      canvas.width = bmp.width;
-      canvas.height = bmp.height;
-      canvas.getContext("2d")?.drawImage(bmp, 0, 0);
-      bmp.close();
-      p.drawn = px;
-      p.el.classList.remove("wait");
-      // The page's own shape (a landscape section, a sheet page in another orientation).
-      const aspect = canvas.height / canvas.width;
-      if (Math.abs(aspect - p.aspect) > 0.01) {
-        const a = this.anchor();
-        p.aspect = aspect;
-        p.el.style.height = `${this.width() * aspect}px`;
-        this.restore(a);
-      }
-      // A count that was a guess: the page after the last drawn one may exist too.
-      if (!this.exact && i === this.pages.length - 1) this.add();
-    } catch (e) {
-      if (ctl.signal.aborted || this.gone || (e instanceof DOMException && e.name === "AbortError")) return;
-      p.failed = true;
-      p.el.classList.remove("wait");
-      p.el.classList.add("bad");
-      this.o.onError?.(String(e), i);
-    } finally {
-      if (p.ctl === ctl) p.ctl = undefined;
-      this.pump();
-      this.report();
-    }
-  }
-
-  /** Page `i` doesn't exist: the document has `i` pages. */
-  private end(i: number) {
-    if (i === 0) return this.o.onError?.("This document has no pages to show.", 0);
-    for (const p of this.pages.splice(i)) {
-      this.io.unobserve(p.el);
-      p.ctl?.abort();
-      p.el.remove();
-    }
-    for (const n of [...this.seen]) if (n >= i) this.seen.delete(n);
-    this.exact = true;
-  }
-
-  private report() {
-    if (this.gone || !this.ready) return;
-    const s = this.state();
-    const k = JSON.stringify(s);
-    if (k !== this.last) ((this.last = k), this.o.onChange?.(s));
-  }
-
-  state(): ViewState {
-    const y = this.root.scrollTop + this.root.clientHeight / 3;
-    const bottom = this.root.scrollTop + this.root.clientHeight >= this.root.scrollHeight - 2;
+    const v = this.pages;
+    if (!v) return { pos: "", zoom: 100, fit: true, simplified: this.simplified };
+    const d = this.doc;
+    const what = d.kind === "slides" ? "Slide" : "Page";
+    const count = v.pageCount();
+    // While the count still grows, the stored one (if bigger) is the better guess.
+    const total = d.exact || this.ended ? `${count}` : `~${Math.max(count, d.pages ?? 0)}`;
     return {
-      page: bottom ? this.pages.length : this.pageAt(y) + 1,
-      count: this.pages.length,
-      exact: this.exact,
-      zoom: Math.round(this.scale() * 100),
-      fit: this.zoom === "fit",
+      pos: `${what} ${Math.max(0, v.currentPage()) + 1} of ${total}`,
+      zoom: Math.round((v.zoom() / PT) * 100),
+      fit: this.fitting,
+      simplified: this.simplified,
     };
   }
 
-  /** +1 / −1 a zoom step, 0 fit the width. */
-  zoomStep(d: number) {
-    if (d === 0) this.zoom = "fit";
-    else {
-      const now = this.scale();
-      const next = d > 0 ? STEPS.find((s) => s > now + 0.001) : [...STEPS].reverse().find((s) => s < now - 0.001);
-      this.zoom = next ?? (d > 0 ? STEPS[STEPS.length - 1] : STEPS[0]);
-    }
-    this.relayout();
+  private report() {
+    if (this.gone) return;
+    const s = this.state();
+    const k = JSON.stringify(s);
+    if (k === this.last) return;
+    this.last = k;
+    this.hooks.onChange?.(s);
   }
 
-  /** ↑ ↓ PgUp PgDn Home End. */
-  scrollKey(key: string) {
-    const h = this.root.clientHeight;
+  /** + − one step; 0 fits the width (pages) or goes back to 100 % (a sheet). */
+  zoomStep(d: number) {
+    if (this.grid) this.grid.setZoom(d === 0 ? 1 : next(this.grid.zoom(), d));
+    else if (this.pages) {
+      this.fitting = d === 0;
+      this.pages.setZoom(d === 0 ? "fit-width" : next(this.pages.zoom() / PT, d) * PT);
+    }
+    this.report();
+  }
+
+  /** ↑ ↓ PgUp PgDn Home End scroll the pages, unless the viewer already took the key (it does
+   *  PgUp PgDn Home End while focused). A sheet keeps every key: arrows move its selected cell. */
+  scrollKey(key: string, taken: boolean) {
+    if (taken) return true;
+    const el = this.pages?.element;
+    // A focused grid already moved its cell; the keys must not step to the next file too.
+    if (!el) return !!this.grid && NAV.has(key) && this.root.contains(document.activeElement);
+    const h = el.clientHeight;
     const by: Record<string, number> = { ArrowDown: 60, ArrowUp: -60, PageDown: h * 0.9, PageUp: -h * 0.9 };
-    if (key === "Home") this.root.scrollTop = 0;
-    else if (key === "End") this.root.scrollTop = this.root.scrollHeight;
-    else if (key in by) this.root.scrollBy({ top: by[key] });
+    if (key === "Home") el.scrollTop = 0;
+    else if (key === "End") el.scrollTop = el.scrollHeight;
+    else if (key in by) el.scrollBy({ top: by[key] });
     else return false;
     return true;
   }
 
+  /** The selected text (pages), or the selected cells as tab-separated text (a sheet). */
+  selection() {
+    return (this.pages ?? this.grid)?.getSelectionText() ?? "";
+  }
+  selectAll() {
+    (this.pages ?? this.grid)?.selectAll();
+  }
+  focus() {
+    (this.root.querySelector<HTMLElement>(".ov-sheet") ?? this.root).focus({ preventScroll: true });
+  }
+
   destroy() {
     this.gone = true;
-    this.io.disconnect();
-    this.ro.disconnect();
-    for (const p of this.pages) p.ctl?.abort();
+    this.pages?.destroy();
+    this.grid?.destroy();
+    this.tabs?.destroy();
     this.root.remove();
   }
-}
-
-/** "Page 3 of 12", "Slide 4 of 30", "Page 2 of ~40". */
-export function where(kind: OpenDoc["kind"], s: ViewState) {
-  const what = kind === "slides" ? "Slide" : "Page";
-  return `${what} ${s.page} of ${s.exact ? "" : "~"}${s.count}`;
 }

@@ -46,8 +46,7 @@ dependencies = [
 [[package]]
 name = "amba-office"
 version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe882aa507cacc5d5058bdd13e35307223eca7726cf91615b759dfcdfc2f2535"
+source = "git+https://github.com/ltdangkhoa/amba-office?rev=5ff3ff4#5ff3ff4acdf555106fb6929792fd19f516dd050b"
 dependencies = [
  "calamine",
  "chrono",

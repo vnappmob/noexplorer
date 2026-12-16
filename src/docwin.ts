@@ -8,7 +8,7 @@ import { applyAppearance } from "./appearance";
 import { fileIcon } from "./files";
 import { hydrateIcons, icon } from "./icons";
 import { invoke } from "./ipc";
-import { closeDoc, fetchFor, openDoc, PageViewer, where, type OpenDoc } from "./officeview";
+import { closeDoc, OfficeView, openDoc, type OpenDoc } from "./officeview";
 import { closeMenu, openMenu, type MenuItem } from "./popover";
 import { $, esc, fmtDate, fmtSize, IS_MAC, listenHere, toast } from "./util";
 
@@ -25,7 +25,7 @@ export type DocInit = {
 };
 
 const init = (window as { __NX_INIT?: { doc?: DocInit } | null }).__NX_INIT?.doc;
-let view: PageViewer | null = null;
+let view: OfficeView | null = null;
 let doc: OpenDoc | null = null;
 const LOCAL = "~local";
 
@@ -41,23 +41,17 @@ async function boot() {
   } catch (e) {
     return card(String(e));
   }
-  const d = doc;
-  view = new PageViewer($("pv-body"), {
-    fetchPage: fetchFor(d.id),
-    pageCount: d.pages ?? 1,
-    exact: d.exact,
-    defaultSize: { w: d.width, h: d.height },
-    zoom: "fit",
-    onChange: (s) => {
-      $("pv-pos").textContent = where(d.kind, s);
-      $("pv-zoomv").textContent = `${s.zoom}%`;
-      $("pv-fit").classList.toggle("on", s.fit);
+  view = new OfficeView($("pv-body"), doc, {
+    onChange: (st) => {
+      $("pv-pos").textContent = st.pos;
+      $("pv-zoomv").textContent = `${st.zoom}%`;
+      $("pv-fit").classList.toggle("on", st.fit);
+      $("pv-simple").hidden = !st.simplified;
     },
-    onError: (why, page) => page === 0 && (drop(), card(why)),
+    onError: (why) => (drop(), card(why)),
   });
-  $("pv-simple").hidden = !d.simplified;
   $("pv-office").hidden = false;
-  view.root.focus({ preventScroll: true });
+  view.focus();
 }
 
 function drop() {
@@ -114,6 +108,13 @@ function more() {
 
 const zoom = (d: number) => view?.zoomStep(d);
 
+/** The selected text or cells to the clipboard; false when nothing is selected. */
+function copy() {
+  const t = view?.selection();
+  if (t) void navigator.clipboard.writeText(t).then(() => toast("Copied"));
+  return !!t;
+}
+
 function onKey(ev: KeyboardEvent) {
   const mod = ev.metaKey || ev.ctrlKey;
   if (ev.key === "Escape") return closeMenu();
@@ -121,7 +122,9 @@ function onKey(ev: KeyboardEvent) {
   if (ev.key === "+" || ev.key === "=") return void (ev.preventDefault(), zoom(1));
   if (ev.key === "-") return void (ev.preventDefault(), zoom(-1));
   if (ev.key === "0") return void (ev.preventDefault(), zoom(0));
-  if (!mod && view?.scrollKey(ev.key === " " ? (ev.shiftKey ? "PageUp" : "PageDown") : ev.key)) ev.preventDefault();
+  if (mod && ev.key.toLowerCase() === "c" && !IS_MAC) return void (copy() && ev.preventDefault());
+  const key = ev.key === " " ? (ev.shiftKey ? "PageUp" : "PageDown") : ev.key;
+  if (!mod && view?.scrollKey(key, ev.defaultPrevented)) ev.preventDefault();
 }
 
 /** macOS: this window's own menu bar while it's in front (the folder windows send theirs on focus). */
@@ -155,10 +158,7 @@ function sendMenu() {
     },
     {
       title: "Edit",
-      items: [
-        { system: "copy", label: "" },
-        { system: "select_all", label: "" },
-      ],
+      items: [item("copy", "Copy", "CmdOrCtrl+C"), item("select-all", "Select All", "CmdOrCtrl+A")],
     },
     {
       title: "View",
@@ -186,6 +186,8 @@ function onMenu(id: string) {
   else if (id === "zoom-out") zoom(-1);
   else if (id === "zoom-fit") zoom(0);
   else if (id === "open-default") openDefault();
+  else if (id === "copy") copy();
+  else if (id === "select-all") view?.selectAll();
 }
 
 document.addEventListener("keydown", onKey);

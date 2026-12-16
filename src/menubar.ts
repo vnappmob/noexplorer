@@ -29,6 +29,7 @@ import { startTour } from "./tour";
 import { checkForUpdates } from "./updater";
 import { invoke } from "./ipc";
 import { $, IS_MAC, IS_WIN, keys, listenHere } from "./util";
+import { officeCopy, officeSelectAll } from "./preview";
 import { exit } from "@tauri-apps/plugin-process";
 import { newWindow } from "./windows";
 import { stepTile } from "./gallery";
@@ -154,7 +155,14 @@ function menus(): Menu[] {
         ] as Entry[])
       : ([
           { id: "cut", label: "Cut", key: "⌘X", run: () => copyItems(active, true), enabled: !!s.length },
-          { id: "copy", label: "Copy", key: "⌘C", run: () => copyItems(active, false), enabled: !!s.length },
+          {
+            id: "copy",
+            label: "Copy",
+            key: "⌘C",
+            // An Office document in the preview copies its selected text or cells.
+            run: () => officeCopy() || copyItems(active, false),
+            enabled: !!s.length,
+          },
           {
             id: "paste",
             label: n ? `Paste ${n === 1 ? "1 item" : `${n} items`}` : "Paste",
@@ -172,7 +180,12 @@ function menus(): Menu[] {
     },
     IS_MAC
       ? { system: "select_all", label: "Select all" }
-      : { id: "select-all", label: "Select all", key: "⌘A", run: () => paneAction(active, "select-all") },
+      : {
+          id: "select-all",
+          label: "Select all",
+          key: "⌘A",
+          run: () => officeSelectAll() || paneAction(active, "select-all"),
+        },
     {
       id: "select-none",
       label: "Select none",
