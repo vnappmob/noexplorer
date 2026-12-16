@@ -116,7 +116,7 @@ pub struct JumpState {
 
 /// Window labels in the menus' order: main, then w1, w2… (as `windows::list`).
 fn order(label: &str) -> u32 {
-    if label == "main" { 0 } else { label.get(1..).and_then(|n| n.parse().ok()).unwrap_or(u32::MAX) }
+    crate::windows::order(label)
 }
 
 /// The menus' rows and their actions. `windows`: (label, title) of the open windows; `show`: the parts

@@ -10,6 +10,12 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // Two pages: the app (index.html) and a document window (doc.html, docwin.ts).
+  build: {
+    rollupOptions: {
+      input: { main: "index.html", doc: "doc.html" },
+    },
+  },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 14321,

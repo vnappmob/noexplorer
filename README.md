@@ -162,7 +162,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
 | `Enter` | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
 | `⌘/Ctrl + O` | Open the file in its default app |
-| `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size, `+` `-` zoom, `0` fit; pinch and double-click zoom too) |
+| `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size, `+` `-` zoom, `0` fit; pinch and double-click zoom too; an Office document: `↑` `↓` scroll its pages) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash (asks first) |
@@ -185,6 +185,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `F2` (or click the selected name) | Rename in the list (`Tab` goes on to the next file) |
 | `⌘C` · `⌘X` · `⌘V` · `⌥⌘V` | Copy · cut · paste · move here (also with Finder / File Explorer on this computer's files) |
 | `⌘D` · `⌘I` (Windows, Linux: also `Alt+Enter`) · `⌥⌘A` | Duplicate · Get info · select none |
+| `⇧Enter` | An Office document in a window of its own (experimental) |
 | `⌘Z` · `⇧⌘Z` (Windows, Linux: also `Ctrl+Y`) | Undo · redo the last 10 renames, moves, duplicates and Trash moves |
 | `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close (`⌘↵` on an account: open it in a new window) |
 | `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; `⇧F10` opens its menu) |

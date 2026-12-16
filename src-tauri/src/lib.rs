@@ -186,6 +186,10 @@ pub fn run() {
                     windows::closed(app, window.label());
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => winstate::track(window),
+                WindowEvent::Destroyed if windows::is_doc(window.label()) => {
+                    windows::doc_closed(window.label());
+                    tray::windows_changed(app);
+                }
                 WindowEvent::Destroyed if windows::is_extra(window.label()) => {
                     jumpmenu::forget(app, window.label());
                     tray::windows_changed(app);
@@ -202,6 +206,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             config::get_settings,
             windows::open_window,
+            windows::open_doc_window,
             windows::preview_open,
             dragout::share_local,
             windows::restore_windows,
@@ -303,6 +308,9 @@ pub fn run() {
             perf::perf_on,
             thumbs::thumb_cache_info,
             media::media_info,
+            office::office_open,
+            office::office_page,
+            office::office_close,
             thumbs::clear_thumb_cache,
             search::search_local,
             search::search_remote,

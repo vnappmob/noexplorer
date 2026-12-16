@@ -10,6 +10,9 @@
 //!   between windows: the source window keeps the mouse while the button is down, asks here, and
 //!   relays hover and drop to that window as `"xdrag"` events ([`xdrag`]).
 //! - The tray lists the windows by title ([`set_title`]) and focuses one when picked.
+//! - Document windows `d2`, `d3`… ([`open_doc_window`], design O): one Office document each, read
+//!   only, opened from the preview or a file's right-click menu. They load `doc.html` (docwin.ts),
+//!   not the whole UI, and aren't brought back at the next start.
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -42,6 +45,68 @@ const TEAR_DY: f64 = 30.0;
 /// Labels of the extra windows: `w2`, `w3`… (the first window is `main`).
 pub fn is_extra(label: &str) -> bool {
     label.strip_prefix('w').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Labels of document windows: `d2`, `d3`…
+pub fn is_doc(label: &str) -> bool {
+    label.strip_prefix('d').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Which file each document window shows (`account\ncontainer\nkey`), so opening it again brings
+/// that window forward instead of another.
+static DOCS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// A document window closed: its file can open a new one.
+pub fn doc_closed(label: &str) {
+    DOCS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(l, _)| l != label);
+}
+
+/// Opens an Office document in a window of its own (docwin.ts), or brings forward the one that
+/// already shows it. `init` is JSON the page reads as `window.__NX_INIT` (the file and its place).
+#[tauri::command]
+pub async fn open_doc_window(
+    app: AppHandle,
+    window: WebviewWindow,
+    account: String,
+    container: String,
+    key: String,
+    title: String,
+    init: String,
+) -> Result<String, String> {
+    let id = format!("{account}\n{container}\n{key}");
+    let shown = DOCS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(_, k)| *k == id).map(|(l, _)| l.clone());
+    if let Some(l) = shown {
+        if let Some(w) = app.get_webview_window(&l) {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+            return Ok(l);
+        }
+        doc_closed(&l);
+    }
+    let taken = app.webview_windows();
+    let label = (2..).map(|n| format!("d{n}")).find(|l| !taken.contains_key(l)).unwrap();
+    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("doc.html".into()))
+        .title(&title)
+        .inner_size(860.0, 1000.0)
+        .min_inner_size(420.0, 360.0)
+        .initialization_script(init_script(Some(&init)));
+    // Cascade from the newest document window still open (else from the asking window), so a
+    // second document doesn't land exactly on top of the first.
+    let last = DOCS.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().find_map(|(l, _)| app.get_webview_window(l));
+    let (from, step) = match &last {
+        Some(w) => (w, (CASCADE, CASCADE)),
+        None => (&window, (CASCADE * 2.0, CASCADE)),
+    };
+    if let (Ok(pos), Ok(scale)) = (from.outer_position(), from.scale_factor()) {
+        let p = pos.to_logical::<f64>(scale);
+        b = b.position(p.x + step.0, p.y + step.1);
+    }
+    let w = b.build().map_err(|e| e.to_string())?;
+    let _ = w.set_focus();
+    DOCS.lock().unwrap_or_else(|e| e.into_inner()).push((label.clone(), id));
+    crate::tray::windows_changed(&app);
+    Ok(label)
 }
 
 /// The first free `wN` label (N ≥ 2).
@@ -191,11 +256,21 @@ pub fn list(app: &AppHandle) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = app
         .webview_windows()
         .into_iter()
-        .filter(|(l, w)| l == "main" || (is_extra(l) && w.is_visible().unwrap_or(false)))
+        .filter(|(l, w)| l == "main" || ((is_extra(l) || is_doc(l)) && w.is_visible().unwrap_or(false)))
         .map(|(l, w)| (l, w.title().unwrap_or_default()))
         .collect();
-    v.sort_by_key(|(l, _)| if l == "main" { 0 } else { l[1..].parse::<u32>().unwrap_or(u32::MAX) });
+    v.sort_by_key(|(l, _)| order(l));
     v
+}
+
+/// Windows in the menus' order: main, the folder windows w2, w3…, then the document windows.
+pub fn order(label: &str) -> u32 {
+    let n = |s: &str| s.parse::<u32>().unwrap_or(u32::MAX / 2);
+    match label {
+        "main" => 0,
+        l if is_doc(l) => 100_000 + n(&l[1..]),
+        l => n(l.get(1..).unwrap_or("")),
+    }
 }
 
 /// Brings a window to the front (tray).

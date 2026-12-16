@@ -10,8 +10,11 @@ versions: [SemVer](https://semver.org/).
   .pptx) in the grid, drawn by NoExplorer itself with amba-office: nothing is uploaded and no Office
   app is needed. Settings → Experimental → Office previews, with one switch for this computer (files
   up to 100 MB) and one for remotes (off by default, since each one downloads the whole file; up to
-  5, 20 or 50 MB, only for tiles on screen). Space on an Office file shows its first page and
-  Open with default app, until a page viewer comes.
+  5, 20 or 50 MB, only for tiles on screen). Space reads the whole document: its pages one under
+  the other (slides for a deck, printed pages for a workbook), "Page 3 of 12", zoom with + − or the
+  bar, Fit width with 0, ↑ ↓ PgUp PgDn to scroll. **Open in new window** (⇧↵, right-click, ⋯ in the
+  preview, ⌘K) reads it in a window of its own, like Preview on macOS; macOS lists every window
+  under Window. A file that can't be read shows why, with Open with default app.
 
 ## [0.5.18] - 2026-12-15
 

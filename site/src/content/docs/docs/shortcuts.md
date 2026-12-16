@@ -16,7 +16,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | Drag from empty space (+ <kbd>⌘</kbd> toggles, <kbd>Shift</kbd> adds) | Select the files a box touches; dragging a name or icon moves files instead |
 | <kbd>Enter</kbd> | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
 | <kbd>⌘ O</kbd> | Open the file in its default app |
-| <kbd>Space</kbd> | Preview. Inside it: <kbd>←</kbd> <kbd>→</kbd> previous / next file, <kbd>F</kbd> (or <kbd>H</kbd>) hide or show the toolbar, <kbd>Z</kbd> actual size, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> fit (pictures; pinch and double-click zoom too, drag to move a zoomed picture) |
+| <kbd>Space</kbd> | Preview. Inside it: <kbd>←</kbd> <kbd>→</kbd> previous / next file, <kbd>F</kbd> (or <kbd>H</kbd>) hide or show the toolbar, <kbd>Z</kbd> actual size, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> fit (pictures; pinch and double-click zoom too, drag to move a zoomed picture). An Office document: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> scroll its pages, <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom and fit width, <kbd>⇧ ↵</kbd> open it in its own window |
 | <kbd>F5</kbd> or <kbd>⌘ ↵</kbd> | Copy the selection to the other pane (upload or download) |
 | <kbd>⌘ ↑</kbd> (macOS) · <kbd>Backspace</kbd> (Windows, Linux) | Up one folder |
 | <kbd>delete</kbd> or <kbd>⌘ ⌫</kbd> (macOS) · <kbd>Delete</kbd> (Windows, Linux) | Remote: delete (asks first). This computer: Move to Trash (asks first) |
@@ -45,6 +45,7 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | <kbd>⌥ ⌘ V</kbd> | Move here: paste what you copied as a move |
 | <kbd>⌘ D</kbd> | Duplicate (“name (2).ext”) |
 | <kbd>⌘ I</kbd> (Windows, Linux: also <kbd>Alt ↵</kbd>) | Get info: where, size, dates, permissions |
+| <kbd>⇧ ↵</kbd> | An Office document in a window of its own (Office previews, experimental) |
 | <kbd>⌥ ⌘ A</kbd> | Select none |
 | <kbd>⌘ Z</kbd> · <kbd>⇧ ⌘ Z</kbd> (Windows, Linux: also <kbd>Ctrl Y</kbd>) | Undo · redo, up to 10 steps: renames, moves, duplicates and Move to Trash (put back) |
 | <kbd>Alt</kbd> or <kbd>F10</kbd> (Windows, Linux) | Open the menu row: File, Edit, View, Go, Window, Help |

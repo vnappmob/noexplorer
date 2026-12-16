@@ -2094,3 +2094,18 @@ askpass does). The Windows numbers come from amba's own CI, not from us (no Wind
 VM checks only that it works). A document's stored thumbnail is used when it has one; some
 generators store a blank page there, which amba 0.4 shows as is.
 
+**Update 2026-12-16 (design O, the viewer).** Converting a document to PDF only to look at it was
+dropped: it redid the whole layout up front (a 100,000-row sheet: 50 pages in 18 s in a dev build)
+and a 60 MB-XML docx peaked at 581 MB in `to_pdf`. amba-office instead hands out pages one at a time
+and, from 19/12, display lists with its own canvas renderer (`page_display` + amba-office-render,
+the renderer amba's own app uses). Now on amba 0.5 (`default-features = false`, no `pdf`): office.rs
+keeps a document open while it's shown (`office_open`, at most six, the oldest closed; amba keeps the
+layout between pages, so page 40 doesn't lay out 1–39 again), draws a page on request
+(`office_page`, `render_page`, sent as a JPEG through `ipc::Response`) and cancels with amba's
+`Cancel` when the viewer closes it. officeview.ts has amba-office-render's PageViewer surface
+(`fetchPage`, page count, default size, zoom), so swapping it in changes the page format, not the
+callers. Page counts come from `info()` without layout: exact for decks, as stored for documents,
+unknown for workbooks, whose count grows as pages answer. Documents also open in windows of their
+own (`open_doc_window`, `dN` labels loading doc.html), one per file; macOS's Window menu lists them
+(`set_as_windows_menu_for_nsapp`). They aren't restored at the next launch yet.
+

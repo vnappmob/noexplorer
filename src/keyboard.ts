@@ -2,7 +2,19 @@
 
 import { deleteLocalNow, deleteRemote, openItem, paneAction, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
-import { closePreview, openPreview, previewStep, pv, pvItem, toggleActual, toggleBar } from "./preview";
+import {
+  canDocWindow,
+  closePreview,
+  officeScroll,
+  openDocWindow,
+  officeZoom,
+  openPreview,
+  previewStep,
+  pv,
+  pvItem,
+  toggleActual,
+  toggleBar,
+} from "./preview";
 import { openSettings, splitView } from "./settings";
 import { copyPath, editPath, openPalette } from "./palette";
 import { duplicateItems, redo, renameItem, undo } from "./fileops";
@@ -65,6 +77,13 @@ function onKey(ev: KeyboardEvent) {
   if (pv) {
     const item = pvItem();
     if (ev.key === "Escape" || ev.key === " ") closePreview();
+    // An Office document: ↑ ↓ PgUp PgDn Home End scroll its pages, + − 0 zoom them (officeview.ts).
+    else if (ev.key === "Enter" && ev.shiftKey && !mod && canDocWindow(item))
+      return void (ev.preventDefault(), openDocWindow(pv.pane, item));
+    else if (!mod && officeScroll(ev.key)) return void ev.preventDefault();
+    else if ((ev.key === "+" || ev.key === "=") && officeZoom(1)) return void ev.preventDefault();
+    else if (ev.key === "-" && officeZoom(-1)) return void ev.preventDefault();
+    else if (ev.key === "0" && officeZoom(0)) return void ev.preventDefault();
     else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") previewStep(1);
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") previewStep(-1);
     else if (ev.key === "F5" || (mod && ev.key === "Enter")) item && transfer(pv.pane, [item]);
@@ -183,6 +202,10 @@ function onKey(ev: KeyboardEvent) {
   switch (true) {
     case ev.key === "F5" || (mod && ev.key === "Enter"):
       transfer(p, sel);
+      break;
+    // ⇧↵: an Office file in a window of its own (design O).
+    case ev.key === "Enter" && ev.shiftKey && !mod && canDocWindow(sel[0]) && sel.length === 1:
+      void openDocWindow(p, sel[0]);
       break;
     case ev.key === "Enter" || (ev.key === "ArrowDown" && mod):
       if (sel.length === 1) p.activate(sel[0]);

@@ -52,7 +52,18 @@ pub fn set_app_menu(app: tauri::AppHandle, window: tauri::WebviewWindow, menus: 
     #[cfg(target_os = "macos")]
     {
         let menu = build(&app, &menus).map_err(|e| e.to_string())?;
-        app.set_menu(menu).map_err(|e| e.to_string())?;
+        app.set_menu(menu.clone()).map_err(|e| e.to_string())?;
+        // macOS lists every open window (folders and documents) under Window, with ✓ on the front one.
+        if let Some(sub) = menu
+            .items()
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|i| i.as_submenu().cloned())
+            .find(|s| s.text().is_ok_and(|t| t == "Window"))
+        {
+            let _ = sub.set_as_windows_menu_for_nsapp();
+        }
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, menus);

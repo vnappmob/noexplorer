@@ -125,7 +125,9 @@ function onScroll(e: Scroll) {
     nsum = { x: 0, y: 0 };
     ntrail = [];
     const z = zoneAt(px, py);
-    if (!z?.o.follow || !z.o.on()) return ((nz = null), (nstate = "no"));
+    // Over something that scrolls sideways (a document zoomed wider than the window): the fingers pan it.
+    const under = document.elementFromPoint(px, py);
+    if (!z?.o.follow || !z.o.on() || (under && pansSideways(under, z.el))) return ((nz = null), (nstate = "no"));
     nz = z;
     nstate = "deciding";
     z.o.follow.move(0, true);
@@ -306,6 +308,16 @@ function draw(t: number, d: Dir) {
 }
 
 /** Whether an element between `target` and `root` can still scroll sideways in `dx`'s direction. */
+/** Something under `target` inside `root` is wider than its box and scrolls sideways. */
+function pansSideways(target: Element, root: HTMLElement) {
+  for (let n: Element | null = target; n && n !== root.parentElement; n = n.parentElement) {
+    if (n.scrollWidth <= n.clientWidth + 1) continue;
+    const ox = getComputedStyle(n).overflowX;
+    if (ox === "auto" || ox === "scroll") return true;
+  }
+  return false;
+}
+
 function scrollsSideways(target: EventTarget | null, root: HTMLElement, dx: number) {
   if (!(target instanceof Element) || !root.contains(target)) return false;
   for (let n: Element | null = target; n && n !== root.parentElement; n = n.parentElement) {

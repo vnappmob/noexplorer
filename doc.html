@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>NoExplorer</title>
+    <!-- A document window (design O, windows.rs `open_doc_window`): one Office document's pages. -->
+    <script type="module" src="/src/docwin.ts" defer></script>
+  </head>
+  <body class="docwin">
+    <main id="pv-body"></main>
+    <div id="pv-bar" role="toolbar" aria-label="Document">
+      <div class="pv-name">
+        <span id="pv-title"></span>
+        <span id="pv-meta"></span>
+      </div>
+      <span
+        id="pv-simple"
+        class="pv-chip"
+        title="Drawn by NoExplorer, not by Office: fonts and layout can differ"
+        hidden
+        ><span data-icon="info"></span>Simplified preview</span
+      >
+      <span id="pv-office" class="pv-office" hidden>
+        <span class="pv-sep"></span>
+        <span id="pv-pos"></span>
+        <span class="pv-sep"></span>
+        <button id="pv-zout" class="ib" title="Zoom out (⌘−)" aria-label="Zoom out">
+          <span data-icon="zoomOut"></span>
+        </button>
+        <span id="pv-zoomv">100%</span>
+        <button id="pv-zin" class="ib" title="Zoom in (⌘+)" aria-label="Zoom in">
+          <span data-icon="zoomIn"></span>
+        </button>
+        <button id="pv-fit" class="pv-fit" title="Fit width (⌘0)">Fit</button>
+      </span>
+      <span class="pv-sep"></span>
+      <button id="pv-more" class="ib" title="More" aria-label="More actions" aria-haspopup="menu">
+        <span data-icon="more"></span>
+      </button>
+    </div>
+    <div id="popover" class="menu" role="menu" hidden></div>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

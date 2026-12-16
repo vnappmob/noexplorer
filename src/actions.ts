@@ -18,7 +18,7 @@ import { showInFolder } from "./search";
 import type { Pane } from "./pane";
 import { closeView, local, remote, remotes } from "./panes";
 import { splitView } from "./settings";
-import { openPreview } from "./preview";
+import { canDocWindow, openDocWindow, openPreview } from "./preview";
 import { copyPath } from "./palette";
 import { app } from "./state";
 import type { Item, LocalListing, SizeInfo } from "./types";
@@ -447,6 +447,7 @@ export function paneAction(p: Pane, act: string) {
     "open-with": () => one && !one.dir && openWith(p, one, p.list.querySelector<HTMLElement>(".row.sel") ?? p.list),
     "select-all": () => p.selectKeys(p.view.map((e) => e.key)),
     preview: () => one && !one.dir && openPreview(p, one),
+    "doc-window": () => canDocWindow(one) && openDocWindow(p, one),
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),
     "new-window": () => newWindow({ pane: p, dir: one?.dir ? one.key : p.cwd }),

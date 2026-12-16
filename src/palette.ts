@@ -3,6 +3,7 @@
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
 import { clipCount } from "./clipboard";
+import { canDocWindow } from "./preview";
 import { redo, undo, undoLabel } from "./fileops";
 import { stepTile, VIEW_KEYS } from "./gallery";
 import { expand, expandedSide } from "./tabs";
@@ -93,6 +94,9 @@ function build(): Entry[] {
     cmd("Move here (paste as move)", "folder", () => paneAction(active, "paste-move"), "⌥⌘V");
   }
   cmd("Get info", "info", () => paneAction(active, "info"), "⌘I");
+  const doc = active.selectedItems();
+  if (doc.length === 1 && canDocWindow(doc[0]))
+    cmd(`Open ${doc[0].name} in a new window`, "window", () => paneAction(active, "doc-window"), "⇧↵");
   if (undoLabel()) cmd(`Undo ${undoLabel()}`, "history", () => undo(), "⌘Z");
   if (undoLabel(true)) cmd(`Redo ${undoLabel(true)}`, "history", () => redo(), "⇧⌘Z");
   for (const [m, label, ic] of [

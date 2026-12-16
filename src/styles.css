@@ -3537,6 +3537,108 @@ body:has(#preview:not([hidden])) #popover {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Office documents are drawn by the app (design O): said plainly, with the reason on hover. */
+.pv-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #d4d7dc;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  cursor: default;
+}
+.pv-chip svg {
+  width: 12px;
+  height: 12px;
+}
+.pv-office {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.pv-office[hidden] {
+  display: none;
+}
+#pv-pos {
+  color: #c4c8ce;
+  min-width: 7.5em;
+  text-align: center;
+}
+#pv-zoomv {
+  min-width: 3.4em;
+  text-align: center;
+}
+.pv-fit {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.12);
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.pv-fit.on {
+  background: rgba(255, 255, 255, 0.28);
+}
+/* A document window (doc.html, docwin.ts): the pages fill it, the bar floats at the bottom. */
+body.docwin #pv-body {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+}
+/* The page viewer (officeview.ts): pages one under the other on grey, each drawn into a canvas. */
+.ov {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: #52575e;
+  outline: none;
+  overscroll-behavior: contain;
+}
+.ov-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 24px 96px;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.ov-pg {
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+.ov-pg canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Not drawn yet: a few still lines where the text will be (nothing moves). */
+.ov-pg.wait::before {
+  content: "";
+  position: absolute;
+  inset: 8% 10% 30%;
+  background: repeating-linear-gradient(#eef0f3 0 6px, transparent 6px 16px);
+}
+.ov-pg.bad::before {
+  content: "This page couldn't be drawn.";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #888;
+  font-size: var(--fs-sm);
+}
 .pv-sep {
   flex: none;
   width: 1px;
@@ -3709,6 +3811,10 @@ body:has(#preview:not([hidden])) #popover {
   border-radius: var(--r-sm, 4px);
   box-shadow: var(--shadow-pop);
   background: #fff;
+}
+#pv-body .note.office .why {
+  color: var(--fg);
+  margin-top: 4px;
 }
 #pv-body .note.office button {
   margin-top: 10px;

@@ -10,10 +10,12 @@ import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { active } from "./panes";
 import type { Item } from "./types";
-import { $, esc, fmtDate, fmtSize } from "./util";
+import { $, esc, fmtDate, fmtSize, toast } from "./util";
 import { coverUrl, fullId, fullUrl, fullUrls, loadPicture, posterUrl, postersLoaded } from "./thumbs";
 import { Track } from "./track";
 import { attachZoom, detachZoom, toggleActualZoom, zoomed } from "./zoom";
+import { closeDoc, fetchFor, openDoc, PageViewer, where, type OpenDoc } from "./officeview";
+import { exp } from "./state";
 
 const TEXT_MAX = 512 * 1024;
 const BAR_KEY = "pv-bar-off"; // per device: the toolbar stays hidden once you hide it
@@ -92,6 +94,8 @@ export async function openPreview(p: Pane, e: Item, hand?: HandOff) {
   const k = kindOf(e.name);
   const list = files();
   const at = list.findIndex((f) => f.key === e.key);
+  if (office && office.key !== e.key) dropOffice();
+  if (!office) (($("pv-office").hidden = true), ($("pv-simple").hidden = true));
   $("pv-meta").textContent = [fmtSize(e.size), list.length > 1 ? `${at + 1} of ${list.length}` : ""]
     .filter(Boolean)
     .join("  ·  ");
@@ -147,6 +151,7 @@ async function fill(p: Pane, e: Item, slide: HTMLElement, hand?: HandOff) {
     return;
   }
   slide.dataset.full = "1";
+  if (isOfficeDoc(e.name)) return void (exp("office") ? showOffice(p, e, slide) : officeCard(p, e, slide));
   try {
     if (k === "text" || (k === "other" && e.size < 64 * 1024 && !ext(e.name))) {
       const txt = p.isRemote
@@ -217,25 +222,116 @@ async function fill(p: Pane, e: Item, slide: HTMLElement, hand?: HandOff) {
       });
       return;
     }
-    if (isOfficeDoc(e.name)) {
-      officeCard(p, e, slide);
-      return;
-    }
     slide.innerHTML = noPreview(e, "No quick preview for this file type.");
   } catch (err) {
     if (slide.isConnected) slide.innerHTML = noPreview(e, esc(String(err)));
   }
 }
 
-/** A Word / PowerPoint / Excel file: its first page (the grid's thumbnail, when Office previews are
- *  on) and a button to open it in its own app, until amba-office's page viewer comes (ADR-078). */
-function officeCard(p: Pane, e: Item, slide: HTMLElement) {
-  const pic = coverUrl(p, e);
+/* An Office document's pages (officeview.ts, design O, ADR-078): one open at a time, the one shown.
+   Opening reads the file once (a remote one is downloaded, up to 100 MB) and keeps it open in
+   office.rs while the preview shows it; stepping to another file or closing closes it. */
+let office: { key: string; slide: HTMLElement; light: string; doc: OpenDoc; view: PageViewer } | null = null;
+
+function dropOffice() {
+  if (!office) return;
+  const { slide, light, doc, view } = office;
+  office = null;
+  view.destroy();
+  closeDoc(doc.id);
+  // Back to its light slide (the first page's thumbnail); coming back to it opens it again.
+  delete slide.dataset.full;
+  slide.classList.remove("doc");
+  slide.innerHTML = light;
+}
+
+/** Where a pane's file is for office.rs: an account + container, or this computer. */
+export const officeWhere = (p: Pane) => (p.isRemote ? [p.account, p.bucket] : ["~local", "f"]);
+
+async function showOffice(p: Pane, e: Item, slide: HTMLElement) {
+  dropOffice();
+  const same = () => pv?.key === e.key && slide.isConnected;
+  const [account, container] = officeWhere(p);
+  let doc: OpenDoc;
+  try {
+    doc = await openDoc(account, container, e.key);
+  } catch (err) {
+    if (same()) officeCard(p, e, slide, String(err));
+    return;
+  }
+  if (!same() || office) return closeDoc(doc.id);
+  const light = slide.innerHTML;
+  slide.replaceChildren();
+  slide.classList.add("doc");
+  const view = new PageViewer(slide, {
+    fetchPage: fetchFor(doc.id),
+    pageCount: doc.pages ?? 1,
+    exact: doc.exact,
+    defaultSize: { w: doc.width, h: doc.height },
+    zoom: "fit",
+    onChange: (s) => {
+      if (office?.view !== view) return;
+      $("pv-pos").textContent = where(doc.kind, s);
+      $("pv-zoomv").textContent = `${s.zoom}%`;
+      $("pv-fit").classList.toggle("on", s.fit);
+    },
+    onError: (why, page) => {
+      if (page !== 0 || office?.view !== view) return;
+      dropOffice();
+      slide.dataset.full = "1";
+      officeCard(p, e, slide, why);
+    },
+  });
+  office = { key: e.key, slide, light, doc, view };
+  $("pv-simple").hidden = !doc.simplified;
+  $("pv-office").hidden = false;
+  view.root.focus({ preventScroll: true });
+}
+
+/** ↑ ↓ PgUp PgDn Home End scroll an Office document's pages (keyboard.ts); false when none is shown. */
+export const officeScroll = (key: string) => !!office && office.key === pv?.key && office.view.scrollKey(key);
+/** + − 0 zoom an Office document (keyboard.ts); false when none is shown. */
+export function officeZoom(d: number) {
+  if (!office || office.key !== pv?.key) return false;
+  office.view.zoomStep(d);
+  return true;
+}
+/** The Office document shown, for ⋯ (Open in New Window). */
+export const officeShown = () => (office && office.key === pv?.key ? office : null);
+
+/** An Office file this window can open in a document window (Office previews on). */
+export const canDocWindow = (e: Item | null | undefined): e is Item =>
+  !!e && !e.dir && isOfficeDoc(e.name) && exp("office");
+
+/** Open in New Window (design O): `e` read in a window of its own (docwin.ts), or the one that
+ *  already shows it brought forward. The preview closes: the window takes over. */
+export async function openDocWindow(p: Pane, e: Item) {
+  const [account, container] = officeWhere(p);
+  const folder = e.key.slice(0, Math.max(0, e.key.lastIndexOf("/"))) || "/";
+  const place = p.isRemote ? `${p.bucket} · ${p.profile()?.name ?? p.account}` : folder.replace(/^\/Users\/[^/]+/, "~");
+  const init = { doc: { account, container, key: e.key, name: e.name, size: e.size, modified: e.modified, place } };
+  if (pv) closePreview();
+  await invoke("open_doc_window", {
+    account,
+    container,
+    key: e.key,
+    title: `${e.name} — ${place}`,
+    init: JSON.stringify(init),
+  }).catch((err) => toast(String(err), true));
+}
+
+/** A Word / PowerPoint / Excel file that isn't shown as pages (Office previews off, or it can't be
+ *  read): its first page (the grid's thumbnail, when there is one), why, and Open with default app. */
+function officeCard(p: Pane, e: Item, slide: HTMLElement, why = "") {
+  const pic = why ? null : coverUrl(p, e);
   slide.classList.remove("media");
+  $("pv-office").hidden = true;
+  $("pv-simple").hidden = true;
   slide.innerHTML = `<div class="note office">
     ${pic ? `<img class="office-page" src="${esc(pic)}" alt="" draggable="false" />` : `<span class="note-ico">${icon(fileIcon(e.name))}</span>`}
     <div>${esc(e.name)}</div>
     <small>${fmtSize(e.size)} · ${fmtDate(e.modified)}</small>
+    ${why ? `<div class="why">${esc(why.replace(/^Error: /, ""))}</div>` : ""}
     <button class="primary">${icon("external")}Open with default app</button></div>`;
   const img = slide.querySelector<HTMLImageElement>("img.office-page");
   if (img)
@@ -259,6 +355,9 @@ export function closePreview() {
   const there = pv?.pane.stage?.querySelector<HTMLVideoElement>(`.stage-pic[data-key="${CSS.escape(pv.key)}"] video`);
   if (watched && there) there.currentTime = watched.currentTime;
   pv = null;
+  dropOffice();
+  $("pv-office").hidden = true;
+  $("pv-simple").hidden = true;
   for (const img of warm.values()) img.removeAttribute("src");
   warm.clear();
   $("preview").hidden = true;

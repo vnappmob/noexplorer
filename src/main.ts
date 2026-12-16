@@ -47,6 +47,9 @@ import {
   canStep,
   fitState,
   notePreview,
+  officeZoom,
+  canDocWindow,
+  openDocWindow,
   syncFull,
   toggleActual,
   toggleBar,
@@ -301,7 +304,8 @@ function bindPreview() {
       commit: (d, v) => previewTrack()?.letGo(d, v),
     },
   });
-  bindDrag($("pv-stage"), previewTrack, (t) => !!t.closest("#pv-body"));
+  // Not on an Office document's pages: a drag there is for the pages (selecting text, from amba 0.6).
+  bindDrag($("pv-stage"), previewTrack, (t) => !!t.closest("#pv-body") && !t.closest(".ov"));
   // ⋯: the tools that don't need a button of their own (design ref M4, 2026-12-06).
   // ⋯: the file's own right-click items that make sense while looking at it (design ref M4, 2026-12-06).
   $("pv-more").onclick = (ev) => {
@@ -318,6 +322,8 @@ function bindPreview() {
         icon: actual ? "zoomOut" : "zoomIn",
         run: toggleActual,
       });
+    if (canDocWindow(e))
+      items.push({ label: "Open in new window", sub: "⇧↵", icon: "window", run: () => openDocWindow(p, e) });
     items.push({ label: "Open with default app", icon: "external", run: () => openItem(p, e) });
     if (!p.isRemote)
       items.push({
@@ -335,6 +341,9 @@ function bindPreview() {
     });
     openMenu($("pv-more"), items);
   };
+  $("pv-zin").onclick = () => officeZoom(1);
+  $("pv-zout").onclick = () => officeZoom(-1);
+  $("pv-fit").onclick = () => officeZoom(0);
   $("pv-prev").onclick = () => previewStep(-1);
   $("pv-next").onclick = () => previewStep(1);
   // The window's close button closes the preview while it's open (lib.rs). A reload starts with none open.

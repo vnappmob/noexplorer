@@ -16,6 +16,7 @@ import {
   TRASH_LABEL,
 } from "./actions";
 import { openTab } from "./localtabs";
+import { canDocWindow } from "./preview";
 import { newWindow } from "./windows";
 import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
@@ -56,6 +57,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (one?.dir && !p.search && (!p.isRemote || p.bucket)) items.push(["new-window", "Open in new window", "window"]);
     if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
     if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open-with", "Open with…", "external"]);
+    if (canDocWindow(one)) items.push(["doc-window", "Open in new window", "window"]);
     if (!p.isRemote && one) items.push(["reveal", "Show in Finder / Explorer", "search"]);
     // Share… = the system share sheet, both sides (remote items come to temp first); Share link… = a link
     // that expires, one remote file.
