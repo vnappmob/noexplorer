@@ -125,6 +125,26 @@ pub struct General {
     /// Moving to another drive copies, checks the sizes, then: "trash" moves the originals to the
     /// Trash (default), "keep" leaves them (design F2, Q15). Never deleted for good.
     pub move_originals: String,
+    /// Office thumbnails in the grid, apart for this computer and remotes (design O1). Used only
+    /// while `experimental.office` is on.
+    pub office_thumbs: OfficeThumbs,
+}
+
+/// Which Office files get a thumbnail. Remote ones are off by default: a document's first page is
+/// stored with the rest of the zip, so each tile downloads the whole file (data, billed requests).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct OfficeThumbs {
+    pub local: bool,
+    pub remote: bool,
+    /// Largest remote file that gets one, in MB (5 / 20 / 50).
+    pub remote_max_mb: u64,
+}
+
+impl Default for OfficeThumbs {
+    fn default() -> Self {
+        Self { local: true, remote: false, remote_max_mb: 20 }
+    }
 }
 
 /// The parts of the Dock / tray menus (jumpmenu.rs). Recent folders are off by default: they show
@@ -179,6 +199,7 @@ impl Default for General {
             keep_in_dock: true,
             jump_menu: JumpMenu::default(),
             move_originals: "trash".into(),
+            office_thumbs: OfficeThumbs::default(),
         }
     }
 }
@@ -196,6 +217,8 @@ pub struct Experimental {
     pub iphone: bool,
     /// Two-way sync pairs with triggers: folder changes, every N minutes, daily times (sync.rs).
     pub sync: bool,
+    /// Office previews (office.rs, amba-office): thumbnails and previews of .docx / .pptx / .xlsx.
+    pub office: bool,
 }
 
 /// Everything in `config.json`. Mirrors `Settings` in `src/types.ts`.

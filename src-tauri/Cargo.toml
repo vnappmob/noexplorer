@@ -87,6 +87,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # Grid thumbnails (thumbs.rs): Tauri already builds `image` (PNG); JPEG/WebP/GIF add small decoders.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 kamadak-exif = "0.6.2"
+amba-office = { version = "0.4", default-features = false, features = ["pdf"] }
 
 
 [target.'cfg(unix)'.dependencies]

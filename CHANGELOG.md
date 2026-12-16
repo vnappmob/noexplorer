@@ -5,6 +5,13 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Office previews (experimental)**: thumbnails of Word, Excel and PowerPoint files (.docx, .xlsx,
+  .pptx) in the grid, drawn by NoExplorer itself with amba-office: nothing is uploaded and no Office
+  app is needed. Settings → Experimental → Office previews, with one switch for this computer (files
+  up to 100 MB) and one for remotes (off by default, since each one downloads the whole file; up to
+  5, 20 or 50 MB, only for tiles on screen).
+
 ## [0.5.18] - 2026-12-15
 
 ### Added

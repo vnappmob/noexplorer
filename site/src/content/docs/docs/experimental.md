@@ -7,6 +7,25 @@ sidebar:
 
 New features arrive in **Settings → Experimental** first. They're off until you turn them on, and may still change.
 
+## Office previews
+
+Thumbnails of Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) in the grid: the first page of a
+document, the first slide of a deck, the first printed page of a workbook. NoExplorer draws them
+itself: nothing is uploaded, no Office app is needed, and the files are only read. Fonts come from
+your system, so fonts and layout can differ from Office. Older formats (.doc, .xls, .ppt) keep their
+icon for now.
+
+Two switches below it choose where:
+
+- **Thumbnails on this computer** (on): files up to 100 MB.
+- **Thumbnails on remotes** (off): a document's first page is stored inside the whole file, so each
+  thumbnail downloads it. That uses data and, on some providers, paid requests. When on, only files
+  up to the size you pick (5, 20 or 50 MB), and only for tiles on screen. OneDrive and Nextcloud
+  send their own thumbnail when they have one.
+
+A file that can't be drawn (protected with a password, damaged, or too slow) keeps its icon until it
+changes.
+
 ## Sync folders
 
 Two-way and one-way folder sync between this computer and a server, with 30-day versions. It has its own page: [Sync folders](/docs/sync/).

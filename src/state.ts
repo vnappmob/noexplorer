@@ -23,6 +23,7 @@ export const app = {
       keep_in_dock: true,
       move_originals: "trash",
       jump_menu: { windows: true, folders: true, recent: false },
+      office_thumbs: { local: true, remote: false, remote_max_mb: 20 },
     },
   } as Settings,
   /** iPhones / iPads (experimental): connected, or with a backup here (devices.rs). */

@@ -126,6 +126,7 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   trash.rs           Delete Immediately (`delete_local`, ADR-076, always asked first); Move to Trash (macOS / Windows / freedesktop), no extra crates; returns where items went so undo can put them back (`restore_trashed`); Windows refuses drives with no Recycle Bin
   clipboard.rs       The system's file clipboard: NSPasteboard (macOS), CF_HDROP (Windows), none on Linux
   openwith.rs        Get info (`local_info`) and Open with (`open_with_apps`, `open_with`)
+  office.rs          Office thumbnails (experimental, ADR-078): amba-office draws a .docx / .pptx / .xlsx's first page; system fonts once, a deadline, two at a time; thumbs.rs gates it on `general.office_thumbs`
   media.rs           Photo EXIF (kamadak-exif) and video boxes from the file's first 512 KB (`media_info`); the preview JPEG stored in big pictures / RAW files for thumbs.rs (ADR-077)
   appmenu.rs         The macOS menu bar, built from menubar.ts's list (`set_app_menu`); clicks → "menu" event
   diag.rs            Diagnostic log: failed server requests (redacted) in the OS log folder; `log_file` command

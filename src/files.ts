@@ -1,5 +1,7 @@
 // File-type detection used for icons and the preview.
 
+import { exp } from "./state";
+
 /** URL of a local file for <img>/<video> (proxy.rs, the same nxr:// scheme remote previews use). */
 export const localSrc = (path: string) =>
   `${navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost"}/~local/f/${encodeURIComponent(path)}`;
@@ -99,8 +101,15 @@ export function kindOf(name: string) {
  *  camera stored inside (design F12). */
 const RAW = ["dng", "cr2", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "pef", "srw", "erf", "3fr", "iiq"];
 
-/** What a grid tile's thumbnail is made from: like `kindOf`, with RAW files as pictures. */
-export const thumbKind = (name: string) => (RAW.includes(ext(name)) ? "image" : kindOf(name));
+/** Office files with a thumbnail of their first page (office.rs, design O1; OOXML only for now). */
+const OFFICE_THUMB = ["docx", "pptx", "xlsx"];
+export const isOfficeDoc = (name: string) => OFFICE_THUMB.includes(ext(name));
+
+/** What a grid tile's thumbnail is made from: like `kindOf`, with RAW files as pictures, and Office
+ *  documents as pictures while Settings → Experimental → Office previews is on (thumbs.ts then
+ *  checks the switch for each side and the remote size cap). */
+export const thumbKind = (name: string) =>
+  RAW.includes(ext(name)) || (isOfficeDoc(name) && exp("office")) ? "image" : kindOf(name);
 
 /** A picture or a video: what the gallery shows (design ref K12, 2026-12-08). */
 export const isMedia = (e: { dir: boolean; name: string }) => {

@@ -60,6 +60,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023); `restore_trashed` puts items back for undo (ADR-075) |
 | `clipboard.rs` | System file clipboard | `clip_files_set` / `clip_files_get`: NSPasteboard file URLs (macOS), CF_HDROP + Preferred DropEffect (Windows), nothing on Linux (ADR-074) |
+| `office.rs` | Office thumbnails (design O, ADR-078, experimental) | amba-office `preview`: system fonts loaded once on first use, a deadline per file, two at a time, failures remembered per file version; called by thumbs.rs |
 | `media.rs` | Photo / video details, stored previews (F12, ADR-077) | `media_info`: EXIF via `kamadak-exif`, MP4 / QuickTime boxes by hand, from a ranged read of the file's start; `embedded_preview` for thumbs.rs |
 | `openwith.rs` | Get info, Open with | `local_info`, `open_with_apps` (NSWorkspace on macOS), `open_with` |
 | `appmenu.rs` | macOS menu bar | `set_app_menu` builds the native menu from the UI's command list (menubar.ts); clicks come back as a `"menu"` event to the window that sent it |

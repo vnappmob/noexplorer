@@ -39,6 +39,7 @@ mod jumpmenu;
 mod local;
 mod media;
 mod oauth;
+mod office;
 mod onedrive;
 mod openwith;
 mod perf;

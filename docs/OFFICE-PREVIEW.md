@@ -153,6 +153,27 @@ cheap. All optional; missing fields are `None`.
 
 ## 7. Gates before NoExplorer turns it on
 
+**amba-office 0.4.0 (released 2026-12-15, on crates.io), Mac numbers from amba (release, median of 3).**
+Our build: `amba-office = { version = "0.4", default-features = false, features = ["pdf"] }`, OOXML only,
+no C dependencies, system fonts loaded once (`load_system_fonts`, 159 ms cold, 874 faces; the only path to
+memmap2) and shared through `Document::open_with_fonts`.
+
+| Gate | 0.4.0 on Mac | |
+|---|---|---|
+| 10-page docx | 5.4 ms (embedded thumbnail 2.2 ms) | pass |
+| 30-slide pptx | 1.1 ms | pass |
+| 5 MB xlsx | 248 ms | pass, close to the limit |
+| `to_pdf()` 10-page docx | 25 ms | pass |
+| 300-page docx | 11.5 ms | pass |
+| Peak memory per thumbnail | not measured (415 MB for the whole bench run) | **open**: per-file numbers in 0.5 |
+| Broken corpus + 5,000 mutated files | typed errors, no panics, no hangs | pass |
+| Size | +1.53 MB xz on the Mac (+4.1 MB raw) | pass on the Mac; Windows not measured |
+
+Still to do: the Windows bench on the maintainer's laptop (in a clone of amba-office:
+`cargo run --release --example preview -- --bench --system-fonts`), and per-file memory plus a cancel
+flag (planned for 0.5, with `render_page`, `info` and EMF / WMF thumbnails).
+
+
 Measured by the crate's own benchmarks and confirmed in NoExplorer, release build, on an Apple
 Silicon Mac and a mid-range Windows laptop:
 

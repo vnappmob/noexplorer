@@ -2065,3 +2065,32 @@ A location is shown as coordinates with Copy, in Get info only: nothing is sent 
 its icon, as before. CR3 (an ISO box format, not TIFF) gets no RAW preview yet. ImageIO / AVFoundation
 could read more on macOS, but would give different answers per OS.
 
+## ADR-078: Office thumbnails with amba-office
+
+Accepted · 2026-12-16
+
+**Context.** Design O (approved O1, 2026-12-16): show Word, Excel and PowerPoint files in the grid the
+way pictures are shown, with no Office app, no upload and no helper process. amba-office (a sibling
+project, MIT / Apache-2.0) built a `preview` module to our requirements (docs/OFFICE-PREVIEW.md):
+pure Rust, `forbid(unsafe_code)`, no network, processes, file writes, environment or threads,
+typed errors for broken files, a deadline and size limits per call.
+
+**Decision.** Depend on `amba-office = { version = "0.4", default-features = false, features =
+["pdf"] }`: OOXML only, no C code, no bundled fonts (+1.53 MB compressed on macOS by amba's
+measurement; the bundled fonts would be ~5 MB more). `office.rs` loads the system's fonts once, the
+first time a document is drawn, and maps amba's missing stand-ins (Noto Sans, Liberation, Carlito,
+Caladea) to Arial / Helvetica / Times New Roman / Courier New: without that, a missing font fell to
+the first face loaded and every letter drew as a box. One file gets 6 s and two are drawn at once;
+a file that fails is remembered by its thumbnail id (size + modified time) and keeps its icon until
+it changes. thumbs.rs reads the whole file (OOXML is a zip with its table of contents at the end):
+this computer up to 100 MB; remotes only when `general.office_thumbs.remote` is on, up to its cap,
+and the grid asks only for tiles on screen (no prefetch or idle warming). The feature sits behind
+Settings → Experimental, off by default.
+
+**Consequences.** Release builds abort on a panic, so a panic in amba would close the app; amba's
+fuzzing (5,000 mutated files and a broken corpus) found none, and the feature stays experimental
+until real use agrees. If one shows up, the drawing moves to a child process (the app binary, as
+askpass does). The Windows numbers come from amba's own CI, not from us (no Windows hardware; the
+VM checks only that it works). A document's stored thumbnail is used when it has one; some
+generators store a blank page there, which amba 0.4 shows as is.
+

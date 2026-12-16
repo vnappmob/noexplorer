@@ -2049,6 +2049,13 @@ button:focus-visible,
 .cell .tile.has-thumb .thumb {
   opacity: 1;
 }
+/* An Office document's first page: whole, as a sheet of paper, not cropped to the square. */
+.cell[data-doc] .tile .thumb {
+  object-fit: contain;
+  padding: 9%;
+  background: none;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.22));
+}
 /* A thumbnail moved back in after a redraw (thumbs.ts `kept`) shows at once. */
 .cell .tile.instant .thumb {
   transition: none;
@@ -5270,6 +5277,14 @@ dialog::backdrop {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+/* A switch that belongs to the row above (Office previews' thumbnails). */
+.set-card .set-row.sub {
+  padding-left: 34px;
+}
+.set-row.sub small select {
+  margin-left: 2px;
+  font: inherit;
 }
 .set-row small,
 .muted {

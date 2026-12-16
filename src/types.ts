@@ -53,7 +53,11 @@ export type General = {
   move_originals: "trash" | "keep";
   /** What the Dock icon's menu and the tray menu list (jumpmenu.rs). */
   jump_menu: JumpMenu;
+  /** Office thumbnails in the grid (design O1), while `experimental.office` is on. */
+  office_thumbs: OfficeThumbs;
 };
+/** `config::OfficeThumbs`: this computer's (on by default) and remotes' (off; each one downloads the file). */
+export type OfficeThumbs = { local: boolean; remote: boolean; remote_max_mb: number };
 /** `config::JumpMenu`: parts of the Dock / tray menus (recent folders off by default). */
 export type JumpMenu = { windows: boolean; folders: boolean; recent: boolean };
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
@@ -62,6 +66,8 @@ export type Experimental = {
   bucket_policy: boolean;
   iphone: boolean;
   sync: boolean;
+  /** Office previews: thumbnails of .docx / .pptx / .xlsx (office.rs, amba-office). */
+  office: boolean;
 };
 
 /** `config::Settings` — everything in config.json. */
