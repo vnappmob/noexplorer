@@ -26,6 +26,9 @@ Two switches below it choose where:
 A file that can't be drawn (protected with a password, damaged, or too slow) keeps its icon until it
 changes.
 
+**Space** on an Office file shows its first page with an **Open with default app** button. Reading the
+whole document inside NoExplorer is coming.
+
 ## Sync folders
 
 Two-way and one-way folder sync between this computer and a server, with 30-day versions. It has its own page: [Sync folders](/docs/sync/).

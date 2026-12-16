@@ -4,7 +4,8 @@
 
 import { invoke } from "./ipc";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ext, fileIcon, kindOf, localSrc } from "./files";
+import { openItem } from "./actions";
+import { ext, fileIcon, isOfficeDoc, kindOf, localSrc } from "./files";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { active } from "./panes";
@@ -216,10 +217,33 @@ async function fill(p: Pane, e: Item, slide: HTMLElement, hand?: HandOff) {
       });
       return;
     }
+    if (isOfficeDoc(e.name)) {
+      officeCard(p, e, slide);
+      return;
+    }
     slide.innerHTML = noPreview(e, "No quick preview for this file type.");
   } catch (err) {
     if (slide.isConnected) slide.innerHTML = noPreview(e, esc(String(err)));
   }
+}
+
+/** A Word / PowerPoint / Excel file: its first page (the grid's thumbnail, when Office previews are
+ *  on) and a button to open it in its own app, until amba-office's page viewer comes (ADR-078). */
+function officeCard(p: Pane, e: Item, slide: HTMLElement) {
+  const pic = coverUrl(p, e);
+  slide.classList.remove("media");
+  slide.innerHTML = `<div class="note office">
+    ${pic ? `<img class="office-page" src="${esc(pic)}" alt="" draggable="false" />` : `<span class="note-ico">${icon(fileIcon(e.name))}</span>`}
+    <div>${esc(e.name)}</div>
+    <small>${fmtSize(e.size)} · ${fmtDate(e.modified)}</small>
+    <button class="primary">${icon("external")}Open with default app</button></div>`;
+  const img = slide.querySelector<HTMLImageElement>("img.office-page");
+  if (img)
+    img.onerror = () =>
+      img.replaceWith(
+        Object.assign(document.createElement("span"), { className: "note-ico", innerHTML: icon(fileIcon(e.name)) }),
+      );
+  slide.querySelector("button")!.onclick = () => void openItem(p, e);
 }
 
 function noPreview(e: Item, why: string) {
