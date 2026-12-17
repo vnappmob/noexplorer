@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.19] - 2026-12-17
+
 ### Added
 - **Office previews (experimental)**: thumbnails of Word, Excel and PowerPoint files (.docx, .xlsx,
   .pptx) in the grid, drawn by NoExplorer itself with amba-office: nothing is uploaded and no Office
