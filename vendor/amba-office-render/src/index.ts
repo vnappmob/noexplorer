@@ -71,6 +71,7 @@ export {
   GridViewer,
   TILE_COLS,
   TILE_ROWS,
+  type GridDrawingErrorDetail,
   type GridFindOptions,
   type GridFindResult,
   type GridSelectionChangeDetail,
@@ -87,6 +88,18 @@ export { Axis, type PxRun } from "./grid/axis.js";
 export { tileCellSource, type CellRef, type CellSource } from "./grid/cellSource.js";
 export { DARK_HEADERS, LIGHT_PALETTE, type Palette, type PaintStats as GridPaintStats } from "./grid/paintCells.js";
 export { paintFrame, type FrameInput } from "./grid/paintGrid.js";
+export {
+  chartOrigin,
+  decodeCharts,
+  loadChartImages,
+  paintCharts,
+  resolveChartFont,
+  type GridChart,
+  type SheetCellPoint,
+  type SheetDrawingFont,
+  type SheetDrawingJson,
+  type SheetDrawingsJson,
+} from "./grid/sheetDrawings.js";
 export { MeasureCache } from "./grid/textLayout.js";
 export { cellMatches, findInTiles } from "./grid/gridFind.js";
 export { tsvField } from "./grid/gridSelection.js";

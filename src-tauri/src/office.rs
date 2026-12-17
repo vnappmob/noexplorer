@@ -9,13 +9,15 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use amba_office::preview::{Cancel, Document, Error, FindOptions, FontLibrary, FontUse, Format, Limits, Thumbnail};
+use amba_office::preview::{
+    Cancel, Document, Error, FindOptions, FontLibrary, FontUse, Format, Limits, PrefetchQueue, Prioritized, Thumbnail,
+};
 use tokio::sync::Semaphore;
 
 /// The extensions drawn in this first version (OOXML only; the binary formats need amba's
@@ -168,6 +170,18 @@ struct Open {
     cancel: Cancel,
     /// Faces handed to the webview so far; it asks for their bytes by index (`office_font`).
     fonts: Mutex<Vec<FontUse>>,
+    /// The other sheets being read behind the one on screen (`office_prefetch`), and a signal
+    /// each time one is kept, so a tab clicked while its sheet is being read waits for it.
+    pre: Mutex<Pre>,
+    pre_kept: Condvar,
+}
+
+#[derive(Default)]
+struct Pre {
+    /// While the prefetch runs.
+    queue: Option<PrefetchQueue>,
+    /// Sheets the prefetch kept (or gave up on).
+    done: HashSet<usize>,
 }
 
 static OPEN: LazyLock<Mutex<VecDeque<Arc<Open>>>> = LazyLock::new(Default::default);
@@ -253,7 +267,17 @@ fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), String> {
     };
     let meta = OpenDoc { id: 0, kind, pages, exact, width, height, sizes, simplified: doc.simplified() };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    Ok((Open { id, doc: Mutex::new(doc), cancel, fonts: Mutex::new(vec![]) }, meta))
+    Ok((
+        Open {
+            id,
+            doc: Mutex::new(doc),
+            cancel,
+            fonts: Mutex::new(vec![]),
+            pre: Default::default(),
+            pre_kept: Condvar::new(),
+        },
+        meta,
+    ))
 }
 
 fn find(id: u64) -> Option<Arc<Open>> {
@@ -288,6 +312,7 @@ impl Open {
 async fn with_doc<T: Send + 'static>(
     id: u64,
     what: &'static str,
+    at: Option<usize>,
     f: impl FnOnce(&Open, &mut Document) -> Result<T, Error> + Send + 'static,
 ) -> Result<T, String> {
     let open = find(id).ok_or("This document was closed")?;
@@ -295,16 +320,19 @@ async fn with_doc<T: Send + 'static>(
     let t0 = Instant::now();
     let out = tokio::task::spawn_blocking(move || {
         let mut doc = open.doc.lock().unwrap();
+        // Time spent waiting for the document (another read holding it), apart from the work.
+        let wait = t0.elapsed().as_secs_f64() * 1e3;
         if open.cancel.is_cancelled() {
             return Err("This document was closed".to_string());
         }
         doc.set_deadline(Some(Instant::now() + PAGE_DEADLINE));
-        f(&open, &mut doc).map_err(why)
+        f(&open, &mut doc).map_err(why).map(|v| (v, wait))
     })
     .await
     .map_err(|e| e.to_string())?;
-    crate::perf::span(what, "", t0, serde_json::json!({ "ok": out.is_ok() }));
-    out
+    let wait = out.as_ref().map(|o| o.1).unwrap_or(0.0);
+    crate::perf::span(what, "", t0, serde_json::json!({ "ok": out.is_ok(), "at": at, "wait_ms": wait }));
+    out.map(|o| o.0)
 }
 
 /// Page `index` of an open document: a little-endian u32 length, a JSON header (`{w, h,
@@ -312,7 +340,7 @@ async fn with_doc<T: Send + 'static>(
 /// page (the viewer then knows the count).
 #[tauri::command]
 pub async fn office_page(id: u64, index: usize) -> Result<tauri::ipc::Response, String> {
-    let out = with_doc(id, "office-page", move |open, doc| match doc.page_display(index) {
+    let out = with_doc(id, "office-page", Some(index), move |open, doc| match doc.page_display(index) {
         Ok(p) => {
             let head = serde_json::json!({
                 "w": p.width, "h": p.height, "simplified": p.simplified, "fonts": open.refs(p.fonts),
@@ -334,7 +362,7 @@ pub async fn office_page(id: u64, index: usize) -> Result<tauri::ipc::Response, 
 /// A page's plain text, for find without drawing it; null past the last page.
 #[tauri::command]
 pub async fn office_text(id: u64, index: usize) -> Result<Option<String>, String> {
-    with_doc(id, "office-text", move |_, doc| match doc.page_text(index) {
+    with_doc(id, "office-text", Some(index), move |_, doc| match doc.page_text(index) {
         Ok(t) => Ok(Some(t)),
         Err(Error::OutOfRange) => Ok(None),
         Err(e) => Err(e),
@@ -345,7 +373,7 @@ pub async fn office_text(id: u64, index: usize) -> Result<Option<String>, String
 /// The bytes of face `index` (from a page's or sheet's font list); empty when it has none.
 #[tauri::command]
 pub async fn office_font(id: u64, index: usize) -> Result<tauri::ipc::Response, String> {
-    let out = with_doc(id, "office-font", move |open, doc| {
+    let out = with_doc(id, "office-font", None, move |open, doc| {
         let font = open.fonts.lock().unwrap().get(index).cloned();
         Ok(font.and_then(|f| doc.font_data(&f)).unwrap_or_default())
     })
@@ -364,7 +392,9 @@ pub struct Sheet {
 
 #[tauri::command]
 pub async fn office_sheet(id: u64, sheet: usize) -> Result<Sheet, String> {
-    with_doc(id, "office-sheet", move |open, doc| {
+    // Being read behind: wait for that read rather than read it again under the document.
+    prefetched(id, sheet, false).await;
+    with_doc(id, "office-sheet", Some(sheet), move |open, doc| {
         let layout = doc.sheet_layout_json(sheet)?;
         let fonts = open.refs(doc.sheet_fonts(sheet)?);
         Ok(Sheet { layout, fonts })
@@ -377,6 +407,10 @@ pub async fn office_sheet(id: u64, sheet: usize) -> Result<Sheet, String> {
 /// with the exact layout. One sheet at a time across documents: it reads the whole file.
 #[tauri::command]
 pub async fn office_sheet_full(id: u64, sheet: usize) -> Result<Sheet, String> {
+    // Next in the prefetch (or being read): that read brings the whole sheet.
+    if prefetched(id, sheet, true).await {
+        return office_sheet(id, sheet).await;
+    }
     let open = find(id).ok_or("This document was closed")?;
     let _turn = WHOLE.acquire().await.map_err(|e| e.to_string())?;
     let t0 = Instant::now();
@@ -402,6 +436,117 @@ pub async fn office_sheet_full(id: u64, sheet: usize) -> Result<Sheet, String> {
     out
 }
 
+/// Reads every other visible sheet of a workbook in full behind the one on screen, one sheet a
+/// step off the document (its lock is taken only to keep each), so switching to one is a cache hit
+/// (its layout, fonts, drawings and tiles are kept). The UI asks once the first sheet is painted
+/// and read; each step waits its turn with whole-sheet reads, and a tab clicked meanwhile goes
+/// first (`prefetched`). Answers how many sheets it kept.
+#[tauri::command]
+pub async fn office_prefetch(id: u64) -> Result<usize, String> {
+    let open = find(id).ok_or("This document was closed")?;
+    let t0 = Instant::now();
+    let mut job = {
+        let mut doc = open.doc.lock().unwrap();
+        doc.set_deadline(Some(Instant::now() + WHOLE_DEADLINE));
+        doc.prefetch_layouts().map_err(why)?
+    };
+    if job.sheets().is_empty() {
+        return Ok(0);
+    }
+    open.pre.lock().unwrap().queue = Some(job.queue());
+    let mut kept = 0;
+    loop {
+        if open.cancel.is_cancelled() {
+            break;
+        }
+        let _turn = WHOLE.acquire().await.map_err(|e| e.to_string())?;
+        let s0 = Instant::now();
+        let (back, step) = tokio::task::spawn_blocking(move || {
+            let step = job.run_next();
+            (job, step)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        job = back;
+        let Some(step) = step else { break };
+        let (sheet, ok) = match step {
+            Ok(p) => {
+                let sheet = p.sheet();
+                let took = open.doc.lock().unwrap().finish_prefetched_sheet(p);
+                kept += usize::from(took.as_ref().is_ok_and(|t| *t));
+                (Some(sheet), took.is_ok())
+            }
+            // Stopped (closed, out of time): what's left is read when its tab is clicked.
+            Err(Error::Cancelled | Error::Timeout) => break,
+            // That sheet can't be read; its tab says why when clicked.
+            Err(_) => (None, false),
+        };
+        crate::perf::span("office-prefetch-step", "", s0, serde_json::json!({ "at": sheet, "ok": ok }));
+        if let Some(sheet) = sheet {
+            open.pre.lock().unwrap().done.insert(sheet);
+        }
+        open.pre_kept.notify_all();
+    }
+    open.pre.lock().unwrap().queue = None;
+    open.pre_kept.notify_all();
+    crate::perf::span("office-prefetch", "", t0, serde_json::json!({ "sheets": kept }));
+    Ok(kept)
+}
+
+/// A sheet the prefetch is reading now (or, with `next`, reads next) moves to the front and is
+/// waited for, so a tab click doesn't read it a second time under the document. True when the
+/// prefetch has kept it (whole).
+async fn prefetched(id: u64, sheet: usize, next: bool) -> bool {
+    let Some(open) = find(id) else { return false };
+    let t0 = Instant::now();
+    let (kept, waited) = tokio::task::spawn_blocking(move || {
+        let mut waited = false;
+        let mut pre = open.pre.lock().unwrap();
+        loop {
+            if pre.done.contains(&sheet) {
+                return (true, waited);
+            }
+            let Some(q) = &pre.queue else { return (false, waited) };
+            match q.prioritize(sheet) {
+                Prioritized::InFlight => {}
+                Prioritized::Next if next => {}
+                _ => return (false, waited),
+            }
+            if open.cancel.is_cancelled() {
+                return (false, waited);
+            }
+            waited = true;
+            pre = open.pre_kept.wait_timeout(pre, WHOLE_DEADLINE).unwrap().0;
+        }
+    })
+    .await
+    .unwrap_or((false, false));
+    if waited {
+        crate::perf::span("office-sheet-wait", "", t0, serde_json::json!({ "at": sheet, "kept": kept }));
+    }
+    kept
+}
+
+/// A worksheet's charts, pictures and shapes (amba's JSON, passed through) and the faces their
+/// text uses. Read with the sheet's whole layout, so the grid asks once the layout is complete;
+/// prefetched sheets have them kept.
+#[derive(Serialize)]
+pub struct Drawings {
+    json: String,
+    fonts: Vec<FontRef>,
+}
+
+#[tauri::command]
+pub async fn office_drawings(id: u64, sheet: usize) -> Result<Drawings, String> {
+    prefetched(id, sheet, false).await;
+    with_doc(id, "office-drawings", Some(sheet), move |open, doc| {
+        let json = doc.sheet_drawings_json(sheet)?;
+        let fonts = open.refs(doc.sheet_drawings(sheet)?.fonts);
+        Ok(Drawings { json, fonts })
+    })
+    .await
+}
+
 /// Cells `rows` × `cols` (half-open) of a worksheet as an AMBT tile.
 #[tauri::command]
 pub async fn office_tile(
@@ -410,8 +555,10 @@ pub async fn office_tile(
     rows: [u32; 2],
     cols: [u32; 2],
 ) -> Result<tauri::ipc::Response, String> {
-    let out =
-        with_doc(id, "office-tile", move |_, doc| doc.sheet_tile(sheet, rows[0]..rows[1], cols[0]..cols[1])).await?;
+    let out = with_doc(id, "office-tile", Some(sheet), move |_, doc| {
+        doc.sheet_tile(sheet, rows[0]..rows[1], cols[0]..cols[1])
+    })
+    .await?;
     Ok(tauri::ipc::Response::new(out))
 }
 
@@ -424,7 +571,7 @@ pub async fn office_find(
     case_sensitive: bool,
     whole_cell: bool,
 ) -> Result<Vec<(u32, u32)>, String> {
-    with_doc(id, "office-find", move |_, doc| {
+    with_doc(id, "office-find", Some(sheet), move |_, doc| {
         let opts = FindOptions::default().with_case_sensitive(case_sensitive).with_whole_cell(whole_cell);
         Ok(doc.sheet_find(sheet, &query, opts)?.cells)
     })
@@ -502,8 +649,30 @@ mod tests {
             let loaded = doc.sheet_loader(0).unwrap().load().unwrap();
             doc.finish_sheet(loaded).unwrap();
             let whole = doc.sheet_layout_json(0).unwrap();
+            doc.sheet_fonts(0).unwrap(); // As office_sheet_full does.
             assert!(whole.contains("\"complete\":true"), "{whole}");
             println!("whole sheet: {} B in {:?}", whole.len(), t0.elapsed());
+            // The other sheets behind it (office_prefetch), then a switch to each.
+            let t0 = Instant::now();
+            let mut job = doc.prefetch_layouts().unwrap();
+            while let Some(step) = job.run_next() {
+                let p = step.unwrap();
+                let i = p.sheet();
+                println!("prefetch sheet {i}: kept {} at {:?}", doc.finish_prefetched_sheet(p).unwrap(), t0.elapsed());
+            }
+            for i in 0..doc.sheet_names().unwrap().len() {
+                let t0 = Instant::now();
+                let layout = doc.sheet_layout_json(i).unwrap();
+                doc.sheet_tile(i, 0..64, 0..32).unwrap();
+                let d = doc.sheet_drawings(i).unwrap();
+                println!(
+                    "switch to sheet {i}: layout {} B + first tile + {} drawings ({} fonts) in {:?}",
+                    layout.len(),
+                    d.drawings.len(),
+                    d.fonts.len(),
+                    t0.elapsed()
+                );
+            }
             return;
         }
         for i in 0..6 {

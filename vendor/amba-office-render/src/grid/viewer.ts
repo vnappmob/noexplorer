@@ -9,16 +9,25 @@
  *   paints only the visible cells. Frozen rows and columns stay put (a freeze wider than most
  *   of the view scrolls, as in the app: `fitFrozen`).
  * - Tiles of `TILE_ROWS` × `TILE_COLS` (`tiles.ts`): at most 3 fetches at once, aborted when
- *   their block leaves the view, decoded tiles in an LRU.
+ *   their block leaves the view, decoded tiles in an LRU shared by the sheets shown.
+ * - Sheet switches (`reset` with the layout's `sheetIndex`) keep each sheet's tiles, scroll,
+ *   zoom and selection: switching back repaints from the cache at once, with no fetch. A
+ *   sheet with no tile kept keeps the old frame up until its first tile arrives (at most
+ *   `GRID_SWITCH_HOLD_MS`), so a switch never flashes an empty grid.
  * - Nothing runs while idle: at most one animation frame per scroll, resize, tile arrival,
  *   selection, find or zoom change. No innerHTML, no style tags, no data or blob URLs.
+ * - Charts, pictures and shapes (`fetchDrawings`, the crate's `sheet_drawings_json`) paint
+ *   above the cells, scroll with them, stay clipped to their frozen pane and follow the zoom;
+ *   fetched once per sheet when its layout is complete and kept per sheet (`drawingStore.ts`).
+ *   Read-only: no drawing selection or move.
  * - Selection, keys and copy: `gridSelection.ts`; find: `gridFind.ts`.
  */
 import { cancelFrame, reducedMotion, requestFrame } from "../dom.js";
 import { releaseCanvas } from "../releaseCanvas.js";
+import { DrawingStore } from "./drawingStore.js";
 import { fitFrozen, SheetGeometry, type Hit, type ViewState } from "./geometry.js";
 import { GridFind } from "./gridFind.js";
-import { GridSelection } from "./gridSelection.js";
+import { GridSelection, type SelectionSnapshot } from "./gridSelection.js";
 import { LIGHT_PALETTE, type Ctx2D, type Palette, type PaintStats } from "./paintCells.js";
 import { paintFrame } from "./paintGrid.js";
 import { rangeA1, type SheetLayoutJson } from "./sheetLayout.js";
@@ -28,6 +37,8 @@ import {
   GRID_MAX_CANVAS_PIXELS,
   GRID_MAX_ZOOM,
   GRID_MIN_ZOOM,
+  GRID_SWITCH_HOLD_MS,
+  type GridDrawingErrorDetail,
   type GridFindOptions,
   type GridFindResult,
   type GridSelectionChangeDetail,
@@ -40,6 +51,18 @@ export * from "./viewerTypes.js";
 
 const clampZoom = (z: number) => (Number.isFinite(z) && z > 0 ? Math.min(GRID_MAX_ZOOM, Math.max(GRID_MIN_ZOOM, z)) : 1);
 const layoutZoom = (l: SheetLayoutJson) => (l.zoom ? clampZoom(l.zoom / 100) : 1);
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+/** What `reset` keeps of a sheet while another is shown. */
+interface SheetState {
+  /** Scroll position in view pixels (zoom 1). */
+  left: number;
+  top: number;
+  zoom: number;
+  selection: SelectionSnapshot | null;
+  /** The layout the tiles were fetched with was complete. */
+  complete: boolean;
+}
 
 export class GridViewer extends EventTarget {
   /** The scroll element the viewer adds to the container. */
@@ -58,6 +81,7 @@ export class GridViewer extends EventTarget {
   private readonly tiles: TileStore;
   private readonly selection: GridSelection;
   private readonly finder: GridFind;
+  private readonly drawings: DrawingStore;
   private ctx: Ctx2D | null = null;
   private measure: MeasureCache | null = null;
   private frame: number | null = null;
@@ -65,6 +89,13 @@ export class GridViewer extends EventTarget {
   private dpr = 1;
   private dprQuery: MediaQueryList | null = null;
   private readonly resize: ResizeObserver | null = null;
+  /** The `sheetIndex` of the layout shown (undefined: none given) and whether it is complete. */
+  private sheet: number | undefined;
+  private complete: boolean;
+  private readonly sheets = new Map<number, SheetState>();
+  /** While set, frames keep the old sheet's pixels until a tile of the new one arrives. */
+  private holdUntil = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
   /** What the last frame painted (tests, perf). */
   lastStats: PaintStats | null = null;
 
@@ -80,6 +111,8 @@ export class GridViewer extends EventTarget {
     this.z = this.zoomChosen ? clampZoom(opts.zoom!) : layoutZoom(opts.layout);
     this.base = SheetGeometry.fromLayout(opts.layout, this.headers);
     this.geo = this.base;
+    this.sheet = opts.layout.sheetIndex;
+    this.complete = opts.layout.complete !== false;
 
     const el = document.createElement("div");
     el.className = "amba-grid-viewer";
@@ -128,6 +161,13 @@ export class GridViewer extends EventTarget {
       changed: () => this.schedule(),
     });
 
+    this.drawings = new DrawingStore({
+      fetch: opts.fetchDrawings ? (s) => opts.fetchDrawings!(s) : undefined,
+      changed: () => this.schedule(),
+      error: (error, drawing) => this.emit<GridDrawingErrorDetail>("drawingerror", drawing ? { error, drawing } : { error }),
+    });
+    this.drawings.show(this.sheet, this.complete);
+
     el.addEventListener("scroll", this.onScroll, { passive: true });
     if (typeof ResizeObserver !== "undefined") {
       this.resize = new ResizeObserver(this.onScroll);
@@ -158,19 +198,69 @@ export class GridViewer extends EventTarget {
     this.reveal(row, col, false);
   }
 
-  /** Shows another sheet: drops every tile, fetch, selection and find. */
+  /**
+   * Shows another sheet (or the same one again). Fetches in flight and the find are dropped.
+   * With the layout's `sheetIndex`, the sheet shown keeps its tiles (in the shared LRU),
+   * scroll position, zoom and selection, and a sheet shown before gets its own back: it
+   * repaints from the kept tiles at once, with no fetch (tiles of a layout that was partial
+   * then are fetched again when this one is complete, the old ones painted meanwhile). A
+   * sheet with no tile kept starts at the top-left with the saved zoom of its layout, and the
+   * old frame stays up until its first tile arrives. Without `sheetIndex` every tile and the
+   * selection are dropped and the view scrolls to the top.
+   */
   reset(layout: SheetLayoutJson): void {
     if (this.destroyed) return;
+    const next = layout.sheetIndex;
+    if (this.sheet !== undefined) {
+      const el = this.element;
+      this.sheets.set(this.sheet, { left: el.scrollLeft / this.z, top: el.scrollTop / this.z, zoom: this.z, selection: this.selection.save(), complete: this.complete });
+    }
+    const saved = next === undefined ? undefined : this.sheets.get(next);
     this.finder.clear();
     this.selection.clear();
     this.base = SheetGeometry.fromLayout(layout, this.headers);
     this.geo = this.base;
-    this.tiles.clear(this.base.rows.count, this.base.cols.count);
-    if (!this.zoomChosen) this.applyZoom(layoutZoom(layout));
+    const complete = layout.complete !== false;
+    let painted = false;
+    if (next === undefined || this.sheet === undefined) {
+      this.tiles.clear(this.base.rows.count, this.base.cols.count);
+      this.drawings.clear();
+    }
+    if (next !== undefined) painted = this.tiles.switchTo(next, this.base.rows.count, this.base.cols.count, saved?.complete === false && complete);
+    this.sheet = next;
+    this.complete = complete;
+    this.drawings.show(next, complete);
+    if (saved) this.applyZoom(saved.zoom);
+    else if (!this.zoomChosen) this.applyZoom(layoutZoom(layout));
     this.sizeSpacer();
-    this.element.scrollLeft = 0;
-    this.element.scrollTop = 0;
+    this.element.scrollLeft = saved ? saved.left * this.z : 0;
+    this.element.scrollTop = saved ? saved.top * this.z : 0;
+    if (saved?.selection) this.selection.restore(saved.selection);
+    this.hold(!painted);
     this.schedule();
+  }
+
+  /** Keeps the old frame up (`on`) until the new sheet's first tile or the hold time. */
+  private hold(on: boolean): void {
+    if (this.holdTimer !== null) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+    this.holdUntil = 0;
+    if (!on || !this.ctx) return;
+    this.holdUntil = now() + GRID_SWITCH_HOLD_MS;
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      this.schedule();
+    }, GRID_SWITCH_HOLD_MS);
+  }
+
+  /** Whether this frame keeps the old pixels: a hold is on and nothing of the new sheet came. */
+  private holding(): boolean {
+    if (!this.holdUntil) return false;
+    if (this.tiles.wantedLoaded() || this.tiles.inFlight === 0 || now() >= this.holdUntil) {
+      this.hold(false);
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -185,7 +275,11 @@ export class GridViewer extends EventTarget {
     if (this.destroyed) return;
     this.base = SheetGeometry.fromLayout(layout, this.headers);
     this.geo = this.base;
-    this.tiles.resize(this.base.rows.count, this.base.cols.count, opts.refetch ?? layout.complete !== false);
+    const was = this.complete;
+    this.complete = layout.complete !== false;
+    this.tiles.resize(this.base.rows.count, this.base.cols.count, opts.refetch ?? this.complete);
+    // Drawings come with the first complete layout, and again on an explicit refetch.
+    if (this.complete && (!was || opts.refetch === true || !this.drawings.loading)) this.drawings.show(this.sheet, true, opts.refetch === true);
     this.sizeSpacer();
     this.schedule();
   }
@@ -246,7 +340,9 @@ export class GridViewer extends EventTarget {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.hold(false);
     this.finder.clear();
+    this.drawings.clear();
     this.selection.detach();
     this.tiles.clear(0, 0);
     if (this.frame !== null) cancelFrame(this.frame);
@@ -372,7 +468,8 @@ export class GridViewer extends EventTarget {
         if (m.firstRow < reg.r0 || m.firstCol < reg.c0) rects.push({ r0: m.firstRow, r1: m.firstRow, c0: m.firstCol, c1: m.firstCol });
       }
     }
-    if (ctx && this.measure) {
+    this.tiles.want(rects);
+    if (ctx && this.measure && !this.holding()) {
       const dpr = ratio * this.z;
       this.measure.setDpr(dpr);
       const sel = this.selection.marks();
@@ -386,9 +483,9 @@ export class GridViewer extends EventTarget {
         selection: sel?.range ?? null,
         marks: sel,
         find: this.finder.marks(),
+        charts: this.drawings.charts,
       });
     }
-    this.tiles.want(rects);
   }
 
   private context(): Ctx2D | null {

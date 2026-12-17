@@ -192,6 +192,8 @@ means the active account (ADR-025).
 | `office_font` | `id, index` | bytes | office | A face listed in a page's or sheet's `fonts` (empty when there's none) |
 | `office_sheet` | `id, sheet` | `{layout, fonts}` | office | A worksheet for the grid: amba's layout JSON (with `sheetNames`, `complete`) and its cells' faces; reads only the sheet's head, so the first screen is quick |
 | `office_sheet_full` | `id, sheet` | `{layout, fonts}` | office | Reads the rest of a sheet shown from its head (`sheet_loader` off the document lock, one at a time, 120 s), then answers as `office_sheet` with the exact layout |
+| `office_prefetch` | `id` | number of sheets kept | office | After the first sheet: reads every other visible sheet in full off the document, a sheet a step (`prefetch_layouts` / `run_next` / `finish_prefetched_sheet`, each step queued with `office_sheet_full`), so tab switches are cache hits; a clicked tab goes first and `office_sheet` waits for its step instead of reading it again |
+| `office_drawings` | `id, sheet` | `{json, fonts}` | office | A worksheet's charts, pictures and shapes (amba's `sheet_drawings_json`, AMBD with cell anchors) and the faces their text uses, for GridViewer's `fetchDrawings` |
 | `office_tile` | `id, sheet, rows, cols` | bytes | office | Cells `rows` × `cols` (half-open `[start, end)`) as an AMBT tile |
 | `office_find` | `id, sheet, query, caseSensitive, wholeCell` | `[row, col][]` | office | Cells whose shown text matches |
 | `office_close` | `id` | — | office | Closes an open document; a page being drawn stops |
@@ -393,7 +395,7 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | `windows.ts` | More windows: `applyInit` (a new window's folders), `newWindow`, window titles, `restoreWindows` |
 | `preview.ts` | Modal state `pv`, `openPreview`, `previewStep`, `closePreview`; an Office document's viewer (`showOffice`, one open at a time), `openDocWindow` |
 | `officeview.ts` | Office documents (design O): `openDoc` / `closeDoc` over office.rs and `OfficeView`, which puts amba-office-render's `PageViewer` (pages) or `GridViewer` + `SheetTabs` (a workbook) in the preview or a document window, registers the faces pages and sheets ask for (once per window), and reports the bar's "Page n of N" / sheet · cell, zoom and Simplified |
-| `vendor/amba-office-render` | amba-office's canvas viewers, copied from its `render-ts/src` at the pinned rev (no runtime dependencies): AMBD page painter with select / copy / find, AMBT grid |
+| `vendor/amba-office-render` | amba-office's canvas viewers, copied from its `render-ts/src` at the tag matching the crate's version (no runtime dependencies): AMBD page painter with select / copy / find, AMBT grid |
 | `docwin.ts` | A document window (doc.html): one Office document's pages and bar, its own macOS menu while in front, Open with default app; closing it closes the document |
 | `jobs.ts` | `"job"` listener, speed smoothing, the transfer ring (#hub, middle of the tab row) and its panel (#activity: each job with its route, a click on either end opens that folder; #hub-dim greys the panes), the transfer beam (#beam, only between panes that show the job's folders, gliding ends) |
 | `settings.ts` | Settings dialog (Accounts / General / Appearance / About tabs), account picker and bucket picker, `applySettings()`, autostart toggle |

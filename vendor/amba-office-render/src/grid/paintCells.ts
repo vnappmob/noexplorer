@@ -2,7 +2,7 @@
  * Copy of the AMBA app file `src/components/spreadsheet/canvas/paintCells.ts` at commit 71782aa38.
  * Until the app adopts this package, a fix goes to both files. Changes here: `.js` import
  * specifiers; borders and text split out to `borders.ts` and `paintText.ts`; no formula view,
- * no AMBA-computed marks, no chart count; selection colours in the palette.
+ * no AMBA-computed marks; selection colours in the palette.
  */
 /**
  * Paints the cells of one region of the canvas grid (TASK-753): paper, loading
@@ -92,6 +92,8 @@ export interface PaintStats {
   cells: number;
   texts: number;
   placeholders: number;
+  /** Drawings painted (one per region each crosses). */
+  charts?: number;
 }
 
 export function paintRegion(ctx: Ctx2D, reg: Region, o: PaintOptions, stats: PaintStats) {

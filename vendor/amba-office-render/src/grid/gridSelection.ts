@@ -44,6 +44,13 @@ export function tsvField(s: string): string {
   return /[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** A selection kept while another sheet is shown. */
+export interface SelectionSnapshot {
+  anchor: Cell;
+  focus: Cell;
+  wide: "rows" | "cols" | null;
+}
+
 export class GridSelection {
   private anchor: Cell | null = null;
   private focus: Cell | null = null;
@@ -77,6 +84,15 @@ export class GridSelection {
   marks(): SelectionMarks | null {
     const range = this.range();
     return range && this.anchor ? { range, active: this.anchor } : null;
+  }
+
+  /** The selection to put back later with `restore` (another sheet shown meanwhile). */
+  save(): SelectionSnapshot | null {
+    return this.anchor && this.focus ? { anchor: { ...this.anchor }, focus: { ...this.focus }, wide: this.wide } : null;
+  }
+
+  restore(s: SelectionSnapshot): void {
+    this.select(s.anchor, s.focus, s.wide);
   }
 
   /** Selects `a` to `b` (one cell when `b` is left out); `a` becomes the active cell. */

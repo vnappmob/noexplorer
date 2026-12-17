@@ -50,6 +50,13 @@ export interface SheetLayoutJson {
   complete?: boolean;
   /** Rows read of a partial layout; null or absent when complete. */
   rowsRead?: number | null;
+  /**
+   * The visible sheet this layout is of (`sheet_layout_json`'s `sheetIndex`). `GridViewer.reset`
+   * keeps tiles, scroll, zoom and selection per index; absent: nothing is kept across resets.
+   */
+  sheetIndex?: number;
+  /** The workbook's visible sheet names (`sheet_layout_json`). */
+  sheetNames?: string[];
 }
 
 /** Excel's maximum digit width of Calibri 11, CSS pixels. */

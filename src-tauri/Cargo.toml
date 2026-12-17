@@ -87,8 +87,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # Grid thumbnails (thumbs.rs): Tauri already builds `image` (PNG); JPEG/WebP/GIF add small decoders.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 kamadak-exif = "0.6.2"
-# Pinned to amba's public main until the viewer API (page_display, sheet tiles) reaches crates.io.
-amba-office = { git = "https://github.com/ltdangkhoa/amba-office", rev = "5ff3ff4", default-features = false }
+# No bundled fonts (system fonts, ADR-078). Keep vendor/amba-office-render at the same version.
+amba-office = { version = "0.7.2", default-features = false }
 
 
 [target.'cfg(unix)'.dependencies]
@@ -124,6 +124,25 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# amba-office is ~25× slower unoptimised: a big sheet took 4.8 s to switch to in a dev build.
+# Measured 2026-12-16 (large_sheet.xlsx): whole sheet 0.97 → 0.29 s, first screen 40 → 12 ms;
+# one ~40 s rebuild of the crate, release builds unchanged.
+[profile.dev.package.amba-office]
+opt-level = 3
+
+# What it reads a workbook with (unzip, inflate, XML). Measured 2026-12-17: prefetching four
+# sheets 0.84 → 0.30 s, large_sheet.xlsx whole read 0.29 → 0.10 s; one ~50 s rebuild.
+[profile.dev.package.zip]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.quick-xml]
+opt-level = 3
+[profile.dev.package.calamine]
+opt-level = 3
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

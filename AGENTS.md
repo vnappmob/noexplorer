@@ -88,7 +88,7 @@ src/                 Frontend (TypeScript, no framework). Entry: main.ts
   policy.ts          Bucket access policies (experimental): presets ↔ policy JSON dialog, Copy public link
   types.ts           Types mirrored from Rust     util.ts / files.ts / state.ts  helpers and global state
 index.html           All markup (panes, dialogs, preview)      doc.html  A document window's page (docwin.ts)
-vendor/amba-office-render/  amba-office's canvas viewers (pages, grid), copied unchanged at the rev pinned in Cargo.toml: update both together      src/styles.css  All styles (light and dark)
+vendor/amba-office-render/  amba-office's canvas viewers (pages, grid), copied unchanged from the tag of the `amba-office` version in Cargo.toml: update both together      src/styles.css  All styles (light and dark)
 src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   config.rs          Accounts: Profile (kind = provider)/Settings (config.json, v1→v2 migration), endpoint/region helpers
   provider.rs        `enum Remote`: one interface for all providers (ADR-025); Entry/BucketInfo
@@ -129,7 +129,7 @@ src-tauri/src/       Backend (Rust). Entry: lib.rs run() registers every command
   trash.rs           Delete Immediately (`delete_local`, ADR-076, always asked first); Move to Trash (macOS / Windows / freedesktop), no extra crates; returns where items went so undo can put them back (`restore_trashed`); Windows refuses drives with no Recycle Bin
   clipboard.rs       The system's file clipboard: NSPasteboard (macOS), CF_HDROP (Windows), none on Linux
   openwith.rs        Get info (`local_info`) and Open with (`open_with_apps`, `open_with`)
-  office.rs          Office previews (experimental, ADR-078): amba-office draws a .docx / .pptx / .xlsx's first page (thumbs.rs gates it on `general.office_thumbs`) and keeps documents open for the viewer (≤ 6, cancelled on close): pages as display lists, sheets as layout + tiles, fonts, text, find; system fonts once, a deadline, two at a time
+  office.rs          Office previews (experimental, ADR-078): amba-office draws a .docx / .pptx / .xlsx's first page (thumbs.rs gates it on `general.office_thumbs`) and keeps documents open for the viewer (≤ 6, cancelled on close): pages as display lists, sheets as layout + tiles + drawings (charts, pictures, shapes; the other sheets prefetched behind the first, a sheet a step, a clicked tab first), fonts, text, find; system fonts once, a deadline, two at a time
   media.rs           Photo EXIF (kamadak-exif) and video boxes from the file's first 512 KB (`media_info`); the preview JPEG stored in big pictures / RAW files for thumbs.rs (ADR-077)
   appmenu.rs         The macOS menu bar, built from menubar.ts's list (`set_app_menu`); clicks → "menu" event
   diag.rs            Diagnostic log: failed server requests (redacted) in the OS log folder; `log_file` command

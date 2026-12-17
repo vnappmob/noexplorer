@@ -1,6 +1,7 @@
 /** Options, event details and limits of {@link GridViewer} (`viewer.ts`). */
 import type { Palette } from "./paintCells.js";
 import type { SheetLayoutJson } from "./sheetLayout.js";
+import type { SheetDrawingJson, SheetDrawingsJson } from "./sheetDrawings.js";
 
 /** Rows `[start, end)` or columns `[start, end)`, 0-based, like the crate's `Range<u32>`. */
 export type Span = [number, number];
@@ -29,6 +30,15 @@ export interface GridViewerOptions {
   findCells?(query: string, opts: GridFindOptions, signal: AbortSignal): Promise<Array<[number, number]>>;
   /** Colours; missing entries keep the light palette. */
   palette?: Partial<Palette>;
+  /**
+   * The charts, pictures and shapes of the sheet shown (`sheet_drawings_json`, parsed or as
+   * the JSON string). Called once per sheet when its layout is complete (the constructor's,
+   * `reset`'s or `updateLayout`'s), never for a partial layout; the answer is kept per
+   * `sheetIndex`. Abort when `signal` fires (the sheet was switched away). Register the
+   * answer's `fonts` (`registerFonts` with the crate's `font_data`); the viewer repaints when
+   * they load. Without it no drawing is painted.
+   */
+  fetchDrawings?(signal: AbortSignal): Promise<SheetDrawingsJson | string>;
 }
 
 export interface GridSelectionChangeDetail {
@@ -57,13 +67,24 @@ export interface GridTileErrorDetail {
   error: unknown;
 }
 
+export interface GridDrawingErrorDetail {
+  error: unknown;
+  /** The drawing that did not decode; absent when the fetch failed. */
+  drawing?: SheetDrawingJson;
+}
+
 /** Tile block size: rows and columns per fetched tile. */
 export const TILE_ROWS = 64;
 export const TILE_COLS = 32;
 /** Tile fetches running at once. */
 export const GRID_IN_FLIGHT = 3;
-/** Decoded tiles kept (more while more are on screen). */
-export const GRID_CACHE_SIZE = 48;
+/** Decoded tiles kept, all sheets together (more while more are on screen). */
+export const GRID_CACHE_SIZE = 96;
+/**
+ * On a switch to a sheet with no tile kept, the old frame stays up to this long, until the
+ * new sheet's first tile arrives, instead of painting an empty grid first.
+ */
+export const GRID_SWITCH_HOLD_MS = 250;
 /** Excel's zoom range. */
 export const GRID_MIN_ZOOM = 0.1;
 export const GRID_MAX_ZOOM = 4;

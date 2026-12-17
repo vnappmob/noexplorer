@@ -26,14 +26,14 @@ Two switches below it choose where:
 A file that can't be drawn (protected with a password, damaged, or too slow) keeps its icon until it
 changes.
 
-**Space** reads the whole document: its pages one under the other (a deck's slides), with the page
+**Space** (or a double-click; **⌘O** still opens the default app) reads the whole document: its pages one under the other (a deck's slides), with the page
 you're on, zoom (**+** **−**, or the buttons) and **Fit** width (**0**) in the bar at the bottom.
 **↑ ↓ PgUp PgDn Home End** scroll the pages; **← →** still go to the previous or next file. Pages are
 drawn as you reach them, so a long document opens at once, and stay sharp at any zoom. Drag across
 text to select it (double-click a word, triple-click a line) and **⌘C** to copy it.
 
 A workbook opens as a spreadsheet you can read but not change, with a tab for each sheet above the
-bar. Click a cell or drag over several, use the arrows to move, and **⌘C** copies the selection as
+bar, and its charts, pictures and shapes drawn over the cells. Click a cell or drag over several, use the arrows to move, and **⌘C** copies the selection as
 a table you can paste into another spreadsheet. A remote file is downloaded first (up to 100 MB).
 
 **Open in new window** (**⇧↵**, the right-click menu, **⋯** in the preview, or ⌘K) reads a document in

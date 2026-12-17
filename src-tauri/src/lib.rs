@@ -314,6 +314,8 @@ pub fn run() {
             office::office_font,
             office::office_sheet,
             office::office_sheet_full,
+            office::office_prefetch,
+            office::office_drawings,
             office::office_tile,
             office::office_find,
             office::office_close,

@@ -1,7 +1,7 @@
 /*
  * Copy of the AMBA app file `src/components/spreadsheet/canvas/paintGrid.ts` at commit 71782aa38.
  * Until the app adopts this package, a fix goes to both files. Changes here: `.js` import
- * specifiers, a local `colLetters`; no charts, drawings or formula view; the selection painted
+ * specifiers, a local `colLetters`; no drawing selection or formula view; the selection painted
  * on the canvas (`marks`); no headers when the geometry has none.
  */
 /**
@@ -17,6 +17,7 @@ import { paintRegion, type Ctx2D, type Palette, type PaintStats } from "./paintC
 import type { CellSource } from "./cellSource.js";
 import { paintFindMarks, paintSelection, type FindMarks, type SelectionMarks } from "./paintMarks.js";
 import type { MeasureCache } from "./textLayout.js";
+import { paintCharts, type GridChart } from "./sheetDrawings.js";
 
 export interface FrameInput {
   geo: SheetGeometry;
@@ -31,6 +32,8 @@ export interface FrameInput {
   marks?: SelectionMarks | null;
   /** Find matches to mark (TASK-801). */
   find?: FindMarks | null;
+  /** Charts, pictures and shapes anchored on the sheet, painted over the cells. */
+  charts?: GridChart[];
 }
 
 const HEADER_FONT = `12px system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif`;
@@ -66,6 +69,7 @@ export function paintFrame(ctx: Ctx2D, f: FrameInput): PaintStats {
   const regions = geo.regions(view);
   for (const reg of regions) paintRegion(ctx, reg, opts, stats);
   if (f.find) paintFindMarks(ctx, geo, regions, f.find, palette);
+  if (f.charts?.length) stats.charts = paintCharts(ctx, geo, regions, f.charts, f.dpr);
   if (f.marks) paintSelection(ctx, geo, regions, f.marks, palette);
 
   // Frozen pane edges.

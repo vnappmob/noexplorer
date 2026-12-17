@@ -19,7 +19,7 @@ import { setupExperimental } from "./experimental";
 import { calcSize, canShare, canShareLink, mkdir, openItem, shareItems, shareLink } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
 import { setupDnd, armDrag } from "./dnd";
-import { kindOf } from "./files";
+import { isOfficeDoc, kindOf } from "./files";
 import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
@@ -63,7 +63,7 @@ import {
   selectBucket,
   setupSettings,
 } from "./settings";
-import { app } from "./state";
+import { app, exp } from "./state";
 import { maybeWelcome, setupTour } from "./tour";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
@@ -105,7 +105,9 @@ async function setupSleep() {
 // Double-click / Enter on a file: images, videos and PDFs open in the app's preview unless Settings →
 // General → Opening files hands that kind to the default app. Other kinds keep their old way: remote
 // files preview (no download first), local files open in their default app. ⌘O always opens the app.
+// Word, PowerPoint and Excel files open in the preview while Office previews are on (ADR-078).
 paneHooks.openFile = (p, e) => {
+  if (isOfficeDoc(e.name) && exp("office")) return openPreview(p, e);
   const kind = kindOf(e.name);
   const inApp = app.settings.general.open_in_app;
   if (inApp && kind in inApp) return inApp[kind as keyof typeof inApp] ? openPreview(p, e) : openItem(p, e);

@@ -2110,9 +2110,10 @@ own (`open_doc_window`, `dN` labels loading doc.html), one per file; macOS's Win
 (`set_as_windows_menu_for_nsapp`). They aren't restored at the next launch yet.
 
 **Update 2026-12-16 (amba's viewer).** amba's viewer landed ahead of plan, on its public main
-(rev `cd6cd22`, then `5ff3ff4`; not yet on crates.io or npm), so `amba-office` is pinned to that git rev and its
-TypeScript painter is copied into `vendor/amba-office-render` (no runtime dependencies; replace it
-with the npm package and the crate release together). Pages travel as AMBD display lists
+(rev `cd6cd22`, then `5ff3ff4`), and was pinned from git until 0.7.0 reached crates.io the same
+day; `amba-office` is now `0.7` from crates.io. Its TypeScript painter is copied into
+`vendor/amba-office-render` from the matching tag (no runtime dependencies; replace it with the npm
+package once published, and update both together). Pages travel as AMBD display lists
 (`page_display`) with a small JSON header naming their faces; the webview registers each face once
 (`office_font` → `registerFonts`) and paints vectors, so pages are sharp at any zoom and a Word
 page costs ~40 ms instead of ~0.5 s as a JPEG (dev build). Text can be selected and copied.
@@ -2122,8 +2123,23 @@ as a table. The first screen comes from the sheet's head (40 ms for 1.3 MB in a 
 for 100 MB in amba's measure); `office_sheet_full` then reads the whole sheet without holding the
 document (tiles keep coming) and the grid takes the exact layout (`updateLayout`): merges,
 conditional formats and the real extent appear then. Rev `5ff3ff4` (2026-12-16) brought that, the
-`countchange` event and `splitFramedPage`. The fonts stay the system's (no bundled
-faces, +2.3 MB): a missing Calibri falls back to Arial or Helvetica, so some text sits a little
-wider than in Excel. Not yet: find UI (the commands are in), restoring document windows at
+`countchange` event and `splitFramedPage`. The fonts stay the system's (no `bundled-fonts`
+or `fallback-fonts`, ~7 MB and ~2.2 MB): a missing Calibri falls back to Arial or Helvetica, so
+some text sits a little wider than in Excel, and a printed workbook's "fits, else ####" check
+measures with that fallback rather than Calibri's metric twin. Dev builds compile `amba-office` at `opt-level = 3` (Cargo.toml; switching to a big sheet took
+4.8 s unoptimised), and since 2026-12-17 the crates it reads workbooks with too (zip, flate2,
+miniz_oxide, quick-xml, calamine: a four-sheet prefetch 0.84 → 0.30 s). Since 0.7.1 (2026-12-17) each sheet keeps its tiles, scroll, zoom and
+selection across tab switches (`GridViewer.reset` takes the layout's `sheetIndex`), and once the
+first sheet is read `office_prefetch` reads every other visible sheet in full off the document
+(`prefetch_layouts` → `LayoutPrefetch::run` → `finish_prefetch`, queued behind whole-sheet reads),
+so a switch is a cache hit: layout + first tile ~0.01–0.3 ms afterwards (dev build, test file).
+Since 0.7.2 the prefetch goes one sheet a step (`run_next` off the document, then
+`finish_prefetched_sheet` under its lock), each step taking its turn with whole-sheet reads; a tab
+clicked meanwhile is moved to the front (`prioritize`), and if it is the sheet being read the click
+waits for that step instead of reading it again under the lock (a real 8 MB workbook's first click
+took 1.26 s that way). Charts, pictures and shapes paint over the cells: `office_drawings`
+(`sheet_drawings_json`, kept per sheet and filled by the prefetch) answers GridViewer's
+`fetchDrawings`, their fonts registered like the cells'.
+Not yet: find UI (the commands are in), restoring document windows at
 launch.
 

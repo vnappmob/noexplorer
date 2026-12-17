@@ -96,6 +96,8 @@ export class OfficeView {
   private ended = false;
   /** Bumped per sheet shown: a whole-sheet read for one we left is dropped. */
   private turn = 0;
+  /** The other sheets were asked to be read in the background (`prefetch`). */
+  private prefetched = false;
   private gone = false;
   private last = "";
 
@@ -189,6 +191,14 @@ export class OfficeView {
           caseSensitive: !!o.caseSensitive,
           wholeCell: !!o.wholeCell,
         }),
+      // Charts, pictures and shapes over the cells, asked once a sheet's layout is complete.
+      fetchDrawings: async (signal) => {
+        const r = await invoke<{ json: string; fonts: FontRef[] }>("office_drawings", { id: d.id, sheet: this.sheet });
+        if (signal.aborted) throw aborted();
+        await ensureFonts(d.id, r.fonts);
+        if (signal.aborted) throw aborted();
+        return r.json;
+      },
     });
     g.addEventListener("zoomchange", () => this.report());
     g.addEventListener("selectionchange", () => this.report());
@@ -206,7 +216,7 @@ export class OfficeView {
   /** The first screen came from the sheet's head: read the rest behind it, then take the exact
    * layout (merges, conditional formats and the real extent come with it). */
   private whole(i: number, turn: number, layout: SheetLayoutJson) {
-    if (layout.complete !== false) return;
+    if (layout.complete !== false) return this.prefetch();
     invoke<{ layout: string; fonts: FontRef[] }>("office_sheet_full", { id: this.doc.id, sheet: i })
       .then(async (s) => {
         await ensureFonts(this.doc.id, s.fonts);
@@ -214,7 +224,16 @@ export class OfficeView {
         this.grid.updateLayout(JSON.parse(s.layout) as SheetLayoutJson);
         this.report();
       })
-      .catch(() => {}); // The head stays: what's on screen is still right.
+      .catch(() => {}) // The head stays: what's on screen is still right.
+      .finally(() => this.prefetch());
+  }
+
+  /** Once, after the first sheet is read: the other sheets are read behind it, so switching
+   * tabs paints from what's kept instead of reading the file again. */
+  private prefetch() {
+    if (this.prefetched || this.gone || this.names.length < 2) return;
+    this.prefetched = true;
+    invoke<number>("office_prefetch", { id: this.doc.id }).catch(() => {}); // A tab then reads on its own.
   }
 
   private state(): ViewState {

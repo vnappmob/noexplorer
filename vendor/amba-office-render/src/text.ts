@@ -11,8 +11,13 @@
  * - Clips do not move text; a grapheme whose box centre lies outside the bounding box of the
  *   clips in force is left out (cell overflow in sheets, cropped text boxes).
  * - A run starting on a new baseline (it differs by more than half the larger font size)
- *   starts a new line ("\n" cell); on one line, a gap above {@link SPACE_GAP} em between runs
- *   adds a " " cell unless either side already has white space.
+ *   starts a new line ("\n" cell). On one line a " " cell separates two runs, unless either
+ *   side already has white space, when a clip starts or ends between them (a printed cell
+ *   that clips its text), or when the gap between them is above
+ *   {@link CELL_GAP} em (neighbouring cells: a number ends 1.5 pt before its cell's edge and
+ *   the next cell starts 1.5 pt after it). Between a letter and a letter or digit the gap must
+ *   be above {@link SPACE_GAP} em: the last grapheme's advance is estimated, and a word split
+ *   into runs by a font change must stay whole.
  *
  * Pure functions; no DOM.
  */
@@ -53,8 +58,21 @@ export interface PageText {
   lines: TextLine[];
 }
 
-/** Gap between runs on one line, in em, above which a space is added. */
+/** Gap between runs on one line, in em, above which a space is added inside letters (a word split by a font change stays whole). */
 export const SPACE_GAP = 0.25;
+/** Gap between runs on one line, in em, above which a space is added (cells of a printed row). */
+export const CELL_GAP = 0.1;
+/** Letters, marks and digits: a run boundary between two of them, one a letter, may be inside a word. */
+const LETTER = /[\p{L}\p{M}]/u;
+const ALNUM = /[\p{L}\p{M}\p{N}]/u;
+
+/** The gap in em above which runs ending in `last` and starting with `next` are separated. */
+function gapLimit(last: string, next: string): number {
+  const a = [...last].pop() ?? "";
+  const b = [...next][0] ?? "";
+  const inWord = ALNUM.test(a) && ALNUM.test(b) && (LETTER.test(a) || LETTER.test(b));
+  return inWord ? SPACE_GAP : CELL_GAP;
+}
 /** Box above and below the baseline, in em. */
 const ASCENT = 0.8;
 const DESCENT = 0.2;
@@ -122,10 +140,12 @@ export function graphemePens(run: Pick<GlyphRunItem, "glyphs" | "size" | "letter
 export function buildPageText(list: DisplayList): PageText {
   const cells: TextCell[] = [];
   const lines: TextLine[] = [];
-  const stack: { m: M; clip: Box | null }[] = [];
+  const stack: { m: M; clip: Box | null; clipped: boolean }[] = [];
   let m = IDENTITY;
   let clip: Box | null = null;
-  let prev: { baseline: number; end: number; size: number; last: string } | null = null;
+  // Changes whenever a clip starts or ends.
+  let clips = 0;
+  let prev: { baseline: number; end: number; size: number; last: string; clips: number } | null = null;
 
   const closeLine = () => {
     const line = lines[lines.length - 1];
@@ -153,8 +173,10 @@ export function buildPageText(list: DisplayList): PageText {
         closeLine();
         cells.push({ text: "\n", box: null, line: lines.length - 1 });
         lines.push({ start: cells.length, end: cells.length, box: { ...kept[0].box } });
-      } else if (kept[0].box.x0 - prev.end > SPACE_GAP * em && !/\s$/u.test(prev.last) && !/^\s/u.test(kept[0].g)) {
-        cells.push({ text: " ", box: null, line: lines.length - 1 });
+      } else {
+        const gap = kept[0].box.x0 - prev.end;
+        const apart = prev.clips !== clips || gap > gapLimit(prev.last, kept[0].g) * em;
+        if (apart && !/\s$/u.test(prev.last) && !/^\s/u.test(kept[0].g)) cells.push({ text: " ", box: null, line: lines.length - 1 });
       }
     } else {
       lines.push({ start: 0, end: 0, box: { ...kept[0].box } });
@@ -164,35 +186,40 @@ export function buildPageText(list: DisplayList): PageText {
       cells.push({ text: k.g, box: k.box, line: lines.length - 1 });
       line.box = { x0: Math.min(line.box.x0, k.box.x0), y0: Math.min(line.box.y0, k.box.y0), x1: Math.max(line.box.x1, k.box.x1), y1: Math.max(line.box.y1, k.box.y1) };
     }
-    prev = { baseline, end: kept[kept.length - 1].box.x1, size, last: kept[kept.length - 1].g };
+    prev = { baseline, end: kept[kept.length - 1].box.x1, size, last: kept[kept.length - 1].g, clips };
   };
 
   for (const item of list.items) {
     switch (item.kind) {
       case "pushTransform": {
-        stack.push({ m, clip });
+        stack.push({ m, clip, clipped: false });
         const t = item.transform;
         m = mul(m, [t.a, t.b, t.c, t.d, t.e, t.f]);
         break;
       }
       case "pushClipRect": {
-        stack.push({ m, clip });
+        stack.push({ m, clip, clipped: true });
+        clips++;
         const r = item.rect;
         clip = intersect(clip, mapBox(m, r.x, r.y, r.x + r.w, r.y + r.h));
         break;
       }
       case "pushClipPath": {
-        stack.push({ m, clip });
+        stack.push({ m, clip, clipped: true });
+        clips++;
         const b = pathBounds(item.path);
         clip = intersect(clip, b ? mapBox(m, ...b) : { x0: 0, y0: 0, x1: 0, y1: 0 });
         break;
       }
       case "pushOpacity":
-        stack.push({ m, clip });
+        stack.push({ m, clip, clipped: false });
         break;
-      case "pop":
-        ({ m, clip } = stack.pop() ?? { m: IDENTITY, clip: null });
+      case "pop": {
+        const top = stack.pop() ?? { m: IDENTITY, clip: null, clipped: false };
+        ({ m, clip } = top);
+        if (top.clipped) clips++;
         break;
+      }
       case "glyphs":
         addRun(item);
         break;
