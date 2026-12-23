@@ -1354,11 +1354,11 @@ archives from them. Without compress/extract they had to leave the app for Finde
   extraction goes into `.<name>.nxextract-<uuid>` and is then moved in. A single top item keeps its
   own name (`name (n)` if taken); several go into a folder named after the archive.
 - Every entry name goes through `safe_rel` (zip-slip guard, `\` read as `/`); links, devices and
-  password-protected entries are skipped or refused.
+  password-protected entries are skipped or refused (locked archives open since [ADR-087](#adr-087)).
 - Remote archives are downloaded to the temp folder, processed there and the result uploaded
   beside them; the temp folder is removed.
 - They run as jobs (`zip` / `unzip`) with progress and cancel; no beam or lane (they stay in place).
-**Rejected.** RAR (non-free decoder). Shelling out to `zip`/`tar`/`7z`: not on every system, and
+**Rejected.** RAR (non-free decoder; reading was added in [ADR-086](#adr-086)). Shelling out to `zip`/`tar`/`7z`: not on every system, and
 we'd lose progress, cancel and the path guard. Creating `.7z`: rarely asked for, larger binary.
 **Consequences.** Remote archives cost one download + one upload. Big 7z solid archives are
 decoded in one pass (no random access); fine for "Extract here".
@@ -1664,6 +1664,7 @@ dots and the expand/collapse slide (Q4) aren't done yet; the switch is instant.
   too, unless Settings → General → Opening files (`General.open_in_app`, per kind, on by default)
   hands that kind to the default app. Other kinds keep their way (remote: preview, local: default
   app); ⌘O always opens the default app. Kinds join the list as the preview handles them well.
+  (Changed by [ADR-085](#adr-085).)
 - V3 (maintainer, 2026-12-06): a click on the collapsed tab now shows both sides again (it used to
   expand that side); a double-click expands the side it's on. Closer to the habit of a click that
   "brings back" and a double-click that "maximizes".
@@ -2111,9 +2112,11 @@ own (`open_doc_window`, `dN` labels loading doc.html), one per file; macOS's Win
 
 **Update 2026-12-16 (amba's viewer).** amba's viewer landed ahead of plan, on its public main
 (rev `cd6cd22`, then `5ff3ff4`), and was pinned from git until 0.7.0 reached crates.io the same
-day; `amba-office` is now `0.7` from crates.io. Its TypeScript painter is copied into
-`vendor/amba-office-render` from the matching tag (no runtime dependencies; replace it with the npm
-package once published, and update both together). Pages travel as AMBD display lists
+day; `amba-office` is now `0.7` from crates.io. Its TypeScript painter was copied into
+`vendor/amba-office-render` from the matching tag until 2026-12-19, when amba-office 0.8.0 came
+with the npm package `amba-office-render` 0.2.0 (ESM + types, no dependencies of its own); it is
+pinned exactly in package.json and must move with the crate (the crate encodes tiles, the package
+decodes them). The Vue components (`amba-office-vue`) are not used: the UI has no framework. Pages travel as AMBD display lists
 (`page_display`) with a small JSON header naming their faces; the webview registers each face once
 (`office_font` → `registerFonts`) and paints vectors, so pages are sharp at any zoom and a Word
 page costs ~40 ms instead of ~0.5 s as a JPEG (dev build). Text can be selected and copied.
@@ -2143,3 +2146,271 @@ took 1.26 s that way). Charts, pictures and shapes paint over the cells: `office
 Not yet: find UI (the commands are in), restoring document windows at
 launch.
 
+**Update 2026-12-22 (moving around, O12).** On macOS the document's scroll is ours
+(`src/officemove.ts`): WebKit locks a native scroll to one axis for the whole swipe while its wheel
+events carry both deltas, and once one event of a swipe is left to it the rest can't be cancelled.
+The cost is no rubber band at the edges. Zoom keeps the point under the pointer still, computed from
+the viewers' public geometry. Space is decided when it's let go: a tap closes the preview (a page
+down in a document window), held with a drag it pans.
+
+**Update 2026-12-22 (filter and freeze in the view, O13).** Both only change the layout handed to the
+grid (`shownLayout` in `src/officeview.ts`): hidden row runs and `frozen`. The file and amba's document
+are untouched, and stats, find, copy and print follow because they already skip hidden rows. A column's
+values come from its tiles, so no backend command was added. Rows the file itself hides stay hidden.
+
+**Update 2026-12-22 (the rest of reading, O14).** Notes, links, find in all sheets, sums and printed sheet
+pages come from amba (`src-tauri/src/officesheet.rs`). A link in a document is untrusted: only http, https
+and mailto are opened, always after a question that shows the parsed address (so look-alike letters show as
+`xn--…`); file, script and other addresses are refused, places inside the workbook are followed at once.
+.csv and .tsv use amba's `DelimitedView`, not a conversion to .xlsx, which would hold the file many times
+over and rewrite the text (`1.50` as `1.5`). Cells show the file's text; numbers and dates are typed only for
+sums and filters, and a date that could be read two ways stays text. The tiles' "General" flag is cleared,
+or the grid would redraw numbers its own way. A csv keeps its plain icon in the grid view, and with Office
+previews off or above 100 MB it opens as text as before. Printing "the file's own pages" is the default, and
+a plain table when a filter is on, since those pages don't know the view's filter; the system prints one
+paper size, so landscape sheets among portrait ones are turned.
+
+## ADR-079: Editing Office files and saving over them
+
+**Status:** accepted 2026-12-22 (design O15, Q26–Q29), experimental (`office_edit`, off by default).
+
+**Context.** Reading Office files (ADR-078) leads to fixing a number in one. That needs the first save in
+the app that replaces a file the user has, which ADR-006 forbids.
+
+**Decision.**
+- **One named exception to "never overwrites".** `office_edit_save`, after ⌘S / Save…, may replace the file
+  being edited. The **first save** of a file asks where the old one goes (until 2026-12-22 every save did; Q35): NoExplorer's own versions (30 days, at most
+  2 GB, `<app data>/office/versions`), the Trash (this computer only), or beside it as
+  `name (before YYYY-MM-DD HH.MM).ext`. The old file is kept before the new one is put in place.
+- **The answer is bound to what the user saw.** `office_edit_check` returns a token (SHA-256 of the
+  contents here; ETag, date and size on a remote) and saving refuses, and asks again, when the file no
+  longer matches. A changed file, a server that gives no dates, or a file open in Office (`~$name`,
+  `.~lock.name#`) shows a warning and makes Save a copy the main button.
+- **On this computer** the new contents go to a temporary file beside the old one (a copy of it first, so
+  permissions and extended attributes stay), are flushed, checked again and moved over in one rename. A
+  symlink's target is replaced, not the link. A crash, a full disk or a failed write leaves the old file.
+- **On a remote** there is no conditional write: a change in the moment between the last check and the upload
+  isn't seen. The old file is kept by then, in our versions or beside.
+- **Edits are amba's**: one operation, its gate (which refuses a change outside what was asked), then the
+  result must open again before it counts. Undo keeps 200 steps or 256 MB of whole files.
+- **A recovery copy** is written after every edit (`office/recovery`, readable by the user only) and goes when
+  it's saved or dropped. What a crash or a quit leaves is offered at the next launch, as a new file.
+- **Later saves use the same answer** until the file is closed, keep the old version each time, and say so in
+  the bottom bar. They ask again when the file changed meanwhile or the chosen place refuses.
+- **Editing happens in place** (design X6, Q34; at first only in windows of their own). While a file is edited,
+  ‹ ›, swipes, Space and Esc can't leave it, and closing asks when something isn't saved.
+- **Old formats ask** (Q29): a new .xlsx, with the .xls left alone, or the same .xls.
+- **Nothing Excel can't open is written.** amba's gate checks quotes and parentheses, not grammar, so
+  `officeformula.rs` reads every formula that's typed, pasted from another app or changed by a replace (O16).
+- **Word and PowerPoint are edited a text at a time** (O17, a prototype). The page viewer draws glyphs and knows
+  no paragraphs, so the layout is asked where they are, and one becomes a field over the page. amba's own
+  edits for a paragraph keep the looks inside it; what it refuses (fields, some links) stays as it is and says why.
+- .csv, .xlsb, .ods, files with a password, read-only files and files on an iPhone stay read only.
+
+**Consequences.** amba's calculation doesn't know named ranges and some functions. Such formulas keep their
+last value, so the window says how many (`stale`, from `recalc_package`, counted again only when an edit can
+change it); saved files ask Excel to calculate everything when they open. Quitting the app doesn't ask about
+unsaved documents; the recovery copy covers it.
+
+## ADR-080: PDFs in our own viewer, with pdf.js
+
+**Status:** accepted 2026-12-22 (design O18, Q30).
+
+**Context.** PDFs were shown in an `<iframe>` by each system's web view: a different toolbar on every system,
+none on macOS, no printing (`window.print()` does nothing in WKWebView) and nothing at all on Linux.
+
+**Decision.** `pdfjs-dist` (Mozilla, Apache-2.0), pinned, legacy build, in the Office viewer's frame
+(`pdf.ts`, `pdfview.ts` behind the same `Pages` interface as amba's viewer).
+- **Loaded only when a PDF is opened.** Its fonts, character maps and decoders are in the app under
+  `/pdfjs/` (a small plugin in `vite.config.ts`); nothing comes from the network.
+- **Read in 256 KB pieces** through `nxr://`; only small local files are read ahead, so a long PDF on a
+  remote costs the pages looked at.
+- **Our own Worker** is handed over (`port`): pdf.js starts one only from an http(s) page, ours is `tauri://`.
+- **PDFs are untrusted:** scripts never run (their engine isn't shipped), forms aren't filled in, links go
+  through the same question as a workbook's (`openAddress`), a password is used once and never kept.
+- **No viewer, no loss:** a web view too old for pdf.js falls back to the `<iframe>`.
+
+**Consequences.** The frontend grows from 1.1 MB to 6.2 MB unpacked (most of it the worker, fonts and
+character maps). Measured in WKWebView: first page with its text after ~0.2 s, 24 or 1,500 pages alike.
+Printing draws each page as a picture (300 dpi, fewer for long ones), at most 500 pages at a time.
+
+## ADR-081: Editing pictures, and the second place that may replace a file
+
+**Status:** accepted 2026-12-22 (design O20–O22, Q31).
+
+**Decision.**
+- **The picture is drawn by the page, saved by Rust.** `photopixels.ts` holds the arithmetic; the screen and
+  the saved file go through the same function. A picture with colors outside sRGB is edited and saved in Display
+  P3 (WebKit writes the profile). `photo_save` gets the finished JPEG / PNG as raw bytes and adds the EXIF.
+- **A new picture is the default**, under a free name beside the original. **Replacing** goes through
+  ADR-079's save: asked every time where the old one goes, the old one kept first, refused when the file
+  changed since the question. Only JPEG and PNG, only in their own format.
+- **The location is kept only when ticked.** An edited picture is usually about to be shared.
+- **What would be lost is said, not hidden:** moving pictures aren't edited (one frame would be left); HDR and a
+  Live Photo's motion are named before saving. iPhones and folders that refuse get "Save in Downloads".
+
+**Consequences.** Every edit encodes the picture again. Up to 120 megapixels. RAW files open only where the
+web view reads them (macOS). Edits aren't kept as steps in the file: undo lasts until the editor closes.
+
+## ADR-082: One viewer for every file
+
+**Status:** accepted 2026-12-22 (design chapter X, Q32–Q36).
+
+**Context.** The preview had grown a toolbar per kind: a floating one for pictures, the web view's own for video,
+an Office one, a PDF one. The same thing had another place, name or key in each, and none on some systems.
+
+**Decision.**
+- **One frame** (`frame.ts`): where you are and the file on the left, the kind's tools, then Print, Info, ⋯ and
+  own window; facts, view and zoom below. **Edit** sits in the far corner and becomes **Save** there.
+- **One list of commands** (`viewcmds.ts`) feeds ⋯, right-click, ⌘K, the menus and the keys, and one router
+  (`viewkeys.ts`) reads the keyboard. No key reaches the file list while a file is open.
+- **No close button of our own.** The system's one goes back to the files, and closes the window from there;
+  Esc and Space go back too. In a window with one file it closes that window.
+- **Office documents keep their own keys**: letters say that Edit is needed, arrows move in the document.
+- **Our own player** for video and audio, so it's the same on every system.
+- **Text is read a part at a time** (512 KB), Markdown is built as DOM nodes: HTML in it is shown as text,
+  pictures as their name, links ask first.
+- **A window with one file** exists for every kind, with the same frame and keys.
+
+**Consequences.** The main window may be 500 px wide (it was wider before) so a file can stand beside another app.
+Pages in the old `.ox-*` toolbar style are gone; a new kind of file needs a `Content` in `viewer.ts`, not a toolbar.
+
+## ADR-083: Our own decoder for HEIC, AVIF and TIFF
+
+**Status:** accepted 2026-12-22 (design X3). HEIC changed by [ADR-084](#adr-084).
+
+**Context.** WebKit on macOS shows HEIC and TIFF. Edge's web view and WebKitGTK usually don't, and a phone's
+pictures are HEIC.
+
+**Decision.** `heifer` (pure Rust, no unsafe code, pinned) for HEIC / HEIF / AVIF and the `image` crate's TIFF, in
+`pictures.rs`. macOS asks ImageIO first. The picture reaches the page as a JPEG or PNG under `nxr://…/~img/`.
+- **Files are untrusted.** Release builds abort on a panic or a failed allocation, so every size is checked before
+  memory is asked for: at most 100 MB of file and 120 megapixels, big ones one at a time. Fuzzed with over a
+  million inputs without a panic.
+- **RAW files show the preview the camera stored**, labelled so. They aren't developed.
+
+**Consequences.** About 2.6 MB more in the app. A 12-megapixel HEIC takes about 42 ms in an optimized build on
+the dev Mac. CR3, X3F and ORF files give an error; CMYK TIFFs have wrong colors outside macOS; HDR gain maps are
+ignored. Only made-up samples were tried, no phone's or camera's own files.
+
+<a id="adr-084"></a>
+## ADR-084: HEIC with the system's decoder, no HEVC in our builds
+
+**Status:** accepted 2026-12-23. Changes ADR-083 for HEIC only.
+
+**Context.** HEIC pictures are compressed with HEVC, which is patented. An open source decoder's license doesn't cover
+the patents, so a build that carries one leaves licensing to whoever ships it. A switch in Settings wouldn't
+change that: the decoder would still be in the installer.
+
+**Decision.** Released builds carry no HEVC decoder. `heifer` is built with `avif` only (it still reads what a HEIC
+says about itself: size, turns, color profile).
+- **macOS**: ImageIO, as before.
+- **Windows**: the system's imaging component with Microsoft's HEIF and HEVC extensions (`heicsys.rs`).
+- **Linux**: `libheif.so.1`, loaded when the first HEIC is read, so it isn't a dependency. The .deb recommends it.
+- **No decoder**: the viewer's card names what's missing and links to it. Remote HEICs aren't downloaded for a
+  thumbnail nobody can make.
+- **`bundled-hevc`** (Cargo feature, off) puts heifer's decoder back for a build of your own:
+  `npm run tauri build -- --features bundled-hevc`. CI fails if the default build ever contains it.
+
+Microsoft doesn't document whether its decoder turns pictures. The first use decodes a known picture, which tells
+that and whether there is a decoder.
+
+**Consequences.** Some Windows and Linux users must install a package, and Microsoft may charge for one. The system's
+decoders are C / C++ code running in our process on untrusted files, as ImageIO always was; sizes are checked first.
+CI reads real HEICs with libheif on Ubuntu; Windows needs a hand test on a computer with the extensions, and one without.
+This lowers the risk; it isn't legal advice.
+
+<a id="adr-085"></a>
+## ADR-085: A double-click opens in NoExplorer, and a file type can have its own app
+
+**Status:** accepted 2026-12-23. Changes the rule for opening files in ADR-061.
+
+**Context.** The viewer (ADR-082) shows text, Markdown, audio and archives, but a double-click still sent local ones to
+their default app: only pictures, videos and PDFs opened here. Finder and File Explorer let people choose an app
+per file type.
+
+**Decision.** One rule, `opening.ts` `choiceFor`, on both sides:
+1. the type's own choice (`General.open_with`, by extension): NoExplorer, the default app, or an app's path (macOS);
+2. else the kind's switch (`General.open_in_app`): images (RAW too), videos, audio, PDFs, text, archives the viewer lists, and
+   Office files while they're switched on. All on by default;
+3. a kind the viewer doesn't show: the default app here, the preview's card on a remote (nothing is downloaded).
+
+- **.html stays with the browser**: the viewer would show its source. It can be chosen for the type.
+- **⌘O always opens an app**: the type's own one, else the default.
+- **The system's defaults are never changed.** The choice counts only inside NoExplorer.
+- **Windows and Linux** offer NoExplorer or the default app. The app never runs a program from a stored path there;
+  on macOS only an existing .app bundle is opened.
+
+**Consequences.** People who expect a double-click on an archive to unpack it now see its list, with Extract here.
+Choices are for this computer (config.json), by extension, so .jpg and .jpeg are chosen separately.
+
+<a id="adr-086"></a>
+## ADR-086: RAR archives, reading only, with the `rars` crate
+
+**Status:** accepted 2026-12-23. Replaces "Rejected. RAR" in ADR-058.
+
+**Context.** People get .rar files and only need to open them. The UnRAR source may be used to read RAR files in any
+program, but not to recreate the RAR compression: Fedora and Debian class it as non-free, and the Rust crates built on it
+carry the same condition. The libarchive in macOS reads no locked RARs, differs per system and had several RAR
+security holes in 2026.
+
+**Decision.** `rar.rs` reads RAR 1.3 to 7 with [`rars`](https://github.com/bitplane/rars): Apache-2.0, pure Rust.
+- **Reading only.** The crate's `write` feature is off and NoExplorer never makes RAR files.
+- **Pinned to `=0.13.6`**: its API changes between minor versions.
+- **Same rules as the other archives** (ADR-058): `safe_rel`, never overwrite, a temporary folder first, no links. We
+  don't use the crate's own extract-to-folder. A file stored as a copy of another one is copied.
+- **Sets of parts** are read from the first one, whichever was chosen; a missing part stops an extraction with its
+  name. From a remote, all parts are downloaded to extract, one to look inside.
+- **Passwords** are asked for while the job waits (`"archive-password"` / `archive_password`), so a remote archive isn't
+  downloaded twice. They aren't kept, logged or written.
+- **Memory** is capped at a 1 GB dictionary, as release builds abort when an allocation fails.
+
+Measured before choosing, on 239 sample archives (many damaged on purpose): rars read 175 in full, `rar-reader` 108,
+macOS's libarchive 98. No panic on them, nor in about 882,000 mutated files.
+
+**Consequences.** Up to about 1.6 MB more in the app. rars is young (April 2026), mostly one person's work and
+started as AI-written code; it says it never used UnRAR's source, which we can't verify. If it goes wrong, `rar-reader`
+(BSD, no passwords) is the fallback. This isn't legal advice.
+
+<a id="adr-087"></a>
+## ADR-087: Locked .zip and .7z files open with their password
+
+**Status:** accepted 2026-12-23. Changes ADR-058, which refused them.
+
+**Decision.** Reading only, with the libraries already used: `zip`'s `aes-crypto` (the old ZipCrypto needs nothing) and
+`sevenz-rust2`'s `aes256`. `passwords.rs` asks for all three formats (.rar too).
+- **A zip never locks its list**, so only Extract here asks. A .7z asks to look inside when its names are locked.
+- **Ask before working**: an archive with any locked entry asks first, even when other entries aren't locked.
+- **A wrong password can look right.** ZipCrypto's check lets 1 in 256 through and 7z has none. Data that can't be
+  read or fails its checksum in a locked entry means "wrong password, or the archive is damaged": the temporary folder is
+  emptied and the question comes again. Errors writing to the disk are never taken for a wrong password.
+- **NoExplorer doesn't make locked archives.** ZipCrypto is weak, and that would be a feature of its own.
+
+**Consequences.** An archive whose entries have different passwords can't be extracted here. Old zips made with a password
+in another encoding than UTF-8 (letters with accents) refuse the right one.
+
+<a id="adr-088"></a>
+## ADR-088: Text files are edited with CodeMirror and saved through the Office save
+
+**Status:** accepted 2026-12-23 (design X12, Q48, Q49).
+
+**Context.** Text and Markdown could only be read. Editing needs a text field that holds megabytes, works with input
+methods (Vietnamese was tested by the maintainer), and a save that never damages a file.
+
+**Decision.**
+- **CodeMirror 6** (MIT), exact versions, loaded when Edit is pressed; its parsers also color code while reading, each one
+  loaded when a file of its kind is shown. The words are on screen first, the colors come after, as CSS highlights over
+  the lines, so find, select and copy didn't change. Writing our own was weighed: weeks of work for something worse.
+- **`@codemirror/view` stays at 6.44.3.** 6.44.4 loops forever in `isAtDocEnd` when typing in the last line drawn (found
+  here on 2026-12-23). Before updating, run a test that types there.
+- **The same save as Office files** ([ADR-079](#adr-079)): the first one asks where the old file goes, it's kept first,
+  and a file that changed since is asked about. Drafts are the same recovery copies.
+- **Only what comes back byte for byte can be edited.** `textedit.rs` reads the file whole (5 MB at most), writes it
+  again in memory and refuses when the two differ. UTF-8, UTF-16 and Windows-1252 keep their encoding and mark. Letters
+  the encoding doesn't have are asked about: UTF-8, or not saved.
+- **Line endings stay.** The editor has only "\n"; `textends.ts` puts the file's own back. In a file with a mix, lines
+  nobody touched keep theirs, new ones get the commonest.
+- **Markdown** opens as source and page side by side, scrolling together. The buttons only type Markdown's marks.
+
+**Consequences.** About 620 KB more on disk (216 KB compressed), none of it loaded at launch. No autosave, no code
+completion. Files over 5 MB and those on an iPhone or iPad are read only.

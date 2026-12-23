@@ -5,11 +5,13 @@
 
 import { invoke } from "./ipc";
 import { mediaInfo, mediaPlace, mediaRows } from "./media";
+import { ext } from "./files";
 import { icon } from "./icons";
+import { appName, appsFor, choiceFor, choices, groupOf, HERE, SYSTEM, type App } from "./opening";
 import type { Pane } from "./pane";
 import { openMenu, type MenuItem } from "./popover";
 import type { Item, SizeInfo } from "./types";
-import { esc, fail, fmtDate, fmtSize, plural, toast } from "./util";
+import { esc, fail, fmtDate, fmtSize, IS_WIN, plural, toast } from "./util";
 
 type LocalInfo = {
   size: number;
@@ -105,6 +107,7 @@ export async function showInfo(p: Pane) {
   }
   d.innerHTML = frame(e.name, e.dir ? "folder" : "doc", body);
   d.showModal();
+  if (!e.dir) openRow(d, p, e);
   if (!e.dir) void addMedia(d, my, mediaInfo(p, e));
   if (e.dir) {
     const s = await sizeOf(e).catch((err) => (fail(err), null));
@@ -144,26 +147,71 @@ const frame = (title: string, ico: string, body: string) => `<div class="inf">
   <div class="inf-b">${body}</div>
 </div>`;
 
-/** Open With ▸ (right-click): the apps the system offers for this file, the default first. */
-export async function openWith(p: Pane, e: Item, anchor: HTMLElement) {
-  let path = e.key;
-  try {
-    if (p.isRemote) {
-      toast(`Getting ${e.name}…`);
-      path = (await invoke<string[]>("drag_out_prepare", { ...p.where(), keys: [e.key] }))[0];
+/** Open with ▸: NoExplorer (`here`, where the file isn't open already), the apps the system offers, the
+ *  default first, and which one opens this type from now on. */
+export async function openWithItems(p: Pane, e: Item, here?: () => void): Promise<MenuItem[]> {
+  const apps = await appsFor(e.name);
+  const run = async (path: string | null) => {
+    try {
+      let file = e.key;
+      if (p.isRemote) {
+        toast(`Getting ${e.name}…`);
+        file = (await invoke<string[]>("drag_out_prepare", { ...p.where(), keys: [e.key] }))[0];
+      }
+      await invoke("open_with", { path: file, app: path });
+    } catch (err) {
+      fail(err);
     }
-    const apps = await invoke<{ name: string; path: string; default: boolean }[]>("open_with_apps", { path });
-    // Windows / Linux: the system's own chooser.
-    if (!apps.length) return void (await invoke("open_with", { path, app: null }));
-    const items: MenuItem[] = [{ header: "Open with" }];
-    for (const a of apps)
-      items.push({
-        label: a.name,
-        sub: a.default ? "Default" : undefined,
-        run: () => invoke("open_with", { path, app: a.path }).catch(fail),
-      });
-    openMenu(anchor, items, { width: 260 });
-  } catch (err) {
-    fail(err);
-  }
+  };
+  const standard = () =>
+    p.isRemote
+      ? (toast(`Opening ${e.name}…`), invoke("open_object", { ...p.where(), key: e.key }).catch(fail))
+      : invoke("open_local", { path: e.key }).catch(fail);
+  const now = choiceFor(e, p.isRemote);
+  const items: MenuItem[] = [];
+  if (here && groupOf(e)) items.push({ label: "NoExplorer", checked: now === HERE, run: here });
+  const app = (a: App): MenuItem => ({
+    label: a.default ? `${a.name} (default)` : a.name,
+    checked: now === a.path || (a.default && now === SYSTEM),
+    run: () => run(a.path),
+  });
+  const std = apps.filter((a) => a.default);
+  items.push(...(std.length ? std.map(app) : [{ label: "Default app", checked: now === SYSTEM, run: standard }]));
+  const rest = apps.filter((a) => !a.default);
+  if (rest.length) items.push({ sep: true }, ...rest.map(app));
+  // Windows: the system's own chooser has the rest.
+  if (IS_WIN) items.push({ label: "Choose another app…", run: () => run(null) });
+  if (ext(e.name))
+    items.push(
+      { sep: true },
+      {
+        label: `Always open .${ext(e.name)} files with`,
+        run: () => {},
+        // Without its header: the row it hangs from says the same.
+        items: () => choices(e, p.isRemote, apps).slice(1),
+      },
+    );
+  return items;
+}
+
+/** The same under a button (a card that can't show the file) or from ⌘K. */
+export async function openWith(p: Pane, e: Item, anchor: HTMLElement, here?: () => void) {
+  openMenu(anchor, [{ header: "Open with" }, ...(await openWithItems(p, e, here))], { width: 260 });
+}
+
+/** "Opens with" in Get info: this type's choice, changed for every file of the type. */
+function openRow(d: HTMLDialogElement, p: Pane, e: Item) {
+  const type = ext(e.name);
+  if (!type) return;
+  d.querySelector(".inf-b")!.insertAdjacentHTML(
+    "beforeend",
+    row(
+      "Opens with",
+      `<button type="button" class="btn inf-app" aria-haspopup="menu"><span></span>${icon("chevDown")}</button> <small>all .${esc(type)} files</small>`,
+    ),
+  );
+  const b = d.querySelector<HTMLElement>(".inf-app")!;
+  const show = () => (b.firstElementChild!.textContent = appName(choiceFor(e, p.isRemote)));
+  show();
+  b.onclick = async () => openMenu(b, choices(e, p.isRemote, await appsFor(e.name), show), { width: 260 });
 }

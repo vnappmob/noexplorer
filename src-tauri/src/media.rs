@@ -15,11 +15,13 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
 /// How much of a picture is read for its EXIF and the small preview stored in it.
-const HEAD: u64 = 512 << 10;
+pub(crate) const HEAD: u64 = 512 << 10;
 /// A video's index (the `moov` box) is read when it's at most this big.
 const MOOV_MAX: u64 = 8 << 20;
 /// A preview JPEG stored in a RAW file is fetched when it's at most this big.
 pub const PREVIEW_MAX: u64 = 8 << 20;
+/// The same for the full view of a RAW file: some cameras store a full-size JPEG of 10-20 MB.
+const FULL_PREVIEW_MAX: u64 = 32 << 20;
 
 /// Mirrors `MediaInfo` in `src/types.ts`. Every field is what the file says; missing ones are left out.
 #[derive(Serialize, Default, Debug, Clone, PartialEq)]
@@ -52,13 +54,13 @@ pub struct MediaInfo {
 }
 
 /// Where the bytes come from: a file on this computer or a remote object.
-enum Src {
+pub(crate) enum Src {
     Local(String),
     Remote(Arc<crate::provider::Remote>, String, String),
 }
 
 impl Src {
-    fn new(app: &AppHandle, account: &str, container: &str, key: &str) -> Result<Self, String> {
+    pub(crate) fn new(app: &AppHandle, account: &str, container: &str, key: &str) -> Result<Self, String> {
         Ok(if account == LOCAL {
             Src::Local(key.to_owned())
         } else {
@@ -67,7 +69,7 @@ impl Src {
     }
 
     /// `len` bytes from `start` (fewer at the end of the file) and the file's size, if known.
-    async fn read(&self, start: u64, len: u64) -> Result<(Vec<u8>, Option<u64>), String> {
+    pub(crate) async fn read(&self, start: u64, len: u64) -> Result<(Vec<u8>, Option<u64>), String> {
         let end = Some(start + len - 1);
         match self {
             Src::Local(p) => read_local(p, start, end, len).await,
@@ -81,9 +83,9 @@ const PHOTO: &[&str] = &[
     "sr2", "orf", "rw2", "raf", "pef", "srw", "erf", "3fr", "iiq", "x3f",
 ];
 const VIDEO: &[&str] = &["mp4", "m4v", "mov", "3gp", "3g2"];
-/// Camera RAW files: a TIFF-like container with a preview JPEG inside.
+/// Camera RAW files: a TIFF-like container (RAF: Fujifilm's own) with a preview JPEG inside.
 const RAW: &[&str] =
-    &["dng", "cr2", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "pef", "srw", "erf", "3fr", "iiq"];
+    &["dng", "cr2", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw", "erf", "3fr", "iiq"];
 
 fn ext(key: &str) -> String {
     key.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
@@ -132,7 +134,7 @@ async fn photo_info(src: &Src) -> Result<Option<MediaInfo>, String> {
 }
 
 /// The parsed EXIF of the start of a file (partial results kept: the head may cut a RAW file short).
-fn read_exif(head: &[u8]) -> Option<exif::Exif> {
+pub(crate) fn read_exif(head: &[u8]) -> Option<exif::Exif> {
     let mut r = exif::Reader::new();
     r.continue_on_error(true);
     match r.read_from_container(&mut std::io::Cursor::new(head)) {
@@ -236,10 +238,23 @@ pub async fn embedded_preview(
     container: &str,
     key: &str,
 ) -> Result<(Vec<u8>, u32), String> {
-    let src = Src::new(app, account, container, key)?;
+    preview_up_to(&Src::new(app, account, container, key)?, PREVIEW_MAX).await
+}
+
+/// The same for looking at it whole (thumbs.rs `full`): a bigger one may be fetched.
+pub async fn stored_preview(
+    app: &AppHandle,
+    account: &str,
+    container: &str,
+    key: &str,
+) -> Result<(Vec<u8>, u32), String> {
+    preview_up_to(&Src::new(app, account, container, key)?, FULL_PREVIEW_MAX).await
+}
+
+async fn preview_up_to(src: &Src, max: u64) -> Result<(Vec<u8>, u32), String> {
     let (head, _) = src.read(0, HEAD).await?;
     let (found, head) =
-        tokio::task::spawn_blocking(move || (previews(&head), head)).await.map_err(|e| e.to_string())?;
+        tokio::task::spawn_blocking(move || (previews(&head, max), head)).await.map_err(|e| e.to_string())?;
     let (at, o) = found.ok_or("No preview stored in this picture")?;
     let bytes = match at {
         Spot::InHead(range) => head[range].to_vec(),
@@ -259,12 +274,23 @@ enum Spot {
     At(u64, u64),
 }
 
-/// Where the biggest stored JPEG is, and the main picture's orientation (1 when unknown).
-fn previews(head: &[u8]) -> Option<(Spot, u32)> {
+/// Where the biggest stored JPEG of at most `max` bytes is, and the main picture's orientation (1
+/// when unknown).
+fn previews(head: &[u8], max: u64) -> Option<(Spot, u32)> {
     use exif::{In, Tag};
-    let x = read_exif(head)?;
-    let orientation = x.get_field(Tag::Orientation, In::PRIMARY).and_then(|f| f.value.get_uint(0)).unwrap_or(1);
-    let uint = |t: Tag, i: In| x.get_field(t, i).and_then(|f| f.value.get_uint(0));
+    let spot = |start: u64, len: u64| match (usize::try_from(start), usize::try_from(start + len)) {
+        (Ok(s), Ok(e)) if e <= head.len() => Spot::InHead(s..e),
+        _ => Spot::At(start, len),
+    };
+    // Fujifilm's header says where its JPEG is; that JPEG has the EXIF.
+    if head.starts_with(b"FUJIFILMCCD-RAW") {
+        let (start, len) = (be32(head, 84)?, be32(head, 88)?);
+        let jpg = head.get(start as usize..)?;
+        let o = read_exif(jpg)
+            .and_then(|x| x.get_field(Tag::Orientation, In::PRIMARY).and_then(|f| f.value.get_uint(0)))
+            .unwrap_or(1);
+        return (len > 0 && u64::from(len) <= max).then(|| (spot(start.into(), len.into()), o));
+    }
     // A JPEG file's EXIF is a copy inside APP1: its offsets count from there, and the thumbnail is in
     // that copy. A TIFF / RAW file's EXIF is the file itself: offsets count from the file's start.
     let tiff = head.starts_with(b"II") || head.starts_with(b"MM");
@@ -272,34 +298,112 @@ fn previews(head: &[u8]) -> Option<(Spot, u32)> {
     let mut consider = |start: Option<u32>, len: Option<u32>| {
         if let (Some(s), Some(l)) = (start, len)
             && l > 0
-            && u64::from(l) <= PREVIEW_MAX
+            && u64::from(l) <= max
             && best.is_none_or(|(_, bl)| u64::from(l) > bl)
         {
             best = Some((u64::from(s), u64::from(l)));
         }
     };
-    consider(uint(Tag::JPEGInterchangeFormat, In::THUMBNAIL), uint(Tag::JPEGInterchangeFormatLength, In::THUMBNAIL));
+    let mut orientation = None;
+    if let Some(x) = read_exif(head) {
+        let uint = |t: Tag, i: In| x.get_field(t, i).and_then(|f| f.value.get_uint(0));
+        orientation = uint(Tag::Orientation, In::PRIMARY);
+        consider(
+            uint(Tag::JPEGInterchangeFormat, In::THUMBNAIL),
+            uint(Tag::JPEGInterchangeFormatLength, In::THUMBNAIL),
+        );
+    }
     if tiff {
-        // RAW files (NEF, CR2, DNG, ARW…) keep a bigger preview as IFD0's strip, JPEG-compressed (6 / 7).
-        if matches!(uint(Tag::Compression, In::PRIMARY), Some(6 | 7)) {
-            consider(uint(Tag::StripOffsets, In::PRIMARY), uint(Tag::StripByteCounts, In::PRIMARY));
+        // RAW files (NEF, CR2, DNG, ARW…) keep a bigger preview in IFD0 or in one of its SubIFDs.
+        let t = Tiff { b: head, le: head.starts_with(b"II") };
+        let ifd0 = t.ifd(t.u32(4)?);
+        orientation = orientation.or_else(|| t.value(&ifd0, 0x0112));
+        // Panasonic's tag for its JPEG, in files that call themselves RW2 (magic 0x55).
+        if t.u16(2) == Some(0x55)
+            && let Some(f) = ifd0.iter().find(|f| f.tag == 0x002E)
+        {
+            consider(t.u32(f.at), Some(f.count));
         }
-        consider(uint(Tag::JPEGInterchangeFormat, In::PRIMARY), uint(Tag::JPEGInterchangeFormatLength, In::PRIMARY));
+        for ifd in std::iter::once(ifd0.clone()).chain(t.subs(&ifd0).into_iter().map(|at| t.ifd(at))) {
+            consider(t.value(&ifd, 0x0201), t.value(&ifd, 0x0202));
+            // One JPEG-compressed strip (6 / 7), unless it's the sensor's data (photometric CFA or
+            // LinearRaw): that's a lossless JPEG nothing here reads.
+            if matches!(t.value(&ifd, 0x0103), Some(6 | 7))
+                && !matches!(t.value(&ifd, 0x0106), Some(32803 | 34892))
+                && ifd.iter().any(|f| f.tag == 0x0111 && f.count == 1)
+            {
+                consider(t.value(&ifd, 0x0111), t.value(&ifd, 0x0117));
+            }
+        }
     }
     let (start, len) = best?;
-    let (s, e) = (start as usize, (start + len) as usize);
-    let spot = if tiff {
-        if e <= head.len() { Spot::InHead(s..e) } else { Spot::At(start, len) }
+    let at = if tiff {
+        spot(start, len)
     } else {
         // Offsets into the APP1 copy: find it again (the TIFF header after "Exif\0\0").
         let base = head.windows(6).position(|w| w == b"Exif\0\0")? + 6;
-        let (s, e) = (base + s, base + e);
+        let (s, e) = (base + start as usize, base + (start + len) as usize);
         if e > head.len() {
             return None;
         }
         Spot::InHead(s..e)
     };
-    Some((spot, orientation))
+    Some((at, orientation.unwrap_or(1)))
+}
+
+/// The few bits of TIFF the EXIF reader leaves out: SubIFDs, and RAW files with a magic of their own.
+/// Everything is bounds-checked: a wrong offset reads as "not there".
+struct Tiff<'a> {
+    b: &'a [u8],
+    le: bool,
+}
+
+/// An IFD entry: its tag, type, count, and where its value (or the value's offset) is.
+#[derive(Clone)]
+struct Field {
+    tag: u16,
+    ty: u16,
+    count: u32,
+    at: usize,
+}
+
+impl Tiff<'_> {
+    fn u16(&self, at: usize) -> Option<u16> {
+        let v: [u8; 2] = self.b.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(if self.le { u16::from_le_bytes(v) } else { u16::from_be_bytes(v) })
+    }
+
+    fn u32(&self, at: usize) -> Option<u32> {
+        let v: [u8; 4] = self.b.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(if self.le { u32::from_le_bytes(v) } else { u32::from_be_bytes(v) })
+    }
+
+    fn ifd(&self, start: u32) -> Vec<Field> {
+        let start = start as usize;
+        let n = usize::from(self.u16(start).unwrap_or(0));
+        (0..n)
+            .map_while(|i| {
+                let at = start + 2 + i * 12;
+                Some(Field { tag: self.u16(at)?, ty: self.u16(at + 2)?, count: self.u32(at + 4)?, at: at + 8 })
+            })
+            .collect()
+    }
+
+    /// A field with one SHORT or LONG.
+    fn value(&self, ifd: &[Field], tag: u16) -> Option<u32> {
+        let f = ifd.iter().find(|f| f.tag == tag && f.count == 1)?;
+        if f.ty == 3 { self.u16(f.at).map(u32::from) } else { self.u32(f.at) }
+    }
+
+    /// Where the SubIFDs are (cameras write up to four).
+    fn subs(&self, ifd: &[Field]) -> Vec<u32> {
+        let Some(f) = ifd.iter().find(|f| f.tag == 0x014A) else { return vec![] };
+        if f.count == 1 {
+            return self.u32(f.at).into_iter().collect();
+        }
+        let Some(list) = self.u32(f.at) else { return vec![] };
+        (0..f.count.min(8) as usize).map_while(|i| self.u32(list as usize + i * 4)).collect()
+    }
 }
 
 /* ---------- videos: the MP4 / QuickTime boxes ---------- */
@@ -577,9 +681,66 @@ mod tests {
             &[(0x0201, 4, 1, 200), (0x0202, 4, 1, 2000)],
             &[0; 64],
         );
-        let (spot, o) = previews(&t).unwrap();
+        let (spot, o) = previews(&t, PREVIEW_MAX).unwrap();
         assert_eq!(o, 6);
         assert_eq!(spot, Spot::At(4096, 300_000));
+    }
+
+    #[test]
+    fn raw_preview_in_a_subifd_and_not_the_sensor_data() {
+        // Like a NEF / DNG: IFD0 lists two SubIFDs. The first is the photo's sensor data (lossless
+        // JPEG, photometric CFA), the second the camera's JPEG.
+        let sub = |photometric: u16, at: u32, len: u32| {
+            let mut b = 4u16.to_be_bytes().to_vec();
+            for (tag, ty, v) in
+                [(0x0103u16, 3u16, 7u32), (0x0106, 3, photometric.into()), (0x0111, 4, at), (0x0117, 4, len)]
+            {
+                b.extend([tag.to_be_bytes(), ty.to_be_bytes()].concat());
+                b.extend(1u32.to_be_bytes());
+                b.extend(if ty == 3 { v << 16 } else { v }.to_be_bytes());
+            }
+            b.extend([0; 4]);
+            b
+        };
+        let subs = [sub(32803, 900_000, 20_000_000), sub(6, 600_000, 9_000_000)];
+        let ifd0_len = 2 + 2 * 12 + 4;
+        let list = 8 + ifd0_len;
+        let first = list + 8;
+        let tail = [
+            (first as u32).to_be_bytes().to_vec(),
+            ((first + subs[0].len()) as u32).to_be_bytes().to_vec(),
+            subs.concat(),
+        ]
+        .concat();
+        let t = tiff(&[(0x0112, 3, 1, 8), (0x014A, 4, 2, list as u32)], &[], &tail);
+        assert_eq!(previews(&t, FULL_PREVIEW_MAX), Some((Spot::At(600_000, 9_000_000), 8)));
+        // Too big for a thumbnail.
+        assert_eq!(previews(&t, PREVIEW_MAX), None);
+        // Offsets that lead nowhere are "no preview".
+        for cut in 0..t.len() {
+            let _ = previews(&t[..cut], FULL_PREVIEW_MAX);
+        }
+    }
+
+    #[test]
+    fn fujifilm_and_panasonic_previews() {
+        let mut raf = b"FUJIFILMCCD-RAW 0201".to_vec();
+        raf.resize(84, 0);
+        raf.extend(148u32.to_be_bytes());
+        raf.extend(4_000_000u32.to_be_bytes());
+        raf.resize(148, 0);
+        let exif = tiff(&[(0x0112, 3, 1, 6)], &[], &[]);
+        raf.extend([0xFF, 0xD8, 0xFF, 0xE1]);
+        raf.extend(((exif.len() + 8) as u16).to_be_bytes());
+        raf.extend(b"Exif\0\0");
+        raf.extend(&exif);
+        raf.extend([0xFF, 0xDA, 0, 2]);
+        assert_eq!(previews(&raf, PREVIEW_MAX), Some((Spot::At(148, 4_000_000), 6)));
+
+        // RW2: a TIFF with a magic of its own, the JPEG in tag 0x002E.
+        let mut rw2 = tiff(&[(0x002E, 7, 700_000, 5000), (0x0112, 3, 1, 3)], &[], &[]);
+        rw2[3] = 0x55;
+        assert_eq!(previews(&rw2, PREVIEW_MAX), Some((Spot::At(5000, 700_000), 3)));
     }
 
     #[test]
@@ -595,7 +756,7 @@ mod tests {
         j.extend(b"Exif\0\0");
         j.append(&mut t);
         j.extend([0xFF, 0xD9]);
-        let (spot, _) = previews(&j).unwrap();
+        let (spot, _) = previews(&j, PREVIEW_MAX).unwrap();
         let Spot::InHead(r) = spot else { panic!("should be in the head") };
         assert_eq!(&j[r], &thumb);
     }
@@ -715,7 +876,7 @@ mod tests {
             }
         } else {
             println!("{:?}", parse_photo(head));
-            println!("{:?}", previews(head));
+            println!("{:?}", previews(head, FULL_PREVIEW_MAX));
         }
     }
 }

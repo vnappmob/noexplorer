@@ -52,6 +52,8 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `remote.rs` | Browsing commands | Thin wrappers over `Remote`: `list_buckets`, `list`, `remote_size`, `presign`, `media_url`, `read_text`, `mkdir`, `delete` |
 | `stream.rs` | Media stream | Loopback HTTP server on 127.0.0.1 (random port, secret token in the path) that relays a provider's ranged GET to the webview's player as bytes arrive, for video/audio previews without presigned URLs (ADR-052) |
 | `archive.rs` | Zip / unzip | `compress_local`, `extract_local`, `compress_remote`, `extract_remote`: zip and tar.gz writers, zip/tar/tgz/7z readers through `safe_rel`, temp names then rename (ADR-058) |
+| `rar.rs` | RAR, reading only | `list`, `extract` over the `rars` crate, sets of parts (ADR-086) |
+| `passwords.rs` | Passwords of locked archives | `unlock` tries until one fits, `ask` / `archive_password`: a job waits for the window's answer (ADR-087) |
 | `sync.rs` | Sync folders | Pairs + per-pair state (`sync-pairs.json`, `sync/<id>.json`: base, versions, ☁ files, mass-deletion pending), three-way `plan` → `one_way` → `apply_modes`, `execute` (full or scoped to changed files; Nextcloud folder ETags reuse the saved listing; renames as `find_moves`/`folder_moves`; per-file run log, failed files with retries, `verify`), versions vault (`vault/<id>/`, server `.noexplorer-versions/`), scheduler (watcher with paths, server watch via Client Push or folder ETag polling, every N min, daily times), autosave/open-file hold-back (ADR-059); tests in `sync/tests.rs` |
 | `transfer.rs` | Transfer jobs | `upload`, `download`, `open_object`: expand files, schedule `FILE_CONCURRENCY` at a time, call `Remote::upload_file` / `download_file` |
 | `dragout.rs` | Drag out to other apps | `drag_out` (native AppKit drag session with file URLs, macOS only so far), `drag_foreign` (another app's window under the pointer), `drag_out_prepare` (remote files → `$TMP/noexplorer/drag-<uuid>/`) (ADR-053) |
@@ -60,9 +62,11 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023); `restore_trashed` puts items back for undo (ADR-075) |
 | `clipboard.rs` | System file clipboard | `clip_files_set` / `clip_files_get`: NSPasteboard file URLs (macOS), CF_HDROP + Preferred DropEffect (Windows), nothing on Linux (ADR-074) |
+| `officesheet.rs` | Workbooks for the Office viewer beyond the cells on screen | .csv / .tsv read straight from their text (number style and day / month order told from the first 500 rows), a selection's figures, find through every sheet; no app state |
+| `officeedit.rs` | Editing Office files (design O15, ADR-079, experimental) | One session per open document: whole-file undo steps, amba's edit + gate, recovery copies, the checked save on this computer and remotes, old versions; `stale` counts formulas that keep an old value |
 | `office.rs` | Office previews (design O, ADR-078, experimental) | amba-office `preview`: system fonts loaded once on first use, a deadline per file, two at a time, failures remembered per file version; thumbnails for thumbs.rs; the viewer's open documents (`office_open` / `office_page` / `office_close`, at most six, cancelled on close) |
 | `media.rs` | Photo / video details, stored previews (F12, ADR-077) | `media_info`: EXIF via `kamadak-exif`, MP4 / QuickTime boxes by hand, from a ranged read of the file's start; `embedded_preview` for thumbs.rs |
-| `openwith.rs` | Get info, Open with | `local_info`, `open_with_apps` (NSWorkspace on macOS), `open_with` |
+| `openwith.rs` | Get info, Open with | `local_info`, `open_with_apps`, `open_with_apps_for` (NSWorkspace on macOS), `open_with` |
 | `appmenu.rs` | macOS menu bar | `set_app_menu` builds the native menu from the UI's command list (menubar.ts); clicks come back as a `"menu"` event to the window that sent it |
 | `autostart.rs` | Launch at login | `launcher()` via `auto-launch` (bundle id on macOS, AppImage path on Linux), `refresh()` rewrites an enabled entry at startup (ADR-018) |
 | `windows.rs` | More windows (ADR-060) | `open_window` / `restore_windows` (`windows.json`), `set_title`, `window_at` + `xdrag` for drags between windows, the tray's window list; document windows `dN` (`open_doc_window`, doc.html) |
@@ -138,6 +142,7 @@ means the active account (ADR-025).
 | `local_info` | `path` | `LocalInfo` | openwith | Size, created / modified / opened, permissions |
 | `media_info` | `account` (`~local` for this computer), `container`, `key`, `stamp` | `MediaInfo \| null` | media | A photo's EXIF or a video's length, size, codec, audio, location |
 | `open_with_apps` | `path` | `[{name, path, default}]` | openwith | Apps that open a file (macOS; empty elsewhere) |
+| `open_with_apps_for` | `ext` | `[{name, path, default}]` | openwith | The same for a file type, asked with an empty temp file (macOS; empty elsewhere) |
 | `open_with` | `path, app?` | – | openwith | Opens with that app (macOS), the system's chooser (Windows), xdg-open (Linux) |
 | `set_app_menu` | `menus[{title, items}]` | – | appmenu | The macOS menu bar (no-op elsewhere) |
 | `pause` | `id, on` | – | resume | Pauses / resumes a running job (data flow waits in `Flow`) |
@@ -152,6 +157,7 @@ means the active account (ADR-025).
 | `extract_local` | `path` | job id | archive | Extracts beside the archive (one top item as itself, else a folder) |
 | `compress_remote` | `bucket, prefix, keys, format` | job id | archive | Downloads to temp, archives, uploads into `prefix` |
 | `extract_remote` | `bucket, key` | job id | archive | Downloads, extracts in temp, uploads beside the archive |
+| `archive_password` | `id, password?` | – | passwords | Answers an `"archive-password"` event `{id, name, last}`, sent to the window whose job or viewer (`id`) waits for an archive's password; null gives up |
 | `sync_pairs` | – | `SyncPairView[]` | sync | Pairs with last run, pending deletions, running |
 | `sync_save` | `pair` | `SyncPairView` | sync | Adds or updates a pair; a changed folder resets its base; restarts the scheduler |
 | `sync_remove` | `id` | – | sync | Removes a pair and its state |
@@ -185,9 +191,9 @@ means the active account (ADR-025).
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
 | `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
-| `open_doc_window` | `account, container, key, title, init` | `string` | windows | An Office document in a window of its own (`dN`, doc.html → docwin.ts); the window already showing that file is brought forward instead. `init` = JSON `{doc: {account, container, key, name, size, modified, place}}` read as `window.__NX_INIT` |
-| `office_open` | `account` (`~local` for this computer), `container`, `key` | `OpenDoc` | office | Reads an Office file (≤ 100 MB) and keeps it open for the viewer: kind, page count when known without layout (`exact`), first page size in points, `simplified` |
-| `office_page` | `id, index` | bytes (`ipc::Response`) | office | Page `index`: u32 LE header length, JSON `{w, h, simplified, fonts}`, then amba's AMBD display list; empty = no such page |
+| `open_doc_window` | `account, container, key, title, init` | `string` | windows | A file in a window of its own (`dN`, doc.html → docwin.ts); the window already showing that file is brought forward instead. `init` = JSON `{doc: {account, container, key, name, size, modified, place}}` read as `window.__NX_INIT` |
+| `office_open` | `account` (`~local` for this computer), `container`, `key`, `token?` (for `"viewer-load"` and `viewer_cancel`) | `OpenDoc` | office | Reads an Office file, .csv or .tsv (≤ 100 MB) and keeps it open for the viewer: kind, page count when known without layout (`exact`), first page size in points, `simplified` |
+| `office_page` | `id, index, sheet?` | bytes (`ipc::Response`) | office | Page `index` (with `sheet`: of that worksheet as the file prints it): u32 LE header length, JSON `{w, h, simplified, fonts}`, then amba's AMBD display list; empty = no such page |
 | `office_text` | `id, index` | `string \| null` | office | A page's plain text (find) |
 | `office_font` | `id, index` | bytes | office | A face listed in a page's or sheet's `fonts` (empty when there's none) |
 | `office_sheet` | `id, sheet` | `{layout, fonts}` | office | A worksheet for the grid: amba's layout JSON (with `sheetNames`, `complete`) and its cells' faces; reads only the sheet's head, so the first screen is quick |
@@ -196,12 +202,44 @@ means the active account (ADR-025).
 | `office_drawings` | `id, sheet` | `{json, fonts}` | office | A worksheet's charts, pictures and shapes (amba's `sheet_drawings_json`, AMBD with cell anchors) and the faces their text uses, for GridViewer's `fetchDrawings` |
 | `office_tile` | `id, sheet, rows, cols` | bytes | office | Cells `rows` × `cols` (half-open `[start, end)`) as an AMBT tile |
 | `office_find` | `id, sheet, query, caseSensitive, wholeCell` | `[row, col][]` | office | Cells whose shown text matches |
+| `office_find_all` | `id, query, caseSensitive, wholeCell, from: [sheet, row, col], limit` | `{hits: {sheet, row, col, text}[], next}` | office | Find in every visible sheet, a page at a time (≤ 1,000); cells the file hides are left out |
+| `office_stats` | `id, sheet, rows: [first, last][], cols: [first, last]` | `{count, numericCount, sum, min, max}` | office | A selection's figures at any size; `rows` are the runs a filter leaves in view |
+| `office_notes` | `id, sheet` | JSON string `{comments, links}` | office | A worksheet's notes with replies, and its links (amba's `sheet_notes`) |
+| `office_sheet_pages` | `id, sheet` | number | office | Pages a worksheet prints on; drawn with `office_page` and `sheet` |
 | `office_close` | `id` | — | office | Closes an open document; a page being drawn stops |
 | `open_window` | `label?, init?, x?, y?` | `string` | windows | Opens another window (ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT`; `x`/`y` = a screen point to open it at (a torn-off tab, `tearoff.ts`), else it cascades |
 | `set_jump_menu` | `menu {title, panes [{pane, name, at, account, bucket, prefix, head, nodes [{label, bucket, prefix, on, kids}]}], recent [{label, pane, account, bucket, prefix, at}]}` | – | jumpmenu | The calling window's part of the Dock menu (macOS) and the tray menu (ADR-071, M7); a choice emits `"tray-open-folder"` `{pane, account, bucket, prefix}` to that window |
 | `preview_open` | `open` | — | windows | The page's preview opened or closed: while it's open, the window's close button closes the preview (emits `"close-preview"` to that window) instead of the window |
 | `restore_windows` | – | `string[]` | windows | The extra windows open at the last quit (`windows.json`), reopened |
 | `set_title` | `title` | – | windows | The calling window's title; the tray lists windows by it |
+| `office_edit_start` | `id, account, container, key, oldFormat` | `EditState` + `notes` | officeedit | Starts editing an open document (its own switch, `office_edit`): reads the file again, converts an old format unless `oldFormat` |
+| `office_edit_apply` | `id, ops` | `{state, doc}` | officeedit | Applies amba's operations as one undo step: gate, reopened, recovery copy written |
+| `office_edit_act` | `id, act, dmy` | `{state, doc, note?, count?}` | officeedit | One thing a user does to a sheet (type, paste, fill, sort, merge, filter…): `officecells.rs` plans amba's operations, one undo step |
+| `office_edit_cell` | `id, sheet, row, col, dmy` | `CellInfo` | officeedit | What the formula bar and the format bar show for a cell |
+| `office_edit_filters` | `id, sheet` | `FileFilter[]` | officeedit | The filters saved in a sheet and its tables |
+| `office_edit_block` | `id, sheet, area` | `[area, headed]` | officeedit | The filled block around a cell (sort, filter) and whether its first row is a header |
+| `office_edit_places` | `id, index` | `Places` | officeedit | What can be changed on a page or slide, and where it is (`officetext.rs`) |
+| `office_edit_read` | `id, spot, from?, to?` | `Reading` | officeedit | A paragraph's or a shape's text, its look between two marks, and why it can't be changed |
+| `office_edit_text` | `id, act` | `{state, doc, note?, count?}` | officeedit | One thing a user does to a document or a deck (text, look, join, replace, slides, notes, picture), one undo step |
+| `office_edit_undo` | `id, redo` | `{state, doc} \| null` | officeedit | Undo / redo one step |
+| `office_edit_check` | `id` | `{is, seen, modified, size, open_elsewhere, copy_name}` | officeedit | Before the save question: is the file still the one read (`same`, `changed`, `gone`, `unsure`, `new`), and is it open in Office |
+| `office_edit_save` | `id, seen, old` | `EditState \| null` | officeedit | Saves over the file, the old one to `versions`, `trash` or `beside`; null when it no longer matches `seen` (ask again) |
+| `office_edit_save_copy` | `id, name, downloads` | `EditState` | officeedit | Saves as a new file, never over one; editing goes on with it |
+| `office_edit_discard` | `id` | – | officeedit | Drops unsaved edits and their recovery copy |
+| `office_recovered` · `office_recover` · `office_recover_drop` | – · `id` · `id` | `{id, name, at, account, container, key}[]` · path · – | officeedit | Changes a crash or a quit left: list, save as `name (recovered).ext`, move to the Trash |
+| `office_versions` · `office_version_copy` | `account, container, key` · `id` | `{id, name, at, size}[]` · path | officeedit | Old files kept by saving (30 days, 2 GB); one comes back as a new file |
+| `photo_info` | `account, container, key` | `{dpi, animated, hdr, taken, location}` | photoedit | What a picture's first bytes say: print size, what can be kept or would be lost |
+| `photo_check` | `account, container, key` | `{seen, jpeg, png, fixed}` | photoedit | Before saving: the file's token, free names beside it, why it can't be replaced |
+| `photo_save` | raw body + `x-photo` header (percent-encoded JSON) | `{key, name}` or null | photoedit | Writes an edited picture beside the original or over it (ADR-081); null = the original changed, ask again |
+| `text_part` | `account, container, key, start, max, encoding?` | `TextPart` | viewer | A text file a part at a time (512 KB first), with its encoding found from the bytes |
+| `text_edit_open` | `account, container, key` | `{text, encoding, bom, token, rid}` | textedit | All of a text file, to edit it; an error says why it can only be read (ADR-088) |
+| `text_edit_check` | `account, container, key, token` | as `office_edit_check` | textedit | Before the save question: is the file still the one read |
+| `text_edit_save` | `draft {account, container, key, rid, text, encoding, bom}, seen, old` | `{is: saved \| changed \| letters, …}` | textedit | Saves over the file; `changed`: ask again; `letters`: the encoding doesn't have them, nothing was written |
+| `text_edit_copy` | `draft, name, downloads` | as `text_edit_save` | textedit | Saves as a new file, never over one |
+| `text_edit_draft` · `text_edit_end` | `draft` · `rid, open` | – | textedit | Keeps what isn't saved as a recovery copy; drops it (`open`: editing goes on) |
+| `archive_list` | `account, container, key, token?` | `Listing` | viewer | What's inside an archive, nothing extracted; one on a server is downloaded to the temp folder first |
+| `viewer_cancel` | `token` | – | viewer | Stops a load the viewer started |
+| `print_window` | – | – | windows | The system's print dialog for the calling window's page (`WebviewWindow::print`; `window.print()` does nothing in WKWebView). officeui.ts fills `#ox-print` first |
 | `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows) |
 | `xdrag` | `to, ev {phase, x, y, payload}` | – | windows | Relays a drag to window `to` as an `"xdrag"` event (`over` / `leave` / `drop`, or `tab`: a torn-off tab or view moving into that window, `tearoff.ts`) |
 
@@ -224,6 +262,9 @@ The TS mirror is `JobEvent` in `src/types.ts`.
   "local_dir": "/Users/me/Downloads"               // download: refresh the left pane if it shows this folder
 }
 ```
+
+**`"viewer-load"`** `{token, done, total}` is emitted by `viewer.rs`, at most ten times a second, while a remote
+file is fetched for the viewer; `token` is the caller's.
 
 **`"dir-sizes"`** is emitted by `sizes.rs` (batched, ~100 ms) while the local pane's folder is
 being scanned or changes on disk. The TS mirror is `DirSizes`; `folder_sizes` returns the same
@@ -292,9 +333,10 @@ becomes `unique_path` → `GetObject` is streamed into `name.part` and renamed o
 **Preview (Space)**
 Remote image/video/audio/pdf: `presign(inline=true)` → a media element's `src`.
 Local media: `localSrc(path)` (`nxr://localhost/~local/f/…`, served by `proxy.rs`; Tauri's asset
-protocol is off, ADR-035). Text, local or remote: first 512 KB as a
-`<pre>` filled through `textContent`. Anything else shows "Open with default app"
-(`open_object`/`open_local`).
+protocol is off, ADR-035). Pictures the web view can't read (HEIC, TIFF, AVIF, RAW previews) come from
+`nxr://…/~img/…` as JPEG or PNG (`pictures.rs`, ADR-083; HEIC through the system's decoder, `heicsys.rs`, ADR-084). Text: `text_part`, put in through
+`textContent`. Archives: `archive_list`. Anything else shows a card with Open with….
+The frame, commands and keys are the same for every kind and in one-file windows (ADR-082).
 
 **Accounts (profiles)**
 `config.json` holds `{profiles[], active, download_dir}` (`config::Settings`). The backend keeps
@@ -394,8 +436,9 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | `jumpmenu.ts` | Every window sends its part of the Dock / tray menus (`set_jump_menu`: its panes, the folders around each from tree.ts, its recent folders) on blur, hide and launch; opens `"tray-open-folder"` in the named pane |
 | `windows.ts` | More windows: `applyInit` (a new window's folders), `newWindow`, window titles, `restoreWindows` |
 | `preview.ts` | Modal state `pv`, `openPreview`, `previewStep`, `closePreview`; an Office document's viewer (`showOffice`, one open at a time), `openDocWindow` |
+| `officeedit.ts` | Editing in a document window: `Editing` (state, one edit after another), every question about saving, closing, old formats and recovered changes, the ⌘S / ⌘Z keys |
 | `officeview.ts` | Office documents (design O): `openDoc` / `closeDoc` over office.rs and `OfficeView`, which puts amba-office-render's `PageViewer` (pages) or `GridViewer` + `SheetTabs` (a workbook) in the preview or a document window, registers the faces pages and sheets ask for (once per window), and reports the bar's "Page n of N" / sheet · cell, zoom and Simplified |
-| `vendor/amba-office-render` | amba-office's canvas viewers, copied from its `render-ts/src` at the tag matching the crate's version (no runtime dependencies): AMBD page painter with select / copy / find, AMBT grid |
+| `amba-office-render` (npm, pinned) | amba-office's canvas viewers, the version paired with the crate's (0.9.0 ↔ 0.3.0; no dependencies of its own): AMBD page painter with select / copy / find, AMBT grid |
 | `docwin.ts` | A document window (doc.html): one Office document's pages and bar, its own macOS menu while in front, Open with default app; closing it closes the document |
 | `jobs.ts` | `"job"` listener, speed smoothing, the transfer ring (#hub, middle of the tab row) and its panel (#activity: each job with its route, a click on either end opens that folder; #hub-dim greys the panes), the transfer beam (#beam, only between panes that show the job's folders, gliding ends) |
 | `settings.ts` | Settings dialog (Accounts / General / Appearance / About tabs), account picker and bucket picker, `applySettings()`, autostart toggle |

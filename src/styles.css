@@ -15,6 +15,10 @@
   --accent: #2f5bea;
   --accent-soft: #e8eeff;
   --accent-ring: rgba(47, 91, 234, 0.18);
+  /* One rule for "this one" everywhere (DESIGN.md §2.3): --hover = under the pointer or the keyboard
+     cursor (menus, ⌘K, lists); --sel = what you picked (rows, tiles, tree, a list's current item,
+     a picked card or tab), plus --sel-ring while its list has focus; a menu's ✓ option has no fill;
+     --accent-soft is a pressed tool (.ib.on) or a tinted note, never a selection. */
   --sel: #e8eeff;
   --sel-ring: #c7d5ff;
   --folder-fill: #dce5ff;
@@ -30,6 +34,15 @@
   --off: var(--muted);
   --on-fill: #fff;
   --star: #f5b301;
+  /* File icons by type (F14, files.ts TYPE_HUE), the one place with hues of their own */
+  --ft-blue: #2f6fd0;
+  --ft-green: #1f8a4c;
+  --ft-orange: #c8641b;
+  --ft-red: #cc3b3b;
+  --ft-violet: #7a4fd0;
+  --ft-teal: #12858c;
+  --ft-pink: #c03f8c;
+  --ft-amber: #96701a;
   --dock: #16181d; /* floating selection bar */
   --dock-fg: #e9ecf3;
   --shadow: 0 1px 2px rgba(22, 24, 29, 0.04), 0 8px 24px rgba(22, 24, 29, 0.05);
@@ -77,6 +90,14 @@
     --ok: #4ade80;
     --on-fill: #0d0f14;
     --star: #ffc83d;
+    --ft-blue: #7fb0f5;
+    --ft-green: #5fc98a;
+    --ft-orange: #f0a064;
+    --ft-red: #f28585;
+    --ft-violet: #b59af2;
+    --ft-teal: #57c4ca;
+    --ft-pink: #ee8cc4;
+    --ft-amber: #d9b254;
     --dock: #262b36;
     --dock-fg: #f1f3f7;
     --shadow: none;
@@ -108,6 +129,14 @@
   --ok: #4ade80;
   --on-fill: #0d0f14;
   --star: #ffc83d;
+  --ft-blue: #7fb0f5;
+  --ft-green: #5fc98a;
+  --ft-orange: #f0a064;
+  --ft-red: #f28585;
+  --ft-violet: #b59af2;
+  --ft-teal: #57c4ca;
+  --ft-pink: #ee8cc4;
+  --ft-amber: #d9b254;
   --dock: #262b36;
   --dock-fg: #f1f3f7;
   --shadow: none;
@@ -1090,8 +1119,9 @@ body[data-expand="remote"] #remotes {
 }
 .side-tree button.tree-head.here,
 .tree-pop button.tree-head.here {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--sel);
+  color: var(--fg);
+  font-weight: 600;
 }
 .side-tree .tree-row .bucket-ico {
   display: inline-flex;
@@ -1405,6 +1435,42 @@ body.resizing-tree * {
 .row .ico .i {
   width: 1.3em;
   height: 1.3em;
+}
+/* Colored file icons (Settings → Appearance → File icons). The :root part also outranks the places that
+   draw a file's icon gray: rows, the gallery, the preview's note, an archive's list. */
+:root:not([data-file-icons="plain"]) .i.ft-blue {
+  color: var(--ft-blue);
+}
+:root:not([data-file-icons="plain"]) .i.ft-green {
+  color: var(--ft-green);
+}
+:root:not([data-file-icons="plain"]) .i.ft-orange {
+  color: var(--ft-orange);
+}
+:root:not([data-file-icons="plain"]) .i.ft-red {
+  color: var(--ft-red);
+}
+:root:not([data-file-icons="plain"]) .i.ft-violet {
+  color: var(--ft-violet);
+}
+:root:not([data-file-icons="plain"]) .i.ft-teal {
+  color: var(--ft-teal);
+}
+:root:not([data-file-icons="plain"]) .i.ft-pink {
+  color: var(--ft-pink);
+}
+:root:not([data-file-icons="plain"]) .i.ft-amber {
+  color: var(--ft-amber);
+}
+.ft-sample {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.ft-sample .i {
+  width: 18px;
+  height: 18px;
 }
 .row .size,
 .row .date {
@@ -2374,7 +2440,7 @@ body.resizing-stage.rows-resize {
 }
 .gtile:hover,
 .gtile[aria-expanded="true"] {
-  background: var(--accent-soft);
+  background: var(--hover);
 }
 .gtile[aria-expanded="true"] {
   box-shadow: inset 0 0 0 2px var(--accent);
@@ -2753,13 +2819,14 @@ body.resizing-stage.rows-resize {
 body.hub-open #tabs {
   z-index: 40;
 }
+/* -webkit- first: the build's CSS minifier drops the standard property when it comes before it (no blur on Windows). */
 #hub-dim {
   position: absolute;
   inset: 0 0 0 0;
   z-index: 30;
   background: color-mix(in srgb, var(--bg) 38%, transparent);
-  backdrop-filter: blur(2px) saturate(0.9);
   -webkit-backdrop-filter: blur(2px) saturate(0.9);
+  backdrop-filter: blur(2px) saturate(0.9);
   animation: hub-veil 0.15s ease-out;
 }
 @keyframes hub-veil {
@@ -2780,8 +2847,8 @@ body.hub-open #tabs {
   flex-direction: column;
   max-height: min(70vh, 560px);
   background: var(--glass);
-  backdrop-filter: blur(28px) saturate(1.8);
   -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(28px) saturate(1.8);
   border: 1px solid color-mix(in srgb, var(--line2) 70%, transparent);
   border-radius: var(--r-lg);
   /* A faint light edge on top, like glass catching the light. */
@@ -2801,8 +2868,8 @@ body.hub-open #tabs {
   margin-left: -5px;
   transform: rotate(45deg);
   background: var(--glass);
-  backdrop-filter: blur(28px) saturate(1.8);
   -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(28px) saturate(1.8);
   border-left: 1px solid color-mix(in srgb, var(--line2) 70%, transparent);
   border-top: 1px solid color-mix(in srgb, var(--line2) 70%, transparent);
 }
@@ -2815,14 +2882,14 @@ body.hub-open #tabs {
 @media (prefers-reduced-transparency: reduce) {
   #hub-dim {
     background: color-mix(in srgb, var(--bg) 55%, transparent);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .hub-panel,
   .hub-panel::before {
     background: var(--bg);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 @keyframes hub-in {
@@ -3079,15 +3146,16 @@ body.hub-open #tabs {
   color: var(--danger);
 }
 .menu > div[data-a].hl,
+.menu .sub-open,
 .menu .mi.hl {
   background: var(--hover);
 }
 .menu .mi.checked {
-  background: var(--accent-soft);
+  background: none;
 }
-/* the current row keeps its tint while the keyboard or pointer is on it (F3) */
+/* a ticked row under the pointer or keyboard looks like any other (DESIGN.md §6) */
 .menu .mi.checked.hl {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: var(--hover);
 }
 .menu hr {
   border: none;
@@ -3166,6 +3234,38 @@ body.hub-open #tabs {
 .mi-check {
   color: var(--accent);
   display: inline-flex;
+}
+/* Menus inside menus (submenu.ts): one line a row, ✓ in front. */
+.menu.flyout {
+  z-index: 90;
+  width: max-content;
+  min-width: 180px;
+  max-width: min(300px, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+}
+.mi-tick {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  color: var(--accent);
+}
+.mi-tick .i {
+  width: 14px;
+  height: 14px;
+}
+.mi-more {
+  flex: none;
+  display: inline-flex;
+  margin: 0 -4px 0 auto;
+  padding-left: 8px;
+  color: var(--muted);
+}
+.menu > div[data-a] .mi-more .i,
+.mi-more .i {
+  width: 14px;
+  height: 14px;
+  color: inherit;
 }
 /* A row's second action (popover.ts `side`): the account menu's Open in new window. Shown while
    the pointer or keyboard is on the row, so the list stays quiet. */
@@ -3314,7 +3414,7 @@ body.hub-open #tabs {
   cursor: pointer;
 }
 #pal-list .mi.hl {
-  background: var(--accent-soft);
+  background: var(--hover);
 }
 #pal-list .mi .mi-sub {
   margin-left: auto;
@@ -3364,9 +3464,8 @@ html[data-asleep] *::after {
   transition: none !important;
 }
 
-/* preview: the whole window. Nothing sits at the top, where the macOS traffic
-   lights are: the top strip only drags the window, and every control is in the floating bar at the
-   bottom (H hides it, F toggles full screen). */
+/* preview: the whole window, in the viewer's frame (viewer.css); an Office document brings its own bars
+   of the same measures. */
 .modal {
   position: fixed;
   inset: 0;
@@ -3388,12 +3487,6 @@ html[data-asleep] *::after {
   flex-direction: column;
   overflow: hidden;
 }
-.pv-drag {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 40px;
-  z-index: 2;
-}
 #pv-stage {
   position: relative;
   flex: 1;
@@ -3409,7 +3502,8 @@ html[data-asleep] *::after {
   background: var(--bg);
   position: relative;
   overflow: hidden;
-  padding: 40px 0 0; /* the drag strip (and on macOS the traffic lights) */
+  overflow: clip; /* nothing may scroll it: a focused or revealed element in a slide off screen would */
+  padding: 0;
 }
 /* The preview's slides (track.ts): each fills the stage, keeping its padding, and slides by transform. */
 .pv-slide {
@@ -3438,104 +3532,14 @@ html[data-asleep] *::after {
   width: 100%;
   height: 100%;
 }
-.preview-box:not(.bar-off) #pv-body {
-  padding-bottom: 68px; /* room for the bar, so it never covers text or a picture's edge */
-}
-.preview-box.full #pv-body {
-  padding-top: 0;
-}
 /* Pictures and video sit on a dark stage in both themes, with room around them. */
-#pv-body.media {
+.dark-stage #pv-body {
   background: #111214;
-  padding-left: 16px;
-  padding-right: 16px;
-  overflow: hidden;
+  padding: 16px;
 }
-.preview-box.bar-off #pv-body.media {
-  padding-bottom: 16px;
-}
-#pv-body.media .note {
-  color: #a9adb4;
-}
-#pv-body audio {
-  width: min(560px, 90%);
-}
-/* Actual size: the picture at its own pixels, scrolled; margin:auto centres it without clipping. */
-#pv-body.actual {
-  overflow: auto;
-  align-items: flex-start;
-  justify-content: flex-start;
-}
-#pv-body.actual img {
-  max-width: none;
-  max-height: none;
-  margin: auto;
-  border-radius: 0;
-}
-
 /* The preview's ⋯ menu: the preview (.modal, 70) isn't a <dialog>, so the menu has to rise above it. */
 body:has(#preview:not([hidden])) #popover {
   z-index: 80;
-}
-/* The floating bar: dark glass in both themes, centred at the bottom. */
-#pv-bar,
-#pv-show {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  z-index: 3;
-  color: #f2f3f5;
-  background: rgba(28, 29, 33, 0.82);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: var(--shadow-pop);
-}
-#pv-bar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 44px;
-  padding: 0 6px 0 14px;
-  border-radius: var(--r-lg);
-  max-width: calc(100% - 32px);
-}
-.preview-box.bar-off #pv-bar {
-  display: none;
-}
-#pv-bar .ib {
-  color: #d5d8dd;
-}
-#pv-bar .ib:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
-#pv-bar .ib.on {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-}
-.pv-name {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-right: 4px;
-}
-#pv-title {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-  max-width: 42vw;
-}
-#pv-meta {
-  flex: none;
-  color: #a9adb4;
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 /* Office documents are drawn by the app (design O): said plainly, with the reason on hover. */
 .pv-chip {
@@ -3555,62 +3559,29 @@ body:has(#preview:not([hidden])) #popover {
   width: 12px;
   height: 12px;
 }
-.pv-office {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.pv-office[hidden] {
-  display: none;
-}
-#pv-pos {
-  color: #c4c8ce;
-  min-width: 7.5em;
-  text-align: center;
-}
-#pv-zoomv {
-  min-width: 3.4em;
-  text-align: center;
-}
-.pv-fit {
-  font: inherit;
-  color: inherit;
-  background: rgba(255, 255, 255, 0.12);
-  border: 0;
-  border-radius: 6px;
-  padding: 2px 8px;
-  cursor: pointer;
-}
-.pv-fit.on {
-  background: rgba(255, 255, 255, 0.28);
-}
-/* A document window (doc.html, docwin.ts): the pages fill it, the bar floats at the bottom. */
-body.docwin #pv-body {
+/* A window with one file (doc.html, docwin.ts): the same frame, filling it. */
+.vf-own {
   position: fixed;
   inset: 0;
-  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
 }
-/* The Office viewer (officeview.ts, amba-office-render): pages on grey, or a workbook's grid on
-   white with its sheets as a floating pill above the bar (design O). */
+/* The Office viewer (officeview.ts, amba-office-render): pages on the desk, or a workbook's grid
+   on white (design O). Its chrome is .ox below. */
 .ov {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: #52575e;
+  background: var(--ox-desk);
   outline: none;
   overscroll-behavior: contain;
 }
 .ov .amba-page-viewer {
   outline: none;
   overscroll-behavior: contain;
-}
-/* Room under the last page for the floating bar. */
-.ov .amba-page-viewer-spacer {
-  margin-bottom: 72px;
 }
 .ov .amba-page {
   background: #fff;
@@ -3628,115 +3599,2163 @@ body.docwin #pv-body {
 .ov-grid {
   background: #fff;
 }
-/* In the preview the grid starts below the drag strip (and macOS's traffic lights). */
-body:not(.docwin) #pv-body .ov-grid {
-  padding-top: 40px;
-}
 .ov-sheet {
   position: relative;
   flex: 1;
   min-height: 0;
   outline: none;
 }
-.ov-tabs {
+/* The light Office viewer's chrome (officeui.ts, design O5–O11): Office's own frame around the
+   document. A toolbar, Excel's cell bar, the document, the status bar. */
+:root {
+  --ox-desk: #e7e8ec; /* behind pages and slides, as Word's */
+  --ox-green: #1e7145; /* the shown sheet's tab, Excel's */
+}
+:root[data-theme="dark"] {
+  --ox-desk: #2a2e36;
+  --ox-green: #6fcf97;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ox-desk: #2a2e36;
+    --ox-green: #6fcf97;
+  }
+}
+.ox {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 68px;
-  z-index: 2;
+  inset: 0;
   display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-.ov-tabs .amba-sheet-tabs {
-  pointer-events: auto;
-  max-width: calc(100% - 32px);
-  padding: 3px;
-  border-radius: 999px;
-  color: #fff;
-  background: rgba(28, 29, 33, 0.82);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: var(--shadow-pop);
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
   font-size: var(--fs-sm);
+  text-align: left;
 }
-.ov-tabs .amba-sheet-tab {
-  flex: none;
-  font: inherit;
-  color: rgba(255, 255, 255, 0.75);
-  background: none;
-  border: 0;
-  padding: 3px 12px;
-  border-radius: 999px;
-  cursor: default;
-}
-.ov-tabs .amba-sheet-tab:hover {
-  color: #fff;
-}
-.ov-tabs .amba-sheet-tab[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-}
-.pv-sep {
-  flex: none;
-  width: 1px;
-  height: 20px;
-  margin: 0 6px;
-  background: rgba(255, 255, 255, 0.16);
-}
-#pv-show {
-  width: 44px;
-  height: 24px;
+.pv-slide.doc {
   padding: 0;
+  align-items: stretch;
+}
+/* While a document shows, its own bars (the same places, officeui.ts) replace the preview's. */
+#preview.office .preview-box > :is(.vf-top, .vf-foot),
+.vf-own.office > :is(.vf-top, .vf-foot),
+.office .vf-mid > .vf-info {
+  display: none;
+}
+.ox-cellbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ox-fill {
+  flex: 1;
+  min-width: 8px;
+  align-self: stretch;
+}
+.ox-chip {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
   border-radius: 999px;
+}
+/* Editing (O15): the chip, Undo / Redo / Save, the formula bar as a field. */
+.ox-editing {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  opacity: 0.55;
-  transition: opacity 0.15s;
 }
-#pv-show:hover,
-#pv-show:focus-visible {
-  opacity: 1;
+.ox-stale {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
-#pv-show .i {
+.ox-stale .i {
+  width: 14px;
+  height: 14px;
+}
+.ox-fedit {
+  resize: none;
+  white-space: pre;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  font: inherit;
+  line-height: 20px;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.ox-edit-dlg {
+  width: 400px;
+}
+.ox-edit-dlg h3 span {
+  overflow-wrap: anywhere;
+}
+.ox-edit-dlg fieldset label {
+  align-items: flex-start;
+  padding: 2px 0;
+}
+.ox-edit-dlg label small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ox-edit-dlg .ox-vers {
+  max-height: 240px;
+  overflow: auto;
+}
+.ox-edit-dlg .ox-name {
+  flex-direction: column;
+  align-items: stretch;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.ox-warn {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: var(--fs-sm);
+}
+.ox-warn .i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--warn);
+}
+.ox-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+.ox .ib .i {
   width: 16px;
   height: 16px;
 }
-/* Previous / next: round buttons on the stage's edges, shown while the pointer is over it. */
-.pv-nav {
+.ox-tog,
+.ox-pos,
+.ox-stat,
+.ox-tab {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: default;
+}
+.ox-tog:hover,
+.ox-pos:hover,
+.ox-stat:hover,
+.ox-tab:hover {
+  background: var(--hover);
+}
+.ox-tog.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* Excel's cell bar: the name box, fx, the cell's formula or value. */
+.ox-cellbar {
+  height: 32px;
+  padding: 0 8px;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.ox-namebox {
+  flex: none;
+  width: 92px;
+  height: 22px;
+  padding: 0 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.ox-fx {
+  flex: none;
+  color: var(--muted);
+  font-style: italic;
+  font-family: Georgia, "Times New Roman", serif;
+  padding: 0 6px 0 2px;
+  border-right: 1px solid var(--line);
+}
+.ox-formula {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  cursor: text;
+}
+.ox-calc {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.ox-goto {
   position: absolute;
-  top: 50%;
-  width: 40px;
-  height: 40px;
-  margin-top: -20px;
+  z-index: 6;
+  min-width: 220px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+.ox-goto small {
+  color: var(--muted);
+  padding: 2px 6px 6px;
+  white-space: normal;
+  font-size: var(--fs-xs);
+}
+.ox-goto button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+}
+.ox-goto button:hover {
+  background: var(--hover);
+}
+.ox-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.ox-doc {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+/* Space held, and a pan under way (officemove.ts); the viewers set their own cursors inline. */
+.ox-doc.pan-ready,
+.ox-doc.pan-ready * {
+  cursor: grab !important;
+}
+.ox-doc.panning,
+.ox-doc.panning * {
+  cursor: grabbing !important;
+}
+.ox-top .ib.on {
+  background: var(--sel);
+}
+/* Filter buttons over the header cells, and the list under one (officefilterui.ts). */
+.ox-fbtns {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ox-fbtn {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  pointer-events: auto;
+  cursor: default;
+  /* The cells are white in both themes, so are these. */
+  color: #444;
+  background: #fff;
+  border: 1px solid #b5b5b5;
+  border-radius: 3px;
+}
+.ox-fbtn:hover {
+  background: #e9eef6;
+}
+.ox-fbtn .i {
+  width: 75%;
+  height: 75%;
+}
+.ox-fbtn.on {
+  color: #fff;
+  background: #1e7145;
+  border-color: #1e7145;
+}
+.ox-fpop {
+  position: absolute;
+  z-index: 6;
+  width: 270px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+}
+.ox-fwait,
+.ox-fmore {
+  color: var(--muted);
+  padding: 6px;
+}
+.ox-fname {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ox-fpop input:not([type="checkbox"]),
+.ox-fpop select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 4px 6px;
+}
+.ox-fq {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ox-fq .i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.ox-fq input {
+  flex: 1;
+}
+.ox-fvals {
+  height: 190px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 3px;
+}
+.ox-fvals.dim {
+  opacity: 0.5;
+}
+.ox-fval {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 5px;
+  border-radius: var(--r-sm);
+}
+.ox-fval:hover {
+  background: var(--hover);
+}
+.ox-fval input {
+  flex: none;
+  margin: 0;
+}
+.ox-fval span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ox-fval small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ox-frule,
+.ox-fand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ox-fand {
+  width: 100%;
+}
+.ox-fm1,
+.ox-fv1,
+.ox-fv2 {
+  width: 100%;
+}
+.ox-fm2 {
+  flex: 1;
+}
+.ox-ftop {
+  display: flex;
+  gap: 6px;
+}
+.ox-ft2 {
+  width: 60px;
+}
+.ox-fbtm {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ox-filtered {
+  flex: none;
+  margin-left: 8px;
+  padding: 1px 4px 1px 9px;
+  color: #fff;
+  background: #1e7145;
+  border-radius: 999px;
+}
+.ox-filtered button {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 1px 5px;
+  text-decoration: underline;
+}
+/* The find bar floats at the top right of the document, as Office's. */
+/* Editing a sheet (O16): the format bar, the field over the active cell, what's drawn over the grid. */
+.ox-fmt {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.ox-fmt [data-group] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.ox-fmt [data-group="insert"],
+.ox-fmt [data-group="data"] {
+  gap: 6px;
+}
+.ox-fmt .ox-pick.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-ring);
+}
+/* A low window: the row shows while its group is open. */
+@media (max-height: 560px) {
+  .ox-fmt:not(.open) {
+    display: none;
+  }
+}
+.ox-fmt > * {
+  flex: none;
+}
+.ox-fmt .ib {
+  width: calc(var(--fs) * 2);
+  height: calc(var(--fs) * 2);
+  font-size: var(--fs);
+}
+.ox-fmt .ib small {
+  font-size: 9px;
+  line-height: 9px;
+  text-align: left;
+}
+.ox-fmt .ib.on {
+  background: var(--sel);
+}
+.ox-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 5px 0 7px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.ox-pick:hover {
+  background: var(--hover);
+}
+.ox-pick span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ox-pick .i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  opacity: 0.6;
+}
+.ox-ink {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  min-width: 16px;
+  font-weight: 600;
+  line-height: 1;
+  border-bottom: 3px solid var(--ink, currentColor);
+}
+.ox-pal {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+.ox-pal div {
+  display: flex;
+  gap: 4px;
+}
+.ox-pal div button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  border-radius: 4px;
+}
+.ox-pal-none,
+.ox-pal label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+}
+.ox-pal-none:hover,
+.ox-pal label:hover {
+  background: var(--hover);
+}
+.ox-pal input {
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ox-over {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ox-over > div {
+  position: absolute;
+  box-sizing: border-box;
+}
+.ox-over .ox-ref {
+  border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+.ox-over .ox-ants {
+  border: 2px dashed #1e7145;
+}
+.ox-over .ox-fillto {
+  border: 1.5px dashed #1e7145;
+}
+.ox-over .ox-fillh {
+  background: #1e7145;
+  border: 1px solid #fff;
+  cursor: crosshair;
+  pointer-events: auto;
+}
+.ox-over .ox-sent {
+  padding: 1px 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #000;
+  background: #fff;
+}
+.ox-over .ox-sizer {
+  border: 0 dashed #1e7145;
+  border-left-width: 1px;
+  overflow: visible;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: #1e7145;
+  text-indent: 4px;
+}
+.ox-over .ox-sizer.row {
+  border-width: 1px 0 0;
+}
+.ox-doc.size-col,
+.ox-doc.size-col * {
+  cursor: col-resize !important;
+}
+.ox-doc.size-row,
+.ox-doc.size-row * {
+  cursor: row-resize !important;
+}
+.ox-doc.painting,
+.ox-doc.painting * {
+  cursor: copy !important;
+}
+/* A document's or a slide's text being changed on its page (officepages.ts, O17). */
+.ov-cover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ov-cover canvas {
+  position: absolute;
+}
+.ox-mark {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, #2f5bea 55%, transparent);
+  border-radius: 3px;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs);
+  color: #5b6474;
+}
+.ox-mark.pic {
+  border-style: dashed;
+}
+.ox-doc {
+  overflow: hidden;
+}
+.ox-tbox {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  padding: 0 2px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  outline: 1.5px solid #2f5bea;
+  outline-offset: 2px;
+  border-radius: 1px;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ox-tbox.busy {
+  opacity: 0.75;
+}
+.ox-clickhint {
+  margin-left: auto;
+  padding-right: 6px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ox-fmt [data-f]:disabled {
+  opacity: 0.4;
+}
+.ox-notes {
+  flex: none;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.ox-notes textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  max-height: 40vh;
+  padding: 6px 12px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+  resize: vertical;
+}
+.ox-thumbs.dragging,
+.ox-thumbs.dragging * {
+  cursor: grabbing !important;
+}
+.ox-th.drop-before {
+  box-shadow: 0 -5px 0 -2px var(--accent);
+}
+.ox-th.drop-after {
+  box-shadow: 0 5px 0 -2px var(--accent);
+}
+/* A sheet is white in dark mode too: so is the cell being typed in. */
+.ox-ced {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  color: #000;
+  background: #fff;
+  outline: 2px solid #1e7145;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+  overflow: hidden;
+}
+.ox-ced .ox-cedink,
+.ox-ced textarea {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 1px 3px;
+  font: inherit;
+  line-height: 1.25;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ox-ced textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: transparent;
+  caret-color: #000;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  resize: none;
+  overflow: hidden;
+}
+.ox-ced.idle {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.ox-ced.away {
+  left: 0;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.ox-hint {
+  position: absolute;
+  z-index: 6;
+  max-width: 440px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+}
+.ox-hint .mi {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+}
+.ox-hint .mi.hl {
+  background: var(--sel);
+}
+.ox-hint small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ox-sig {
+  padding: 3px 6px;
+}
+.ox-sig small {
+  display: block;
+}
+.ox-rep {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 2px;
+}
+.ox-tab.tinted {
+  box-shadow: inset 0 -3px var(--tab);
+}
+.ox-tab.drop-before {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.ox-tab.drop-after {
+  box-shadow: inset -2px 0 var(--accent);
+}
+.ox-tab input {
+  height: 20px;
+  padding: 0 4px;
+  font: inherit;
+}
+.ox-find {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  max-width: min(600px, calc(100% - 32px));
+  padding: 4px 4px 4px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.ox-find > .i {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.ox-find input {
+  width: 190px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+  padding: 4px 6px;
+}
+.ox-fcount {
+  min-width: 64px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 4px;
+}
+.ox-fcount.none {
+  color: var(--err);
+}
+.ox-find .ox-tog {
+  padding: 3px 7px;
+  font-size: var(--fs-xs);
+}
+.ox-fprog {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--p, 0%);
+  background: var(--accent);
+  transition: width 0.2s;
+}
+/* The status bar. */
+.ox-foot {
+  gap: 6px;
+}
+.ox-foot .ib {
+  width: 24px;
+  height: 24px;
+}
+.ox-foot .ib .i {
+  width: 14px;
+  height: 14px;
+}
+.ox-sheetnav {
+  flex: none;
+  display: flex;
+}
+/* Sheet tabs: Excel's, flat, the shown one white with a green line under it. */
+.ox-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-self: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ox-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ox-tab {
+  flex: none;
+  padding: 0 14px;
+  border-radius: 0;
+  border-right: 1px solid var(--line);
+  color: var(--fg2);
+}
+.ox-tab[aria-selected="true"] {
+  background: var(--bg);
+  color: var(--ox-green);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ox-green);
+}
+.ox-reading {
+  color: var(--muted);
+  margin-left: 8px;
+}
+.ox-stats {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+.ox-stat {
+  padding: 2px 6px;
+  color: var(--fg2);
+  font-variant-numeric: tabular-nums;
+}
+.ox-stat b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.ox-pos {
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.ox-pos input {
+  width: 4.5em;
+  font: inherit;
+  padding: 0 4px;
+}
+.ox-foot .ox-tog .i {
+  width: 14px;
+  height: 14px;
+}
+.ox-foot .ox-tog {
+  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+}
+/* PowerPoint: the thumbnail column, the sorter and the show. */
+.ox-thumbs {
+  flex: none;
+  width: 176px;
+  overflow-y: auto;
+  padding: 10px 10px 10px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-right: 1px solid var(--line);
+  background: var(--bg2);
+  outline: none;
+}
+.ox-th {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  text-align: right;
+}
+.ox-th-n {
+  width: 18px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.ox-th-pic,
+.ox-so-pic {
+  flex: 1;
+  display: block;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.ox-th-pic canvas,
+.ox-so-pic canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.ox-th[aria-current="true"] .ox-th-pic {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ox-th[aria-current="true"] .ox-th-n {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ox-slides .ov {
+  background: var(--ox-desk);
+}
+.ox-sorter {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow-y: auto;
+  padding: 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 22px 18px;
+  align-content: start;
+  background: var(--ox-desk);
+}
+.ox-so {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.ox-so[aria-selected="true"] .ox-so-pic {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.ox.sorting .ox-thumbs {
+  display: none;
+}
+.ox-showing {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: #000;
+  outline: none;
+}
+.ox-showing.idle {
+  cursor: none;
+}
+.ox-end {
+  color: #ccc;
+  font-size: var(--fs);
+}
+/* Print options (sheets, slides) before the system's dialog. */
+/* The corners of cells with a note, and the card with a note or a link (officenotes.ts). */
+.ox-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ox-marks i {
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin-left: calc(-1 * var(--s));
+  background: #d13438;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.ox-marks i.done {
+  background: #9a9a9a;
+}
+.ox-card {
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  max-width: 300px;
+  max-height: 60%;
+  overflow: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+}
+.ox-said small,
+.ox-hint,
+.ox-done {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ox-said small {
+  margin-left: 6px;
+}
+.ox-said p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ox-golink {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--accent);
+  background: none;
+  border: 0;
+}
+.ox-golink:hover span {
+  text-decoration: underline;
+}
+.ox-golink .i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ox-golink span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+/* Find in all sheets: the cells found, under the find bar (officefindall.ts). */
+.ox-fall {
+  position: absolute;
+  top: 52px;
+  right: 16px;
+  z-index: 5;
+  width: 340px;
+  max-height: min(60%, 420px);
+  overflow: auto;
+  padding: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+}
+.ox-fsheet {
+  position: sticky;
+  top: -6px;
+  padding: 6px 8px 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.ox-fall button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+}
+.ox-fall button:hover {
+  background: var(--hover);
+}
+.ox-fall button[aria-selected="true"] {
+  background: var(--sel);
+}
+.ox-fall b {
+  flex: none;
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.ox-fall span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ox-fall mark {
+  color: inherit;
+  background: #ffd54d66;
+  border-radius: 2px;
+}
+.ox-fall .ox-fnextpage {
+  justify-content: center;
+  color: var(--accent);
+}
+.ox-addr {
+  margin: 0 0 8px;
+  max-height: 120px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+  user-select: text;
+}
+.ox-print-dlg {
+  width: 360px;
+  padding: 18px 20px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow-pop);
+}
+.ox-print-dlg h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: var(--fs);
+}
+.ox-print-dlg h3 .i {
+  width: 18px;
+  height: 18px;
+}
+.ox-print-dlg fieldset {
+  border: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ox-print-dlg legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+  font-size: var(--fs-sm);
+}
+.ox-print-dlg label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+.ox-note {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ox-dlg-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+/* Printing pictures (design O19, photoprint.ts): the paper beside the options. */
+.ph-print {
+  width: 660px;
+}
+.ph-print form {
+  display: flex;
+  gap: 24px;
+}
+.ph-sheet {
+  flex: none;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 380px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--ox-desk);
+}
+.ph-paper {
+  box-sizing: border-box;
+  width: 230px;
+  aspect-ratio: 210 / 297;
+  padding: 11px;
+  display: grid;
+  gap: 6px;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 25%);
+}
+.ph-paper.wide {
+  width: 248px;
+  aspect-ratio: 297 / 210;
+}
+.ph-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ph-opts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ph-opts .ox-dlg-btns {
+  margin-top: auto;
+}
+.ph-per div {
+  display: flex;
+  gap: 6px;
+}
+.ph-per input {
+  position: absolute;
+  opacity: 0;
+}
+.ph-per span {
+  width: 44px;
+  padding: 6px 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.ph-per input:checked + span {
+  border-color: var(--accent);
+  background: var(--sel);
+}
+.ph-per input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ph-per i {
+  width: 20px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 2px;
+  display: grid;
+  gap: 1px;
+  border: 1px solid currentcolor;
+  opacity: 0.7;
+}
+.ph-per u {
+  background: currentcolor;
+  opacity: 0.55;
+}
+/* A picture's place, the same in the preview and on paper. */
+.ph-cell {
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ph-cell > div {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ph-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ph-fill img {
+  object-fit: cover;
+}
+.ph-actual img {
+  flex: none;
+  width: auto;
+  height: auto;
+}
+.ph-cell figcaption {
+  flex: none;
+  padding-top: 2px;
+  text-align: center;
+  font-size: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-bad > div {
+  font-size: 9px;
+  color: #777;
+  background: #f3f3f3;
+}
+/* Saving an edited picture (O22, photosave.ts). */
+.ph-save {
+  width: 480px;
+}
+.ph-how label {
+  align-items: flex-start;
+}
+.ph-how .off {
+  opacity: 0.55;
+}
+.ph-old {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 24px;
+}
+.ph-set {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 12px 0;
+  font-size: var(--fs-sm);
+}
+.ph-set dt {
+  color: var(--muted);
+}
+.ph-set dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.ph-set .ph-seg {
+  gap: 0;
+}
+.ph-seg input {
+  position: absolute;
+  opacity: 0;
+}
+.ph-seg span {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+}
+.ph-seg label:first-child span {
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+}
+.ph-seg label + label span {
+  border-left: 0;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+.ph-seg input:checked + span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.ph-seg input:disabled:not(:checked) + span {
+  opacity: 0.45;
+}
+.ph-seg input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* The picture editor (O20, O21, photoedit.ts): dark in both themes, like the stage under it. */
+.pe {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pe-pct {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.pe-r,
+.pe-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pe-r {
+  flex: 1 1 0;
+  justify-content: flex-end;
+}
+.pe-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.pe-chips button,
+.pe-b {
+  font: inherit;
+  color: inherit;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.pe-b:hover:not(:disabled),
+.pe-chips button:hover {
+  background: var(--hover);
+}
+.pe-chips button[aria-pressed="true"],
+.pe-b[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pe button:disabled {
+  opacity: 0.4;
+}
+.pe-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+/* The picture stays on its dark stage in both themes. */
+.pe-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: #111214;
+  color: #e6e8eb;
+}
+.pe-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #a0a4ab;
+}
+.pe-frame canvas {
+  position: absolute;
+}
+.pe-box {
+  position: absolute;
+  box-sizing: border-box;
+  outline: 1px solid #fff;
+  /* Outside the box: what's cut away. */
+  box-shadow: 0 0 0 9999px rgb(17 18 20 / 68%);
+  cursor: move;
+  touch-action: none;
+  background:
+    linear-gradient(
+      to right,
+      transparent calc(100% / 3 - 0.5px),
+      rgb(255 255 255 / 40%) 0 calc(100% / 3 + 0.5px),
+      transparent 0 calc(200% / 3 - 0.5px),
+      rgb(255 255 255 / 40%) 0 calc(200% / 3 + 0.5px),
+      transparent 0
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(100% / 3 - 0.5px),
+      rgb(255 255 255 / 40%) 0 calc(100% / 3 + 0.5px),
+      transparent 0 calc(200% / 3 - 0.5px),
+      rgb(255 255 255 / 40%) 0 calc(200% / 3 + 0.5px),
+      transparent 0
+    );
+}
+.pe-box i {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+}
+.pe-box i::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 3px rgb(0 0 0 / 60%);
+}
+.pe-box i[data-d="n"]::after,
+.pe-box i[data-d="s"]::after {
+  inset: 9px 3px;
+  border-radius: 2px;
+}
+.pe-box i[data-d="e"]::after,
+.pe-box i[data-d="w"]::after {
+  inset: 3px 9px;
+  border-radius: 2px;
+}
+.pe-box i[data-d*="n"] {
+  top: 0;
+}
+.pe-box i[data-d*="s"] {
+  top: 100%;
+}
+.pe-box i[data-d*="w"] {
+  left: 0;
+}
+.pe-box i[data-d*="e"] {
+  left: 100%;
+}
+.pe-box i[data-d="n"],
+.pe-box i[data-d="s"] {
+  left: 50%;
+  cursor: ns-resize;
+}
+.pe-box i[data-d="e"],
+.pe-box i[data-d="w"] {
+  top: 50%;
+  cursor: ew-resize;
+}
+.pe-box i[data-d="nw"],
+.pe-box i[data-d="se"] {
+  cursor: nwse-resize;
+}
+.pe-box i[data-d="ne"],
+.pe-box i[data-d="sw"] {
+  cursor: nesw-resize;
+}
+.pe-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(28 29 33 / 88%);
+  font-variant-numeric: tabular-nums;
+}
+.pe-after {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  --split: 50%;
+}
+.pe-after canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pe-was {
+  clip-path: inset(0 calc(100% - var(--split)) 0 0);
+}
+.pe-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--split);
+  width: 24px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  background: linear-gradient(to right, transparent 11px, #fff 0 13px, transparent 0);
+}
+.pe-after em {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(28 29 33 / 75%);
+  font-style: normal;
+  font-size: var(--fs-xs);
+}
+.pe-after em + em {
+  left: auto;
+  right: 10px;
+}
+.pe-side {
+  flex: none;
+  width: 272px;
+  overflow-y: auto;
+  background: var(--bg2);
+  border-left: 1px solid var(--line);
+}
+.pe-side > div {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.pe-side h4 {
+  margin: 14px 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.pe-side h4:first-child {
+  margin-top: 0;
+}
+.pe-gap {
+  flex: 1;
+  min-height: 16px;
+}
+.pe-side > div > .pe-b {
+  align-self: flex-start;
+}
+.pe-s {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+  margin: 5px 0;
+}
+.pe-s b {
+  font-weight: 400;
+}
+.pe-s output {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pe-s.set output {
+  color: var(--fg);
+}
+.pe-s input {
+  grid-column: 1 / -1;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: rgba(20, 21, 24, 0.62);
-  color: #fff;
-  opacity: 0;
-  transition: opacity 0.15s;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: linear-gradient(to right, var(--line2) var(--a, 50%), var(--accent) 0 var(--b, 50%), var(--line2) 0)
+    center / 100% 3px no-repeat;
 }
-.pv-nav .i {
-  width: 20px;
-  height: 20px;
+.pe-s input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
 }
-#pv-prev {
-  left: 14px;
+.pe-s input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-#pv-next {
-  right: 14px;
+.pe-size label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
 }
-#pv-stage:hover .pv-nav,
-.pv-nav:focus-visible {
-  opacity: 1;
+.pe-size input {
+  width: 58px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  -webkit-appearance: textfield;
+  appearance: textfield;
 }
-.pv-nav:hover {
-  background: rgba(20, 21, 24, 0.85);
+.pe-size input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+.pe-size label:focus-within {
+  border-color: var(--accent);
+}
+.pe-looks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pe-looks button {
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: inherit;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+}
+.pe-looks canvas {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-sm);
+}
+.pe-looks button[aria-pressed="true"] canvas {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A PDF in the Office viewer's frame (O18, pdfview.ts). The rules under .px are the ones pdf.js's own
+   sheet (pdf_viewer.css, Apache-2.0) needs for what we show: pages, selectable text, links, notes. */
+.ox-side {
+  flex: none;
+  width: 184px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg2);
+}
+.ox-side .ox-thumbs {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  border-right: 0;
+}
+.ox-side-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin: 8px 10px 0;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--sel);
+}
+.ox-side-tabs button {
+  flex: 1;
+  padding: 3px 0;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+.ox-side-tabs button[aria-selected="true"] {
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 15%);
+}
+.ox-outline {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 6px;
+}
+.ox-ol {
+  display: flex;
+  align-items: flex-start;
+}
+.ox-ol button {
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: 4px;
+}
+.ox-ol button:hover {
+  background: var(--sel);
+}
+.ox-ol button:last-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ox-ol .ox-ol-f {
+  flex: none;
+  width: 18px;
+  padding: 5px 2px;
+}
+.ox-ol-f .i {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+.ox-ol-f[aria-expanded="true"] .i {
+  transform: rotate(90deg);
+}
+.pdf-lock .pdf-pass {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+#pv-body .note.office .pdf-pass button {
+  margin: 0;
+}
+.pdf-lock .bad {
+  color: var(--err);
+}
+.px {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+  overscroll-behavior: contain;
+}
+.px .pdfViewer {
+  --scale-factor: 1;
+  padding: 12px 0 2px;
+}
+.px .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  direction: ltr;
+  position: relative;
+  overflow: visible;
+  margin: 0 auto 12px;
+  border: 0;
+  background-color: #fff;
+}
+.px .spread {
+  white-space: nowrap;
+  text-align: center;
+}
+.px .spread :is(.page, .dummyPage) {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline: 5px;
+}
+.px .canvasWrapper {
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+.px .canvasWrapper canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  contain: content;
+}
+.px .canvasWrapper .selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgb(0 122 255 / 28%);
+}
+.px .canvasWrapper .selection svg {
+  display: block;
+}
+.px [data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.px [data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.px [data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.px .textLayer {
+  color-scheme: only light;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+  outline: none;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.px .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.px .textLayer > :not(.markedContent),
+.px .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.px .textLayer .markedContent {
+  display: contents;
+}
+.px .textLayer span[role="img"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+.px .textLayer .highlight {
+  margin: -1px;
+  padding: 1px;
+  border-radius: 3px;
+  background-color: rgb(255 214 10 / 45%);
+}
+.px .textLayer .highlight.appended {
+  position: initial;
+}
+.px .textLayer .highlight.selected {
+  background-color: rgb(255 122 0 / 60%);
+}
+.px .textLayer ::selection {
+  color: transparent;
+  background: rgb(0 122 255 / 28%);
+}
+.px .textLayer.selectionRendering ::selection,
+.px .textLayer br::selection {
+  color: transparent;
+  background: transparent;
+}
+.px .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.px .textLayer.selecting .endOfContent {
+  top: 0;
+}
+.px .annotationLayer {
+  color-scheme: only light;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.px .annotationLayer section {
+  position: absolute;
+  text-align: initial;
+  pointer-events: auto;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+}
+.px .annotationLayer :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton) > a {
+  position: absolute;
+  inset: 0;
+  font-size: 1em;
+}
+.px .annotationLayer .linkAnnotation > a:hover {
+  background: rgb(0 122 255 / 14%);
+}
+.px .annotationLayer .textAnnotation img {
+  position: absolute;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+.px .annotationLayer svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+.px .annotationLayer .popupAnnotation {
+  position: absolute;
+  width: max-content;
+  max-width: 45%;
+  height: auto;
+  z-index: 2;
+}
+.px .annotationLayer .popup {
+  padding: 8px 10px;
+  color: #000;
+  background: #fff8d6;
+  border-radius: var(--r-sm);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* A canvas or picture an annotation draws itself in. */
+.px .annotationLayer .annotationContent {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* What gets printed: hidden on screen; when printing, the only thing on the page. */
+#ox-print {
+  display: none;
+}
+@media print {
+  body:has(#ox-print) > :not(#ox-print) {
+    display: none !important;
+  }
+  body:has(#ox-print) {
+    background: #fff;
+    overflow: visible;
+  }
+  #ox-print {
+    display: block;
+    color: #000;
+  }
+  #ox-print .ox-pp {
+    display: block;
+    break-after: page;
+  }
+  .ox-ho {
+    display: grid;
+    gap: 8mm;
+    height: 100vh;
+    break-after: page;
+  }
+  .ox-ho2 {
+    grid-template-rows: 1fr 1fr;
+  }
+  .ox-ho3 {
+    grid-template-rows: repeat(3, 1fr);
+  }
+  .ox-ho6 {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(3, 1fr);
+  }
+  .ox-ho-cell {
+    display: flex;
+    gap: 6mm;
+    min-height: 0;
+  }
+  .ox-ho-cell img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border: 0.5pt solid #999;
+  }
+  .ox-ho3 .ox-ho-cell img {
+    max-width: 55%;
+  }
+  .ox-ho-lines {
+    flex: 1;
+    background: repeating-linear-gradient(to bottom, transparent 0 7.5mm, #bbb 7.5mm calc(7.5mm + 0.5pt));
+  }
+  /* A page of pictures: the sheet less its margins, a hair under so nothing spills to a page of its own. */
+  .ph-page {
+    box-sizing: border-box;
+    height: calc(100vh - 1px);
+    display: grid;
+    gap: 5mm;
+    break-after: page;
+    break-inside: avoid;
+    overflow: hidden;
+  }
+  .ph-page:last-child {
+    break-after: auto;
+  }
+  .ph-page figcaption {
+    padding-top: 1.5mm;
+    font: 9pt sans-serif;
+    color: #000;
+  }
+  .ox-ps {
+    break-after: page;
+  }
+  .ox-ps h4 {
+    margin: 0 0 4mm;
+    font: 600 11pt sans-serif;
+  }
+  .ox-ps table {
+    border-collapse: collapse;
+  }
+  .ox-ps.grid td {
+    outline: 0.5pt solid #d4d4d4;
+  }
 }
 #pv-body img,
 #pv-body video {
@@ -3746,7 +5765,8 @@ body:not(.docwin) #pv-body .ov-grid {
   border-radius: var(--r-sm);
 }
 /* Pan and zoom (zoom.ts): a transform from the top-left corner over the fitted layout. */
-#pv-body.media img {
+.pv-slide.media img,
+.vf-own #pv-body img {
   transform-origin: 0 0;
   user-select: none;
   -webkit-user-drag: none;
@@ -3873,8 +5893,22 @@ dialog {
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
-#ask {
+#ask,
+.ask-pass {
   width: min(360px, 90vw);
+}
+.ask-pass p {
+  margin: 0;
+  color: var(--fg2);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.ask-pass small {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.ask-pass small.bad {
+  color: var(--err);
 }
 .ask-form {
   padding: 16px;
@@ -3943,7 +5977,7 @@ dialog::backdrop {
 }
 .pol-opt:has(input:checked) {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--sel);
 }
 .pol-opt input {
   margin-top: 3px;
@@ -5275,9 +7309,9 @@ dialog::backdrop {
   color: var(--fg2);
 }
 .cmp-tabs button.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--fg);
+  background: var(--sel);
+  color: var(--fg);
 }
 .cmp-tabs em {
   font-style: normal;
@@ -5378,7 +7412,7 @@ dialog::backdrop {
   background: var(--hover);
 }
 #settings .tabs button.on {
-  background: var(--accent-soft);
+  background: var(--sel);
   color: var(--fg);
   font-weight: 600;
 }
@@ -7335,7 +9369,7 @@ button.sy-endpick:hover {
   background: var(--hover);
 }
 .sy-rb-row.on {
-  background: var(--accent-soft);
+  background: var(--sel);
 }
 .sy-rb-row > .i:first-child {
   color: var(--accent);
@@ -7433,7 +9467,7 @@ button.sy-endpick:hover {
 }
 .sy-place.on {
   border-color: var(--accent) !important;
-  background: var(--accent-soft);
+  background: var(--sel);
 }
 .sy-place.on .i {
   color: var(--accent);
@@ -7673,7 +9707,7 @@ button.sy-endpick:hover {
   color: var(--muted);
 }
 .sy-dirbtn[aria-checked="true"] {
-  background: var(--accent-soft);
+  background: var(--sel);
   border-color: var(--accent) !important;
 }
 .sy-dirbtn[aria-checked="true"] .i,
@@ -9098,6 +11132,49 @@ body.col-resizing * {
   font: var(--fs-xs) var(--mono);
 }
 
+#info .inf-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  max-width: 100%;
+}
+#info .inf-app + small {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* Settings → General: file types with an app of their own (opening.ts) */
+.open-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.open-types:not(:empty) {
+  margin-top: 6px;
+}
+.open-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+.open-type .x {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.open-type i {
+  color: var(--muted);
+  font-style: normal;
+}
+
 /* ---------- Menu row, Windows / Linux (design F13, menubar.ts) ---------- */
 body.has-menubar .tl-space {
   width: 0;
@@ -9154,4 +11231,20 @@ body.has-menubar .omni {
   color: var(--accent);
   font: inherit;
   cursor: pointer;
+}
+/* A pane this narrow (both of them in a 500 px window) is its names: sizes are in Get info, views in the View menu and ⌘K. */
+@container (max-width: 330px) {
+  .pane:not(.drives-page) .cols,
+  .pane:not(.drives-page) .row:not(.cell) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cols > [data-sort="size"],
+  .pane:not(.drives-page) .row:not(.cell) .size,
+  .src .fav-btn,
+  .src .vseg {
+    display: none;
+  }
+  .pane:not(.gallery-mode) .list {
+    padding-inline: 4px;
+  }
 }

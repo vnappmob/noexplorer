@@ -192,7 +192,7 @@ export function tabItems(i: number): MenuItem[] {
   const many = tabs.length > 1;
   const items: MenuItem[] = [
     { label: "Duplicate tab", icon: "copy", run: () => openTab(tabs[i].path) },
-    { label: many ? "Move to new window" : "Open in new window", icon: "window", run: () => toWindow(i) },
+    { label: many ? "Move to new window" : "Open in new window", icon: "windowPlus", run: () => toWindow(i) },
   ];
   if (many)
     items.push(

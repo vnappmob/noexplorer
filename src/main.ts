@@ -16,10 +16,11 @@ import { setupSync, openGhost } from "./sync";
 import { renameItem, setupFileOps } from "./fileops";
 import { bindColumns, setPaneSource } from "./columns";
 import { setupExperimental } from "./experimental";
-import { calcSize, canShare, canShareLink, mkdir, openItem, shareItems, shareLink } from "./actions";
+import { calcSize, mkdir, openItem } from "./actions";
 import { applyAppearance, setupSplitter } from "./appearance";
 import { setupDnd, armDrag } from "./dnd";
-import { isOfficeDoc, kindOf } from "./files";
+import { choiceFor, HERE } from "./opening";
+import { editingPhoto } from "./photoedit";
 import { setupMarquee, armBand, onBlank } from "./marquee";
 import { hydrateIcons } from "./icons";
 import { checkInterrupted, setupJobs, watchView } from "./jobs";
@@ -27,7 +28,7 @@ import { setupKeyboard } from "./keyboard";
 import { setupMenubar } from "./menubar";
 import { setupMenu, showMenu } from "./menu";
 import { editPath, setupPalette } from "./palette";
-import { openMenu, setupPopover, type MenuItem } from "./popover";
+import { setupPopover } from "./popover";
 import { requestSizes, setupSizes } from "./sizes";
 import { deviceListed } from "./deviceinfo";
 import { remoteListed } from "./remotesizes";
@@ -38,21 +39,16 @@ import { local, remotes, setActive } from "./panes";
 import { bindTab, refreshTree, setupTabs } from "./tabs";
 import { setupLocalTabs } from "./localtabs";
 import {
-  closePreview,
   openPreview,
   previewStep,
+  inOffice,
+  leavePreview,
   previewTrack,
   pv,
-  pvItem,
   canStep,
-  fitState,
   notePreview,
-  officeZoom,
-  canDocWindow,
-  openDocWindow,
-  syncFull,
-  toggleActual,
-  toggleBar,
+  setupPreview,
+  viewer,
 } from "./preview";
 import {
   bindPickers,
@@ -63,12 +59,14 @@ import {
   selectBucket,
   setupSettings,
 } from "./settings";
+import { offerRecovered } from "./officeedit";
 import { app, exp } from "./state";
 import { maybeWelcome, setupTour } from "./tour";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
 import type { SortBy } from "./types";
-import { $, fail, keys, listenHere, localizeKeys, store, toast, wkey } from "./util";
+import { answerPasswords } from "./archives";
+import { $, fail, keys, listenHere, localizeKeys, store, wkey } from "./util";
 import { invoke } from "./ipc";
 import "./drives"; // the folder tree's ⏏, devices and Add a NAS (treeHooks)
 import { prefetch } from "./listcache";
@@ -102,17 +100,9 @@ async function setupSleep() {
   apply();
 }
 
-// Double-click / Enter on a file: images, videos and PDFs open in the app's preview unless Settings →
-// General → Opening files hands that kind to the default app. Other kinds keep their old way: remote
-// files preview (no download first), local files open in their default app. ⌘O always opens the app.
-// Word, PowerPoint and Excel files open in the preview while Office previews are on (ADR-078).
-paneHooks.openFile = (p, e) => {
-  if (isOfficeDoc(e.name) && exp("office")) return openPreview(p, e);
-  const kind = kindOf(e.name);
-  const inApp = app.settings.general.open_in_app;
-  if (inApp && kind in inApp) return inApp[kind as keyof typeof inApp] ? openPreview(p, e) : openItem(p, e);
-  return p.isRemote ? openPreview(p, e) : openItem(p, e);
-};
+// Double-click / Enter on a file: here, in its default app, or in the one picked for its type
+// (opening.ts). ⌘O always opens an app.
+paneHooks.openFile = (p, e) => (choiceFor(e, p.isRemote) === HERE ? openPreview(p, e) : openItem(p, e));
 paneHooks.openGhost = (_p, e) => openGhost(e);
 treeHooks.selectBucket = selectBucket;
 treeHooks.newBucket = newBucket;
@@ -291,12 +281,14 @@ function bindPane(p: Pane) {
 }
 
 function bindPreview() {
-  $("pv-close").onclick = closePreview;
+  setupPreview();
   bindZoom();
   // A sideways swipe slides through the files with the fingers, as in the gallery (General →
-  // Gestures; track.ts); a mouse drag does too. A zoomed picture pans instead.
+  // Gestures; track.ts); a mouse drag does too. A zoomed picture pans instead, and text, documents and
+  // pictures being edited keep the fingers to themselves.
+  const free = () => !zoomed() && !inOffice() && !editingPhoto() && !viewer().content.text && !viewer().content.zip;
   bindSwipe($("pv-stage"), {
-    on: () => app.settings.general.swipe_files && !zoomed(),
+    on: () => app.settings.general.swipe_viewer && free(),
     can: canStep,
     go: previewStep,
     follow: {
@@ -306,53 +298,16 @@ function bindPreview() {
       commit: (d, v) => previewTrack()?.letGo(d, v),
     },
   });
-  // Not on an Office document's pages: a drag there is for the pages (selecting text, from amba 0.6).
-  bindDrag($("pv-stage"), previewTrack, (t) => !!t.closest("#pv-body") && !t.closest(".ov"));
-  // ⋯: the tools that don't need a button of their own (design ref M4, 2026-12-06).
-  // ⋯: the file's own right-click items that make sense while looking at it (design ref M4, 2026-12-06).
-  $("pv-more").onclick = (ev) => {
-    ev.stopPropagation();
-    const p = pv?.pane;
-    const e = pvItem();
-    if (!p || !e) return;
-    const { canFit, actual } = fitState();
-    const items: MenuItem[] = [];
-    if (canFit)
-      items.push({
-        label: actual ? "Fit to window" : "Actual size",
-        sub: "Z",
-        icon: actual ? "zoomOut" : "zoomIn",
-        run: toggleActual,
-      });
-    if (canDocWindow(e))
-      items.push({ label: "Open in new window", sub: "⇧↵", icon: "window", run: () => openDocWindow(p, e) });
-    items.push({ label: "Open with default app", icon: "external", run: () => openItem(p, e) });
-    if (!p.isRemote)
-      items.push({
-        label: "Show in Finder / Explorer",
-        icon: "search",
-        run: () => invoke("reveal", { path: e.key }).catch(fail),
-      });
-    items.push({ sep: true });
-    if (canShare()) items.push({ label: "Share…", icon: "share", run: () => shareItems(p, [e]) });
-    if (canShareLink(p)) items.push({ label: "Share link…", icon: "link", run: () => shareLink(p, e) });
-    items.push({
-      label: "Copy path",
-      icon: "copy",
-      run: () => navigator.clipboard.writeText(p.isRemote ? `${p.bucket}/${e.key}` : e.key).then(() => toast("Copied")),
-    });
-    openMenu($("pv-more"), items);
-  };
-  $("pv-zin").onclick = () => officeZoom(1);
-  $("pv-zout").onclick = () => officeZoom(-1);
-  $("pv-fit").onclick = () => officeZoom(0);
-  $("pv-prev").onclick = () => previewStep(-1);
-  $("pv-next").onclick = () => previewStep(1);
-  // The window's close button closes the preview while it's open (lib.rs). A reload starts with none open.
-  void listenHere("close-preview", () => pv && closePreview());
+  // Neither on an Office document (`inOffice`): there they scroll and select.
+  bindDrag(
+    $("pv-stage"),
+    () => (free() ? previewTrack() : null),
+    (t) => !!t.closest("#pv-body") && !t.closest("button, input"),
+  );
+  // The window's close button closes the file while one is open (lib.rs). A reload starts with none open.
+  answerPasswords();
+  void listenHere("close-preview", () => void (pv && leavePreview()));
   notePreview(false);
-  $("pv-hide").onclick = $("pv-show").onclick = toggleBar;
-  window.addEventListener("resize", () => void syncFull());
 }
 
 /** The first listings are done: from now on focusing the window re-lists the local folder. */
@@ -409,6 +364,7 @@ async function main() {
   if (isMain) {
     setupUpdater();
     checkInterrupted();
+    if (exp("office")) void offerRecovered();
   }
   local.list.focus();
   mark("boot", { ms: performance.now() });

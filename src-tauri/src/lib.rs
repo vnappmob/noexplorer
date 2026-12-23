@@ -32,6 +32,9 @@ mod diag;
 mod dragout;
 mod fileops;
 mod framerate;
+// HEIC through Windows' or Linux's own decoder; macOS has ImageIO.
+#[cfg(all(not(target_os = "macos"), not(feature = "bundled-hevc")))]
+mod heicsys;
 mod iphone;
 mod iphone_backup;
 mod jobs;
@@ -40,12 +43,21 @@ mod local;
 mod media;
 mod oauth;
 mod office;
+mod officecells;
+mod officeedit;
+mod officeformula;
+mod officesheet;
+mod officetext;
 mod onedrive;
 mod openwith;
+mod passwords;
 mod perf;
+mod photoedit;
+mod pictures;
 mod provider;
 mod proxy;
 mod push;
+mod rar;
 mod remote;
 mod resume;
 mod s3;
@@ -59,12 +71,14 @@ mod speedtest;
 mod state;
 mod stream;
 mod sync;
+mod textedit;
 mod thumbs;
 mod tls;
 mod transfer;
 mod trash;
 mod tray;
 mod util;
+mod viewer;
 mod webdav;
 mod windows;
 mod winstate;
@@ -128,6 +142,7 @@ pub fn run() {
             resume::init(app.handle());
             thumbs::init(app.handle());
             iphone_backup::init(app.handle());
+            officeedit::init(app.handle());
             diag::init(app.handle());
             perf::init(app.handle());
             let g = &settings.general;
@@ -211,6 +226,7 @@ pub fn run() {
             dragout::share_local,
             windows::restore_windows,
             windows::set_title,
+            windows::print_window,
             windows::window_at,
             windows::xdrag,
             config::test_profile,
@@ -226,10 +242,14 @@ pub fn run() {
             remote::remote_size,
             remote::presign,
             remote::media_url,
+            viewer::text_part,
+            viewer::archive_list,
+            viewer::viewer_cancel,
             archive::compress_local,
             archive::extract_local,
             archive::compress_remote,
             archive::extract_remote,
+            passwords::archive_password,
             sync::sync_pairs,
             sync::sync_save,
             sync::sync_remove,
@@ -296,6 +316,7 @@ pub fn run() {
             clipboard::clip_files_get,
             openwith::local_info,
             openwith::open_with_apps,
+            openwith::open_with_apps_for,
             openwith::open_with,
             appmenu::set_app_menu,
             local::read_local_text,
@@ -318,7 +339,39 @@ pub fn run() {
             office::office_drawings,
             office::office_tile,
             office::office_find,
+            office::office_find_all,
+            office::office_stats,
+            office::office_notes,
+            office::office_sheet_pages,
             office::office_close,
+            officeedit::office_edit_start,
+            officeedit::office_edit_act,
+            officeedit::office_edit_apply,
+            officeedit::office_edit_block,
+            officeedit::office_edit_cell,
+            officeedit::office_edit_filters,
+            officeedit::office_edit_places,
+            officeedit::office_edit_read,
+            officeedit::office_edit_text,
+            officeedit::office_edit_undo,
+            officeedit::office_edit_check,
+            officeedit::office_edit_save,
+            officeedit::office_edit_save_copy,
+            officeedit::office_edit_discard,
+            officeedit::office_recovered,
+            officeedit::office_recover,
+            officeedit::office_recover_drop,
+            officeedit::office_versions,
+            officeedit::office_version_copy,
+            textedit::text_edit_open,
+            textedit::text_edit_check,
+            textedit::text_edit_save,
+            textedit::text_edit_copy,
+            textedit::text_edit_draft,
+            textedit::text_edit_end,
+            photoedit::photo_info,
+            photoedit::photo_check,
+            photoedit::photo_save,
             thumbs::clear_thumb_cache,
             search::search_local,
             search::search_remote,

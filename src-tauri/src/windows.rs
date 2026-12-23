@@ -59,6 +59,15 @@ static DOCS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec
 /// A document window closed: its file can open a new one.
 pub fn doc_closed(label: &str) {
     DOCS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(l, _)| l != label);
+    crate::officeedit::window_gone(label);
+}
+
+/// A document window went on with another file (Save a copy).
+pub fn doc_moved(label: &str, account: &str, container: &str, key: &str) {
+    let mut docs = DOCS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(d) = docs.iter_mut().find(|(l, _)| l == label) {
+        d.1 = format!("{account}\n{container}\n{key}");
+    }
 }
 
 /// Opens an Office document in a window of its own (docwin.ts), or brings forward the one that
@@ -199,7 +208,7 @@ fn open(
     let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
         .title("NoExplorer")
         .inner_size(1320.0, 820.0)
-        .min_inner_size(820.0, 480.0)
+        .min_inner_size(500.0, 480.0)
         .initialization_script(init_script(init.as_deref()))
         // A restored window is put in place while hidden, then shown (winstate::restore).
         .visible(!restoring);
@@ -249,6 +258,13 @@ fn open(
 pub async fn set_title(app: AppHandle, window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
     crate::tray::titles_changed(&app);
+}
+
+/// The system's print dialog for this window's page (an Office document's pages, officeui.ts).
+/// `window.print()` does nothing in WKWebView, so it goes through the webview's own printing.
+#[tauri::command]
+pub fn print_window(window: WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
 }
 
 /// Open windows for the tray, `main` first: (label, title).

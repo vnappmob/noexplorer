@@ -30,6 +30,9 @@ pub struct MenuEntry {
     system: Option<String>,
     #[serde(default)]
     sep: bool,
+    /// A menu of its own (Open with ▸).
+    #[serde(default)]
+    items: Option<Vec<MenuEntry>>,
 }
 
 fn yes() -> bool {
@@ -82,44 +85,58 @@ pub fn on_event(app: &tauri::AppHandle, id: &str) {
 
 #[cfg(target_os = "macos")]
 fn build(app: &tauri::AppHandle, menus: &[MenuDef]) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-    let menu = Menu::new(app)?;
+    let menu = tauri::menu::Menu::new(app)?;
     for m in menus {
-        let sub = Submenu::new(app, &m.title, true)?;
-        for e in &m.items {
-            if e.sep {
-                sub.append(&PredefinedMenuItem::separator(app)?)?;
-                continue;
-            }
-            if let Some(s) = &e.system {
-                let label = Some(e.label.as_str()).filter(|l| !l.is_empty());
-                let item = match s.as_str() {
-                    "services" => PredefinedMenuItem::services(app, label)?,
-                    "hide" => PredefinedMenuItem::hide(app, label)?,
-                    "hide_others" => PredefinedMenuItem::hide_others(app, label)?,
-                    "show_all" => PredefinedMenuItem::show_all(app, label)?,
-                    "quit" => PredefinedMenuItem::quit(app, label)?,
-                    "minimize" => PredefinedMenuItem::minimize(app, label)?,
-                    "zoom" => PredefinedMenuItem::maximize(app, label)?,
-                    "fullscreen" => PredefinedMenuItem::fullscreen(app, label)?,
-                    "cut" => PredefinedMenuItem::cut(app, label)?,
-                    "copy" => PredefinedMenuItem::copy(app, label)?,
-                    "paste" => PredefinedMenuItem::paste(app, label)?,
-                    "select_all" => PredefinedMenuItem::select_all(app, label)?,
-                    "close_window" => PredefinedMenuItem::close_window(app, label)?,
-                    _ => continue,
-                };
-                sub.append(&item)?;
-                continue;
-            }
-            let Some(id) = &e.id else { continue };
-            let id = format!("m:{id}");
-            match e.checked {
-                Some(c) => sub.append(&CheckMenuItem::with_id(app, id, &e.label, e.enabled, c, e.accel.as_deref())?)?,
-                None => sub.append(&MenuItem::with_id(app, id, &e.label, e.enabled, e.accel.as_deref())?)?,
-            }
-        }
-        menu.append(&sub)?;
+        menu.append(&submenu(app, &m.title, true, &m.items)?)?;
     }
     Ok(menu)
+}
+
+#[cfg(target_os = "macos")]
+fn submenu(
+    app: &tauri::AppHandle,
+    title: &str,
+    enabled: bool,
+    items: &[MenuEntry],
+) -> tauri::Result<tauri::menu::Submenu<tauri::Wry>> {
+    use tauri::menu::{CheckMenuItem, MenuItem, PredefinedMenuItem, Submenu};
+    let sub = Submenu::new(app, title, enabled)?;
+    for e in items {
+        if e.sep {
+            sub.append(&PredefinedMenuItem::separator(app)?)?;
+            continue;
+        }
+        if let Some(s) = &e.system {
+            let label = Some(e.label.as_str()).filter(|l| !l.is_empty());
+            let item = match s.as_str() {
+                "services" => PredefinedMenuItem::services(app, label)?,
+                "hide" => PredefinedMenuItem::hide(app, label)?,
+                "hide_others" => PredefinedMenuItem::hide_others(app, label)?,
+                "show_all" => PredefinedMenuItem::show_all(app, label)?,
+                "quit" => PredefinedMenuItem::quit(app, label)?,
+                "minimize" => PredefinedMenuItem::minimize(app, label)?,
+                "zoom" => PredefinedMenuItem::maximize(app, label)?,
+                "fullscreen" => PredefinedMenuItem::fullscreen(app, label)?,
+                "cut" => PredefinedMenuItem::cut(app, label)?,
+                "copy" => PredefinedMenuItem::copy(app, label)?,
+                "paste" => PredefinedMenuItem::paste(app, label)?,
+                "select_all" => PredefinedMenuItem::select_all(app, label)?,
+                "close_window" => PredefinedMenuItem::close_window(app, label)?,
+                _ => continue,
+            };
+            sub.append(&item)?;
+            continue;
+        }
+        if let Some(items) = e.items.as_ref().filter(|i| !i.is_empty()) {
+            sub.append(&submenu(app, &e.label, e.enabled, items)?)?;
+            continue;
+        }
+        let Some(id) = &e.id else { continue };
+        let id = format!("m:{id}");
+        match e.checked {
+            Some(c) => sub.append(&CheckMenuItem::with_id(app, id, &e.label, e.enabled, c, e.accel.as_deref())?)?,
+            None => sub.append(&MenuItem::with_id(app, id, &e.label, e.enabled, e.accel.as_deref())?)?,
+        }
+    }
+    Ok(sub)
 }

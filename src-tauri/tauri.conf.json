@@ -16,7 +16,7 @@
         "title": "NoExplorer",
         "width": 1320,
         "height": 820,
-        "minWidth": 820,
+        "minWidth": 500,
         "minHeight": 480,
         "dragDropEnabled": true,
         "visible": false,
@@ -49,6 +49,11 @@
     "publisher": "VNAppMob",
     "macOS": {
       "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "deb": {
+        "recommends": ["libheif1", "libheif-plugin-libde265"]
+      }
     },
     "createUpdaterArtifacts": true
   },

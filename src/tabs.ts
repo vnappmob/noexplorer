@@ -223,11 +223,15 @@ function onContext(ev: MouseEvent, openPlaces: () => void, openAccounts: (v: Pan
     // One of several views: it moves there and leaves this window (also by dragging its tab out, tearoff.ts).
     items.push({
       label: "Move to new window",
-      icon: "window",
+      icon: "windowPlus",
       run: () => void newWindow({ pane: p, dir: p.cwd }, p.kind).then(() => closeView(p)),
     });
   else if (p.bucket)
-    items.push({ label: "Open in new window", icon: "window", run: () => newWindow({ pane: p, dir: p.cwd }, p.kind) });
+    items.push({
+      label: "Open in new window",
+      icon: "windowPlus",
+      run: () => newWindow({ pane: p, dir: p.cwd }, p.kind),
+    });
   items.push({ sep: true });
   items.push(
     p.onRight

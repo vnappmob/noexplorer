@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/viewer.css" />
     <title>NoExplorer</title>
     <script type="module" src="/src/main.ts" defer></script>
   </head>
@@ -294,61 +295,13 @@
 
     <div id="preview" class="modal" hidden>
       <div class="preview-box" role="dialog" aria-modal="true" aria-labelledby="pv-title">
-        <!-- The stage fills the window (the macOS traffic lights float over its top strip, which drags
-             the window). Every control is in the floating bar at the bottom, away from the system's
-             own buttons; H hides it, F goes full screen. -->
-        <div class="pv-drag" data-tauri-drag-region></div>
-        <div id="pv-stage">
-          <div id="pv-body"></div>
-          <button id="pv-prev" class="pv-nav" title="Previous (←)" aria-label="Previous file">
-            <span data-icon="chevLeft"></span>
-          </button>
-          <button id="pv-next" class="pv-nav" title="Next (→)" aria-label="Next file">
-            <span data-icon="chevRight"></span>
-          </button>
-        </div>
-        <div id="pv-bar" role="toolbar" aria-label="Preview">
-          <div class="pv-name">
-            <span id="pv-title"></span>
-            <span id="pv-meta"></span>
+        <!-- The frame (frame.ts, viewer.ts): its two bars go above and below this; the Info column beside
+             the stage. The window's own close button goes back to the files. -->
+        <div class="vf-mid">
+          <div id="pv-stage">
+            <div id="pv-body"></div>
           </div>
-          <span
-            id="pv-simple"
-            class="pv-chip"
-            title="Drawn by NoExplorer, not by Office: fonts and layout can differ"
-            hidden
-            ><span data-icon="info"></span>Simplified preview</span
-          >
-          <!-- An Office document's pages (officeview.ts): where you are, and zoom. -->
-          <span id="pv-office" class="pv-office" hidden>
-            <span class="pv-sep"></span>
-            <span id="pv-pos"></span>
-            <span class="pv-sep"></span>
-            <button id="pv-zout" class="ib" title="Zoom out (⌘−)" aria-label="Zoom out">
-              <span data-icon="zoomOut"></span>
-            </button>
-            <span id="pv-zoomv">100%</span>
-            <button id="pv-zin" class="ib" title="Zoom in (⌘+)" aria-label="Zoom in">
-              <span data-icon="zoomIn"></span>
-            </button>
-            <button id="pv-fit" class="pv-fit" title="Fit width (⌘0)">Fit</button>
-          </span>
-          <span class="pv-sep"></span>
-          <!-- Actual size and Open with default app live in ⋯; real full screen is the window's own green button. -->
-          <button id="pv-more" class="ib" title="More" aria-label="More actions" aria-haspopup="menu">
-            <span data-icon="more"></span>
-          </button>
-          <button id="pv-hide" class="ib" title="Hide the toolbar (F)" aria-label="Hide the toolbar">
-            <span data-icon="expand"></span>
-          </button>
-          <span class="pv-sep"></span>
-          <button id="pv-close" class="ib" title="Close (Esc)" aria-label="Close preview">
-            <span data-icon="x"></span>
-          </button>
         </div>
-        <button id="pv-show" title="Show the toolbar (F)" aria-label="Show the toolbar" hidden>
-          <span data-icon="shrink"></span>
-        </button>
       </div>
     </div>
 
@@ -559,28 +512,49 @@
                 ><input type="checkbox" class="switch" name="jump_recent"
               /></label>
             </div>
-            <h4 class="set-h">Opening files</h4>
+            <h4 class="set-h">Open in NoExplorer</h4>
             <div class="set-card">
               <label class="set-row"
                 ><span
-                  ><b>Open images in NoExplorer</b
+                  ><b>Pictures</b
                   ><small
-                    >Double-click or ↵ shows them in the app’s preview. Off: your default app opens them.</small
+                    >Off: a double-click or ↵ opens them in your default app. The same goes for the kinds below.</small
                   ></span
                 ><input type="checkbox" class="switch" name="open_image"
               /></label>
               <label class="set-row"
-                ><span
-                  ><b>Open videos in NoExplorer</b
-                  ><small>Plays them in the preview, remote ones streamed without downloading first.</small></span
+                ><span><b>Videos</b><small>Remote ones are streamed, without downloading first.</small></span
                 ><input type="checkbox" class="switch" name="open_video"
               /></label>
               <label class="set-row"
-                ><span
-                  ><b>Open PDFs in NoExplorer</b
-                  ><small>Reads them in the preview. ⌘O always opens the default app.</small></span
+                ><span><b>Music and audio</b></span
+                ><input type="checkbox" class="switch" name="open_audio"
+              /></label>
+              <label class="set-row"
+                ><span><b>PDFs</b></span
                 ><input type="checkbox" class="switch" name="open_pdf"
               /></label>
+              <label class="set-row"
+                ><span><b>Text, code and Markdown</b><small>Web pages (.html) still open in your browser.</small></span
+                ><input type="checkbox" class="switch" name="open_text"
+              /></label>
+              <label class="set-row"
+                ><span><b>Archives</b><small>Lists what’s inside, with Extract here.</small></span
+                ><input type="checkbox" class="switch" name="open_archive"
+              /></label>
+              <label class="set-row" id="open-office-row" hidden
+                ><span><b>Word, PowerPoint and Excel</b></span
+                ><input type="checkbox" class="switch" name="open_office"
+              /></label>
+              <div class="set-row">
+                <span
+                  ><b>One file type at a time</b
+                  ><small
+                    >Right-click a file → Open with → Always open, or Get info → Opens with. ⌘O always opens an
+                    app.</small
+                  ><span id="open-types" class="open-types"></span
+                ></span>
+              </div>
             </div>
             <h4 class="set-h">Browsing</h4>
             <div class="set-card">
@@ -616,11 +590,12 @@
               /></label>
               <label class="set-row"
                 ><span
-                  ><b>Swipe between files in the preview</b
+                  ><b>Swipe between pictures and videos</b
                   ><small
-                    >Swipe with two fingers to see the previous or next file. Pinch to zoom a picture either way.</small
+                    >With two fingers, while one is open. Documents and text scroll instead. Pinch to zoom a picture
+                    either way.</small
                   ></span
-                ><input type="checkbox" class="switch" name="swipe_files"
+                ><input type="checkbox" class="switch" name="swipe_viewer"
               /></label>
             </div>
             <h4 class="set-h">Transfers</h4>
@@ -718,6 +693,16 @@
               <span class="size-sample">Aa · report-final.pdf</span>
             </div>
           </div>
+          <h4 class="set-h">File icons</h4>
+          <div class="set-card">
+            <div class="set-row">
+              <span class="seg" id="ap-icons">
+                <label><input type="radio" name="file-icons" value="color" />Colored</label>
+                <label><input type="radio" name="file-icons" value="plain" />One color</label>
+              </span>
+              <span class="ft-sample" aria-hidden="true"></span>
+            </div>
+          </div>
           <h4 class="set-h">File sizes</h4>
           <div class="set-card">
             <div class="set-row">
@@ -807,7 +792,7 @@
             <dd>
               Everyone running MinIO, SeaweedFS and other self-hosted storage, and the open-source projects above.
               Third-party licenses are listed in the
-              <a data-url="https://github.com/vnappmob/noexplorer">repository</a>.
+              <a data-url="https://github.com/vnappmob/noexplorer/blob/main/THIRD-PARTY-LICENSES.md">repository</a>.
             </dd>
           </dl>
         </section>

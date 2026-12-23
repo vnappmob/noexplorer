@@ -1,13 +1,14 @@
 //! Zip and unzip (ADR-058): make a `.zip` or `.tar.gz` from files and
-//! folders, and extract `.zip`, `.tar`, `.tar.gz`/`.tgz` and `.7z`.
+//! folders, and extract `.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z` and `.rar` (rar.rs, ADR-086: reading
+//! only, with sets of parts).
 //!
 //! - Nothing is overwritten (ADR-006): a new archive gets a free name (`Archive (1).zip`), and an
 //!   archive is extracted into a new folder. Both are written under a temporary name first and
 //!   renamed when complete, so a cancelled job leaves no half file behind.
 //! - Like Archive Utility, an archive holding a single top item extracts as that item; anything
 //!   else goes into a folder named after the archive.
-//! - Every entry name goes through `safe_rel` (path-traversal guard). Links, devices and
-//!   password-protected entries are skipped or refused, never followed.
+//! - Every entry name goes through `safe_rel` (path-traversal guard). Links and devices
+//!   are skipped, never followed; locked archives ask for their password (passwords.rs).
 //! - Remote items are downloaded to a temp folder, processed there and the result uploaded next
 //!   to them; the temp folder is removed afterwards.
 //! - Work runs as a `Job` ("zip" / "unzip"): progress counts the bytes read, cancel stops between
@@ -19,10 +20,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::jobs::Job;
+use crate::passwords::{self, Ask, Fail, cancelled, fresh, unlock};
 use crate::provider::Remote;
+use crate::rar;
 use crate::state::AppState;
 use crate::transfer::SKIP_NAMES;
 use crate::util::{file_name, job_label, safe_rel};
@@ -30,15 +33,23 @@ use crate::util::{file_name, job_label, safe_rel};
 /// Archive formats this module can extract, by name (lowercase). Mirrors `isArchive` in files.ts.
 pub fn kind_of(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
-    [(".tar.gz", "tgz"), (".tgz", "tgz"), (".tar", "tar"), (".zip", "zip"), (".7z", "7z")]
+    [(".tar.gz", "tgz"), (".tgz", "tgz"), (".tar", "tar"), (".zip", "zip"), (".7z", "7z"), (".rar", "rar")]
         .into_iter()
         .find(|(ext, _)| n.ends_with(ext) && n.len() > ext.len())
         .map(|(_, k)| k)
 }
 
-/// `name` without its archive extension.
+/// `name` without its archive extension ("Trip.part01.rar" is one of the parts of "Trip").
 fn stem_of(name: &str) -> String {
     let n = name.to_lowercase();
+    if let Some(base) = n.strip_suffix(".rar") {
+        let digits = base.len() - base.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let part = &base[..base.len() - digits];
+        let end = if digits > 0 && part.len() > 5 && part.ends_with(".part") { part.len() - 5 } else { base.len() };
+        // Lowercasing can change a name's length: cut from the end, which is ASCII.
+        let cut = name.len() - (n.len() - end);
+        return if end > 0 { name[..cut].to_string() } else { name.to_string() };
+    }
     for ext in [".tar.gz", ".tgz", ".tar", ".zip", ".7z"] {
         if n.ends_with(ext) && n.len() > ext.len() {
             return name[..name.len() - ext.len()].to_string();
@@ -178,12 +189,12 @@ fn zip_time(t: std::time::SystemTime) -> Option<zip::DateTime> {
 }
 
 /// An entry name from an archive, as a safe relative path ("" or ".." only: None).
-fn entry_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn entry_path(name: &str) -> Option<PathBuf> {
     let p = safe_rel(&name.replace('\\', "/"));
     (p.components().next().is_some()).then_some(p)
 }
 
-fn create_file(dest: &Path, rel: &Path) -> io::Result<File> {
+pub(crate) fn create_file(dest: &Path, rel: &Path) -> io::Result<File> {
     let path = dest.join(rel);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -192,51 +203,162 @@ fn create_file(dest: &Path, rel: &Path) -> io::Result<File> {
     File::options().write(true).create_new(true).open(path)
 }
 
+/// Why copying one entry stopped. What can't be read may be a wrong password; what can't be written isn't.
+enum Pour {
+    Read(io::Error),
+    Write(io::Error),
+}
+
+impl Pour {
+    /// As a try's end: `locked` entries leave a doubt about the password.
+    fn fail(self, locked: bool) -> Fail {
+        match self {
+            Pour::Read(_) if locked => Fail::Doubt,
+            Pour::Read(e) | Pour::Write(e) => Fail::Other(e),
+        }
+    }
+}
+
+/// `io::copy` that stops when the job does, and says which side failed.
+fn pour(from: &mut dyn Read, to: &mut dyn Write, job: &Job) -> Result<(), Pour> {
+    let mut buf = vec![0; 64 * 1024];
+    loop {
+        if job.cancelled() {
+            return Err(Pour::Write(cancelled()));
+        }
+        match from.read(&mut buf) {
+            Ok(0) => return Ok(()),
+            Ok(n) => to.write_all(&buf[..n]).map_err(Pour::Write)?,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(Pour::Read(e)),
+        }
+    }
+}
+
+fn zip_fail(e: zip::result::ZipError) -> Fail {
+    use zip::result::ZipError;
+    match e {
+        ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) => Fail::Locked,
+        ZipError::InvalidPassword => Fail::Wrong,
+        e => Fail::Other(io::Error::other(e)),
+    }
+}
+
+/// One try at a zip with one password.
+fn read_zip(archive: &Path, dest: &Path, job: &Job, password: Option<&str>) -> Result<(), Fail> {
+    let mut z = zip::ZipArchive::new(File::open(archive)?).map_err(zip_fail)?;
+    // Entries are locked one by one: ask before work is spent on the ones that aren't.
+    let locked: Vec<bool> =
+        (0..z.len()).map(|i| matches!(z.by_index(i).map_err(zip_fail), Err(Fail::Locked))).collect();
+    if password.is_none() && locked.contains(&true) {
+        return Err(Fail::Locked);
+    }
+    fresh(dest)?;
+    job.bytes_done.store(0, Ordering::Relaxed);
+    job.files_done.store(0, Ordering::Relaxed);
+    job.files_total.store(z.len() as u64, Ordering::Relaxed);
+    for (i, &locked) in locked.iter().enumerate() {
+        if job.cancelled() {
+            return Err(cancelled().into());
+        }
+        let mut f = match password.filter(|_| locked) {
+            Some(p) => z.by_index_decrypt(i, p.as_bytes()),
+            None => z.by_index(i),
+        }
+        .map_err(zip_fail)?;
+        job.bytes_done.fetch_add(f.compressed_size(), Ordering::Relaxed);
+        let Some(rel) = entry_path(f.name()) else { continue };
+        if f.is_dir() {
+            std::fs::create_dir_all(dest.join(&rel))?;
+            continue;
+        }
+        if f.is_symlink() {
+            continue;
+        }
+        match create_file(dest, &rel) {
+            Ok(mut out) => {
+                pour(&mut f, &mut out, job).map_err(|e| e.fail(locked))?;
+                #[cfg(unix)]
+                if let Some(mode) = f.unix_mode() {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = out.set_permissions(std::fs::Permissions::from_mode(mode & 0o755 | 0o600));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+        job.files_done.fetch_add(1, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+/// Opens a 7z. Its list may be locked too; a wrong password then only shows as a list that makes no sense.
+pub(crate) fn seven_open<R: Read + io::Seek>(
+    source: R,
+    password: Option<&str>,
+) -> Result<sevenz_rust2::ArchiveReader<R>, Fail> {
+    use sevenz_rust2::{ArchiveReader, Password};
+    let given = password.map_or_else(Password::empty, Password::new);
+    ArchiveReader::new(source, given).map_err(|e| seven_fail(e, password.is_some()))
+}
+
+/// `locked`: what was being read needs the password, so failing to make sense of it leaves a doubt.
+fn seven_fail(e: sevenz_rust2::Error, locked: bool) -> Fail {
+    use sevenz_rust2::Error as E;
+    match e {
+        E::PasswordRequired => Fail::Locked,
+        E::MaybeBadPassword(_) => Fail::Doubt,
+        E::UnsupportedCompressionMethod(_) | E::Unsupported(_) | E::MaxMemLimited { .. } | E::FileOpen(..) => {
+            Fail::Other(io::Error::other(e.to_string()))
+        }
+        _ if locked => Fail::Doubt,
+        e => Fail::Other(io::Error::other(e.to_string())),
+    }
+}
+
+/// One try at a 7z with one password.
+fn read_seven(archive: &Path, dest: &Path, job: &Job, password: Option<&str>) -> Result<(), Fail> {
+    job.bytes_done.store(0, Ordering::Relaxed);
+    job.files_done.store(0, Ordering::Relaxed);
+    let input = Counted { inner: File::open(archive)?, job };
+    let mut r = seven_open(Seekable(input), password)?;
+    let a = r.archive();
+    let locked = (0..a.files.len()).any(|i| a.is_file_encrypted(i));
+    if locked && password.is_none_or(str::is_empty) {
+        return Err(Fail::Locked);
+    }
+    fresh(dest)?;
+    job.files_total.store(a.files.iter().filter(|f| !f.is_directory).count() as u64, Ordering::Relaxed);
+    let mut failed = None;
+    let r = r.for_each_entries(|e, data| {
+        let Some(rel) = entry_path(e.name()) else { return Ok(true) };
+        let res = if e.is_directory() {
+            std::fs::create_dir_all(dest.join(&rel)).map_err(Fail::from)
+        } else if e.is_anti_item {
+            Ok(())
+        } else {
+            match create_file(dest, &rel) {
+                Ok(mut out) => pour(data, &mut out, job).map_err(|e| e.fail(locked)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+                Err(e) => Err(e.into()),
+            }
+        };
+        job.files_done.fetch_add(1, Ordering::Relaxed);
+        res.map(|()| true).map_err(|e| {
+            failed = Some(e);
+            sevenz_rust2::Error::Other("stopped".into())
+        })
+    });
+    r.map_err(|e| failed.take().unwrap_or_else(|| seven_fail(e, locked)))
+}
+
 /// Extracts `archive` (of `kind`) into the empty folder `dest` (blocking).
-fn read_archive(archive: &Path, kind: &str, dest: &Path, job: &Job) -> io::Result<()> {
+fn read_archive(archive: &Path, kind: &str, dest: &Path, job: &Job, ask: &Ask) -> io::Result<()> {
     let size = archive.metadata()?.len();
     job.bytes_total.store(size, Ordering::Relaxed);
     let skip = |e: &io::Error| e.kind() == io::ErrorKind::AlreadyExists;
     match kind {
-        "zip" => {
-            let mut z = zip::ZipArchive::new(File::open(archive)?).map_err(io::Error::other)?;
-            job.files_total.store(z.len() as u64, Ordering::Relaxed);
-            for i in 0..z.len() {
-                if job.cancelled() {
-                    return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"));
-                }
-                let mut f = match z.by_index(i) {
-                    Ok(f) => f,
-                    Err(zip::result::ZipError::UnsupportedArchive(m)) if m.contains("assword") => {
-                        return Err(io::Error::other("Password-protected archives can't be extracted yet"));
-                    }
-                    Err(e) => return Err(io::Error::other(e)),
-                };
-                job.bytes_done.fetch_add(f.compressed_size(), Ordering::Relaxed);
-                let Some(rel) = entry_path(f.name()) else { continue };
-                if f.is_dir() {
-                    std::fs::create_dir_all(dest.join(&rel))?;
-                    continue;
-                }
-                if f.is_symlink() {
-                    continue;
-                }
-                match create_file(dest, &rel) {
-                    Ok(mut out) => {
-                        io::copy(&mut f, &mut out)?;
-                        #[cfg(unix)]
-                        if let Some(mode) = f.unix_mode() {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = out.set_permissions(std::fs::Permissions::from_mode(mode & 0o755 | 0o600));
-                        }
-                    }
-                    Err(e) if skip(&e) => {}
-                    Err(e) => return Err(e),
-                }
-                job.files_done.fetch_add(1, Ordering::Relaxed);
-            }
-            Ok(())
-        }
+        "zip" => unlock(ask, |p| read_zip(archive, dest, job, p)),
         "tar" | "tgz" => {
             let input = Counted { inner: io::BufReader::new(File::open(archive)?), job };
             let reader: Box<dyn Read> =
@@ -268,47 +390,9 @@ fn read_archive(archive: &Path, kind: &str, dest: &Path, job: &Job) -> io::Resul
             }
             Ok(())
         }
-        "7z" => {
-            let input = Counted { inner: File::open(archive)?, job };
-            let mut r = sevenz_rust2::ArchiveReader::new(Seekable(input), sevenz_rust2::Password::empty())
-                .map_err(seven_err)?;
-            job.files_total
-                .store(r.archive().files.iter().filter(|f| !f.is_directory).count() as u64, Ordering::Relaxed);
-            let mut failed = None;
-            r.for_each_entries(|e, data| {
-                let Some(rel) = entry_path(e.name()) else { return Ok(true) };
-                let res = if e.is_directory() {
-                    std::fs::create_dir_all(dest.join(&rel))
-                } else if e.is_anti_item {
-                    Ok(())
-                } else {
-                    match create_file(dest, &rel) {
-                        Ok(mut out) => io::copy(data, &mut out).map(|_| ()),
-                        Err(e) if skip(&e) => Ok(()),
-                        Err(e) => Err(e),
-                    }
-                };
-                job.files_done.fetch_add(1, Ordering::Relaxed);
-                match res {
-                    Ok(()) => Ok(true),
-                    Err(e) => {
-                        failed = Some(e);
-                        Err(sevenz_rust2::Error::Other("stopped".into()))
-                    }
-                }
-            })
-            .map_err(|e| failed.take().unwrap_or_else(|| seven_err(e)))
-        }
+        "7z" => unlock(ask, |p| read_seven(archive, dest, job, p)),
+        "rar" => rar::extract(archive, dest, job, ask),
         _ => Err(io::Error::other("Not an archive NoExplorer can extract")),
-    }
-}
-
-fn seven_err(e: sevenz_rust2::Error) -> io::Error {
-    let msg = e.to_string();
-    if msg.to_lowercase().contains("password") {
-        io::Error::other("Password-protected archives can't be extracted yet")
-    } else {
-        io::Error::other(msg)
     }
 }
 
@@ -327,14 +411,14 @@ impl io::Seek for Seekable<'_> {
     }
 }
 
-/// Extracts `archive` next to itself. Returns the new file or folder.
-fn extract_beside(archive: &Path, job: &Job) -> io::Result<PathBuf> {
+/// Extracts `archive` next to itself. Returns the new file or folder. `ask` gets its password.
+fn extract_beside(archive: &Path, job: &Job, ask: &Ask) -> io::Result<PathBuf> {
     let name = archive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let kind = kind_of(&name).ok_or_else(|| io::Error::other("Not an archive NoExplorer can extract"))?;
     let parent = archive.parent().ok_or_else(|| io::Error::other("No parent folder"))?;
     let tmp = parent.join(format!(".{}.nxextract-{}", stem_of(&name), uuid::Uuid::new_v4().simple()));
     std::fs::create_dir(&tmp)?;
-    let r = read_archive(archive, kind, &tmp, job).and_then(|()| settle(&tmp, parent, &stem_of(&name)));
+    let r = read_archive(archive, kind, &tmp, job, ask).and_then(|()| settle(&tmp, parent, &stem_of(&name)));
     if r.is_err() {
         let _ = std::fs::remove_dir_all(&tmp); // our own temp folder: nothing of the user's is in it
     }
@@ -413,7 +497,7 @@ pub async fn compress_local(app: AppHandle, paths: Vec<String>, format: String) 
 
 /// Extracts a local archive beside itself.
 #[tauri::command]
-pub async fn extract_local(app: AppHandle, path: String) -> Result<String, String> {
+pub async fn extract_local(app: AppHandle, window: WebviewWindow, path: String) -> Result<String, String> {
     kind_of(&file_name(&path)).ok_or("Not an archive NoExplorer can extract")?;
     let p = PathBuf::from(&path);
     let dir = p.parent().ok_or("No parent folder")?.to_string_lossy().to_string();
@@ -423,7 +507,7 @@ pub async fn extract_local(app: AppHandle, path: String) -> Result<String, Strin
     let id = job.id.clone();
     let j = job.clone();
     job.spawn(app, async move {
-        blocking(&j, "Extract", move |j| extract_beside(&p, j)).await;
+        blocking(&j, "Extract", move |j| extract_beside(&p, j, &passwords::asker(&window, j))).await;
     });
     Ok(id)
 }
@@ -445,6 +529,8 @@ async fn fetch(
 ) -> Result<Vec<PathBuf>, String> {
     let mut files = vec![];
     let mut tops = vec![];
+    // One listing gives the size of every file asked for (a RAR can come in hundreds of parts).
+    let here = if keys.iter().any(|k| !k.ends_with('/')) { remote.list(bucket, prefix).await? } else { vec![] };
     for k in keys {
         let rel = k.strip_prefix(prefix).unwrap_or(k).trim_end_matches('/');
         tops.push(into.join(safe_rel(rel)));
@@ -454,7 +540,7 @@ async fn fetch(
                 files.push((e.key, e.size));
             }
         } else {
-            let size = remote.list(bucket, prefix).await?.into_iter().find(|e| &e.key == k).map_or(0, |e| e.size);
+            let size = here.iter().find(|e| &e.key == k).map_or(0, |e| e.size);
             files.push((k.clone(), size));
         }
     }
@@ -559,13 +645,14 @@ pub async fn compress_remote(
 #[tauri::command]
 pub async fn extract_remote(
     app: AppHandle,
+    window: WebviewWindow,
     state: State<'_, AppState>,
     account: Option<String>,
     bucket: String,
     key: String,
 ) -> Result<String, String> {
     let name = file_name(&key);
-    kind_of(&name).ok_or("Not an archive NoExplorer can extract")?;
+    let kind = kind_of(&name).ok_or("Not an archive NoExplorer can extract")?;
     let prefix = key[..key.len() - name.len()].to_string();
     let remote = state.remote(account.as_deref())?;
     let job = Job::new(&app, "unzip", name.clone(), remote.account(), &bucket, &prefix);
@@ -577,9 +664,18 @@ pub async fn extract_remote(
             Err(e) => return j.fail("Extract", e),
         };
         let r = async {
-            let local = fetch(&remote, &bucket, &prefix, std::slice::from_ref(&key), &tmp, &j).await?.remove(0);
+            // A RAR in parts needs all of them.
+            let keys = if kind == "rar" {
+                let set = rar::set_of(&name, taken_names(&remote, &bucket, &prefix).await?)?;
+                set.iter().map(|n| format!("{prefix}{n}")).collect()
+            } else {
+                vec![key.clone()]
+            };
+            let local = fetch(&remote, &bucket, &prefix, &keys, &tmp, &j).await?.remove(0);
             j.bytes_done.store(0, Ordering::Relaxed);
-            let out = blocking(&j, "Extract", move |j| extract_beside(&local, j)).await.ok_or("")?;
+            let out = blocking(&j, "Extract", move |j| extract_beside(&local, j, &passwords::asker(&window, j)))
+                .await
+                .ok_or("")?;
             let base = out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let taken = taken_names(&remote, &bucket, &prefix).await?;
             let (stem, ext) = match base.rfind('.').filter(|_| out.is_file()) {
@@ -617,6 +713,11 @@ mod tests {
         assert_eq!(kind_of("a.zip"), Some("zip"));
         assert_eq!(kind_of(".zip"), None);
         assert_eq!(stem_of("Photos.tar.gz"), "Photos");
+        assert_eq!(stem_of("Trip.part01.RAR"), "Trip");
+        assert_eq!(stem_of("Trip.rar"), "Trip");
+        assert_eq!(stem_of("İ.part2.rar"), "İ");
+        assert_eq!(stem_of(".part1.rar"), ".part1");
+        assert_eq!(stem_of("part1.rar"), "part1");
         assert_eq!(free_name("A", ".tar.gz", |n| n == "A.tar.gz"), "A (1).tar.gz");
         assert_eq!(archive_base(&["a.txt".into()]), "a.txt");
         assert_eq!(entry_path("../../etc/passwd"), Some(PathBuf::from("etc/passwd")));
@@ -643,13 +744,13 @@ mod tests {
             let again = compress_beside(&[d.join("note.md")], format, &job).unwrap();
             assert!(again.file_name().unwrap().to_string_lossy().starts_with("note.md"));
             // Extract: several top items → a folder named after the archive.
-            let x = extract_beside(&out, &Job::untracked("unzip", "t".into(), "", "", "")).unwrap();
+            let x = extract_beside(&out, &Job::untracked("unzip", "t".into(), "", "", ""), &|_| None).unwrap();
             assert_eq!(x, d.join("Archive"));
             assert_eq!(std::fs::read(x.join("docs/a.txt")).unwrap(), b"hello");
             assert_eq!(std::fs::read(x.join("docs/sub/b.bin")).unwrap().len(), 300_000);
             assert!(!x.join("docs/.DS_Store").exists());
             // One top item → that item, beside the existing one with a free name.
-            let y = extract_beside(&again, &Job::untracked("unzip", "t".into(), "", "", "")).unwrap();
+            let y = extract_beside(&again, &Job::untracked("unzip", "t".into(), "", "", ""), &|_| None).unwrap();
             assert_eq!(y, d.join("note (1).md"));
             assert_eq!(std::fs::read(d.join("note.md")).unwrap(), b"# note");
             assert!(!std::fs::read_dir(&d).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains(".nx")));
@@ -669,7 +770,7 @@ mod tests {
         z.start_file("/abs.txt", o).unwrap();
         z.write_all(b"y").unwrap();
         z.finish().unwrap();
-        let x = extract_beside(&evil, &Job::untracked("unzip", "t".into(), "", "", "")).unwrap();
+        let x = extract_beside(&evil, &Job::untracked("unzip", "t".into(), "", "", ""), &|_| None).unwrap();
         assert_eq!(x, d.join("evil"));
         assert!(x.join("outside.txt").exists() && x.join("abs.txt").exists());
         assert!(!d.parent().unwrap().join("outside.txt").exists());
@@ -684,10 +785,81 @@ mod tests {
         std::fs::write(d.join("src/in/x.txt"), b"seven").unwrap();
         std::fs::write(d.join("src/y.txt"), vec![1u8; 100_000]).unwrap();
         sevenz_rust2::compress_to_path(d.join("src"), d.join("t.7z")).unwrap();
-        let x = extract_beside(&d.join("t.7z"), &Job::untracked("unzip", "t".into(), "", "", "")).unwrap();
+        let x = extract_beside(&d.join("t.7z"), &Job::untracked("unzip", "t".into(), "", "", ""), &|_| None).unwrap();
         assert_eq!(x, d.join("t"));
         assert_eq!(std::fs::read(x.join("in/x.txt")).unwrap(), b"seven");
         assert_eq!(std::fs::read(x.join("y.txt")).unwrap().len(), 100_000);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Every kind of lock: asked once, told when it's wrong, the right bytes at the end and nothing left of
+    /// the tries. The zips come from macOS's own `zip` and `bsdtar`.
+    #[test]
+    fn locked_archives() {
+        use crate::passwords::Try;
+        use std::cell::RefCell;
+        let d = tmpdir();
+        std::fs::create_dir_all(d.join("src/docs")).unwrap();
+        std::fs::write(d.join("src/docs/a.txt"), b"hello hello hello hello hello\n").unwrap();
+        std::fs::write(d.join("src/b.txt"), b"second file, a little longer than the first one\n").unwrap();
+        let mut all: Vec<PathBuf> = vec![];
+        for n in ["zipcrypto.zip", "aes256.zip", "mixed.zip"] {
+            all.push(d.join(n));
+            std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/zip").join(n), d.join(n)).unwrap();
+        }
+        for (n, names) in [("names.7z", true), ("open.7z", false)] {
+            use sevenz_rust2::{ArchiveWriter, encoder_options::AesEncoderOptions, encoder_options::Lzma2Options};
+            all.push(d.join(n));
+            let mut w = ArchiveWriter::create(d.join(n)).unwrap();
+            w.set_content_methods(vec![
+                AesEncoderOptions::new("password".into()).into(),
+                Lzma2Options::default().into(),
+            ]);
+            w.set_encrypt_header(names);
+            w.push_source_path(d.join("src"), |_| true).unwrap();
+            w.finish().unwrap();
+        }
+        for p in all {
+            let tries = RefCell::new(vec![]);
+            let ask = |t: Try| {
+                tries.borrow_mut().push(t);
+                Some(if tries.borrow().len() < 4 { format!("nope{}", tries.borrow().len()) } else { "password".into() })
+            };
+            let x = extract_beside(&p, &Job::untracked("unzip", "t".into(), "", "", ""), &ask).unwrap();
+            assert_eq!(std::fs::read(x.join("docs/a.txt")).unwrap(), b"hello hello hello hello hello\n", "{p:?}");
+            assert_eq!(std::fs::read(x.join("b.txt")).unwrap().len(), 48, "{p:?}");
+            let t = tries.take();
+            assert!(t.len() == 4 && t[0] == Try::First && !t[1..].contains(&Try::First), "{p:?}: {t:?}");
+            std::fs::remove_dir_all(x).unwrap();
+            let e = extract_beside(&p, &Job::untracked("unzip", "t".into(), "", "", ""), &|_| None).unwrap_err();
+            assert_eq!(e.kind(), io::ErrorKind::Interrupted);
+        }
+        assert!(!std::fs::read_dir(&d).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains(".nx")));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Many wrong passwords: never a panic (it would end a release build), never accepted. An old zip lets
+    /// 1 in 256 through its first check, and what comes out has to give it away.
+    #[test]
+    fn wrong_passwords_never_pass() {
+        let d = tmpdir();
+        std::fs::write(d.join("a.txt"), b"seven seven seven").unwrap();
+        sevenz_rust2::compress_to_path_encrypted(d.join("a.txt"), d.join("a.7z"), "password".into()).unwrap();
+        let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/zip/zipcrypto.zip");
+        for (p, kind, n) in [(zip, "zip", 2000), (d.join("a.7z"), "7z", 40)] {
+            let (job, out) = (Job::untracked("unzip", "t".into(), "", "", ""), d.join("out"));
+            std::fs::create_dir(&out).unwrap();
+            let (asked, doubts) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+            let ask = |t| {
+                asked.set(asked.get() + 1);
+                doubts.set(doubts.get() + usize::from(t == crate::passwords::Try::Doubt));
+                (asked.get() <= n).then(|| format!("wrong{}", asked.get()))
+            };
+            assert!(read_archive(&p, kind, &out, &job, &ask).is_err());
+            assert_eq!(asked.get(), n + 1);
+            assert!(doubts.get() > 0);
+            std::fs::remove_dir_all(out).unwrap();
+        }
         std::fs::remove_dir_all(d).unwrap();
     }
 
@@ -724,7 +896,7 @@ mod tests {
         // Extract it again, the way extract_remote does: one top item → "docs (1)".
         let tmp2 = d.join("t2");
         let got = fetch(&remote, "Files", &prefix, &[format!("{prefix}docs.zip")], &tmp2, &job).await.unwrap();
-        let out = extract_beside(&got[0], &job).unwrap();
+        let out = extract_beside(&got[0], &job, &|_| None).unwrap();
         let taken = taken_names(&remote, "Files", &prefix).await.unwrap();
         let free = free_name("docs", "", |n| taken.iter().any(|t| t == n));
         assert_eq!(free, "docs (1)");

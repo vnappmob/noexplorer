@@ -414,6 +414,9 @@ main {
 .block#explorer > h2,
 .block#explorer > .kicker,
 .block#explorer > .sub,
+.block#files > h2,
+.block#files > .kicker,
+.block#files > .sub,
 .steady > h2 {
   text-align: center;
 }

@@ -1,12 +1,13 @@
 ---
 // Home page (SEO-facing). The message: a fast, steady file explorer, an alternative to Finder and
-// File Explorer, with your cloud storage and folder sync built in. Explorer first, then the cloud, then sync.
+// File Explorer, that opens and edits files itself, with your cloud storage and folder sync built in.
+// Explorer first, then the viewer, then the cloud, then sync.
 // Screenshots (public/shots/*.jpg, light + dark) are the real UI in the browser mock, rendered by headless
 // Chrome; benchmarks are only numbers we measured. The FAQ text is also the FAQPage JSON-LD: one `faq` array.
 const site = "https://noexplorer.vnappmob.com/";
 const title = "NoExplorer: a fast Finder & File Explorer alternative, with cloud and sync";
 const description =
-  "A free, fast file explorer for Mac, Windows and Linux: tabs, folder tree, live folder sizes, preview and search, with S3, Nextcloud, OneDrive and SFTP built in, and two-way folder sync.";
+  "A free, fast file explorer for Mac, Windows and Linux: tabs, live folder sizes, a viewer for every file and quick edits, with S3, Nextcloud, OneDrive and SFTP built in, and folder sync.";
 
 const shots = [
   {
@@ -15,6 +16,20 @@ const shots = [
     title: "This computer and your cloud, side by side",
     text: "Tabs for your folders on the left, any storage on the right. Drag to copy; the ring in the middle shows progress.",
     alt: "NoExplorer with tabs for this computer on the left and a Nextcloud folder on the right, an upload running",
+  },
+  {
+    id: "viewer",
+    tab: "Viewer",
+    title: "Open the file right here",
+    text: "Pictures, video, PDFs, Markdown, code, archives, and Office files (experimental), from your disk or a server.",
+    alt: "A budget workbook open in NoExplorer, with a table, a chart, sheet tabs and the selected cell's formula",
+  },
+  {
+    id: "edit",
+    tab: "Editing",
+    title: "Fix it without another app",
+    text: "Text and Markdown with the page beside its source; crop, turn and recolor pictures. The old file is always kept.",
+    alt: "A Markdown file being edited: the source on the left, the finished page on the right",
   },
   {
     id: "explorer",
@@ -56,7 +71,15 @@ const shots = [
 const faq: [string, string][] = [
   [
     "Can I use NoExplorer instead of Finder or File Explorer?",
-    "For everyday file work, yes: tabs and windows, a folder tree, folder sizes that stay up to date, a preview for every file, search below any folder, rename, move, duplicate with undo, zip and unzip, favorites and Move to Trash, all from the keyboard too. It runs alongside Finder or File Explorer, so you can switch at your own pace. NoExplorer is an independent project, not affiliated with Apple or Microsoft.",
+    "For everyday file work, yes: tabs and windows, a folder tree, folder sizes that stay up to date, a viewer for pictures, video, PDFs, text and archives, search below any folder, rename, move, duplicate with undo, zip and unzip, favorites and Move to Trash, all from the keyboard too. It runs alongside Finder or File Explorer, so you can switch at your own pace. NoExplorer is an independent project, not affiliated with Apple or Microsoft.",
+  ],
+  [
+    "Which files can it open without another app?",
+    "Pictures (JPEG, PNG, WebP, AVIF, TIFF, the preview inside camera RAW files, and HEIC with your system's decoder), video and audio your system can play, PDFs, text, code, Markdown and what's inside .zip, .7z, .rar and .tar archives. Word, Excel and PowerPoint files open once you turn on Office previews in Settings → Experimental. Any kind or file type can go to another app instead.",
+  ],
+  [
+    "Can I edit files in it?",
+    "Yes, for quick fixes: crop, turn, straighten, resize and recolor pictures, and edit text and Markdown files, on your computer or on a server. Editing Word, Excel and PowerPoint files is experimental and off until you turn it on. Nothing is written until you save, and the old file is always kept.",
   ],
   [
     "Is NoExplorer free?",
@@ -76,7 +99,7 @@ const faq: [string, string][] = [
   ],
   [
     "Can NoExplorer delete or overwrite my files?",
-    "Not on your computer. Downloads never overwrite (a second copy becomes name (1).ext), and removing local files only moves them to the Trash or Recycle Bin. Deleting files on a server always asks first.",
+    "Only when you ask for it. Downloads never overwrite on their own, and removing local files moves them to the Trash or Recycle Bin. Delete Immediately asks first, and saving a file you edited always keeps the old one. Deleting files on a server always asks first.",
   ],
   [
     "Where are my keys and passwords stored?",
@@ -106,7 +129,9 @@ const ld = {
       featureList: [
         "File explorer with tabs, windows and a folder tree",
         "Live folder sizes, faster than ncdu",
-        "Preview, search, rename, move, duplicate with undo, zip and unzip",
+        "Viewer for pictures, video, audio, PDF, text, Markdown, code and zip, 7z, rar and tar archives",
+        "Edit pictures, text and Markdown files; print",
+        "Search, rename, move, duplicate with undo, zip and unzip",
         "Remote file browser for S3, MinIO, R2, B2, Wasabi, Google Cloud Storage, Azure Blob, Nextcloud, WebDAV, OneDrive and SFTP",
         "Drag and drop uploads and downloads, multipart and resumable, cloud to cloud copies",
         "Two-way and one-way folder sync with 30-day versions",
@@ -147,7 +172,7 @@ const ld = {
     <meta name="twitter:description" content={description} />
     <meta
       name="keywords"
-      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer alternative, dual-pane file manager, tabs, folder size, disk usage, S3 client, S3 browser, MinIO client, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
+      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer alternative, dual-pane file manager, file viewer, PDF viewer, Markdown editor, RAR extractor, HEIC viewer, tabs, folder size, disk usage, S3 client, S3 browser, MinIO client, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
     />
     <link rel="alternate" type="application/atom+xml" title="NoExplorer releases" href="https://github.com/vnappmob/noexplorer/releases.atom" />
     <link rel="preload" as="image" href="/shots/main.jpg" media="(prefers-color-scheme: light)" />
@@ -165,6 +190,7 @@ const ld = {
       <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />NoExplorer</a>
       <nav>
         <a href="#explorer" class="sec">Explorer</a>
+        <a href="#files" class="sec">Files</a>
         <a href="#cloud" class="sec">Cloud</a>
         <a href="#sync" class="sec">Sync</a>
         <a href="/docs/">Docs</a>
@@ -179,8 +205,8 @@ const ld = {
         </a>
         <h1>The file explorer you'll<br /><span>want to keep open.</span></h1>
         <p class="lead">
-          A fast, steady alternative to <b>Finder and File Explorer</b>: tabs, a folder tree, live folder sizes, a
-          full-window preview and instant search. Your <b>S3, Nextcloud, OneDrive and SFTP</b> storage opens right beside it, and
+          A fast, steady alternative to <b>Finder and File Explorer</b>: tabs, a folder tree, live folder sizes and
+          instant search. It opens your <b>pictures, PDFs, Markdown and archives</b> in the same window. Your <b>S3, Nextcloud, OneDrive and SFTP</b> storage opens right beside it, and
           folders stay in sync.
         </p>
         <div class="cta">
@@ -259,7 +285,7 @@ const ld = {
             <a href="/docs/#4-the-window"><i aria-hidden="true">🌳</i><b>Folder tree</b><span>Expand a side to the whole window with a resizable tree on its edge.</span></a>
           </li>
           <li>
-            <a href="/docs/tools/#preview"><i aria-hidden="true">👀</i><b>Preview</b><span>Space previews pictures, video, audio, PDF and text, full window.</span></a>
+            <a href="/docs/tools/#preview"><i aria-hidden="true">👀</i><b>One viewer</b><span>Space or a double-click opens the file in the same window; ‹ › goes to the next one.</span></a>
           </li>
           <li>
             <a href="/docs/tools/#search"><i aria-hidden="true">🔎</i><b>Search below any folder</b><span>Words, wildcards and <code>ext:pdf</code>; results stream in, ~5× faster than <code>find</code>.</span></a>
@@ -268,13 +294,42 @@ const ld = {
             <a href="/docs/tools/"><i aria-hidden="true">✏️</i><b>Rename, move, undo</b><span>F2, drag onto a folder, duplicate; ⌘Z undoes the last one. Nothing is overwritten.</span></a>
           </li>
           <li>
-            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">🗜️</i><b>Zip &amp; unzip</b><span>Compress to .zip or .tar.gz, extract zip, tar and 7z.</span></a>
+            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">🗜️</i><b>Zip &amp; unzip</b><span>Compress to .zip or .tar.gz, extract zip, rar, tar and 7z.</span></a>
           </li>
           <li>
-            <a href="/docs/tools/#grid-view"><i aria-hidden="true">🖼️</i><b>Grid &amp; favorites</b><span>Thumbnails of photos and videos; star the folders you use most.</span></a>
+            <a href="/docs/tools/#grid-and-gallery-views"><i aria-hidden="true">🖼️</i><b>Grid &amp; favorites</b><span>Thumbnails of photos and videos, icons in color by type; star the folders you use most.</span></a>
           </li>
           <li>
             <a href="/docs/shortcuts/"><i aria-hidden="true">⌨️</i><b>Keyboard first</b><span>⌘K for everything, ⌃Tab between tabs, Space to preview, F2 to rename.</span></a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="block" id="files" aria-labelledby="files-title">
+        <p class="kicker">Your files</p>
+        <h2 id="files-title">Open it, fix it, move on</h2>
+        <p class="sub">
+          Most of the time you only want to look, or change one thing. NoExplorer does both, for files on this computer and
+          on your servers. Prefer another app? Choose it for any file type.
+        </p>
+        <ul class="features">
+          <li>
+            <a href="/docs/tools/#preview"><i aria-hidden="true">🏞️</i><b>Pictures</b><span>JPEG, PNG, WebP, AVIF, TIFF, RAW previews, and HEIC with your system's decoder.</span></a>
+          </li>
+          <li>
+            <a href="/docs/tools/#edit-pictures"><i aria-hidden="true">✂️</i><b>Edit pictures</b><span>Crop, turn, straighten, resize, light and color. Saved as a new picture unless you say otherwise.</span></a>
+          </li>
+          <li>
+            <a href="/docs/tools/#pdfs"><i aria-hidden="true">📕</i><b>PDFs</b><span>Pages and outline on the side, find with a count, select, copy and print.</span></a>
+          </li>
+          <li>
+            <a href="/docs/tools/#edit-text-and-markdown"><i aria-hidden="true">📝</i><b>Text &amp; Markdown</b><span>Edit with undo, find and replace; a Markdown page beside its source, code in color.</span></a>
+          </li>
+          <li>
+            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">📦</i><b>Archives</b><span>Look inside .zip, .7z, .rar and .tar, with a password too, then extract here.</span></a>
+          </li>
+          <li>
+            <a href="/docs/experimental/#office-previews"><i aria-hidden="true">📊</i><b>Office files <small class="beta">experimental</small></b><span>Read Word, Excel and PowerPoint with filters, find and slide shows; try editing them.</span></a>
           </li>
         </ul>
       </section>
@@ -322,7 +377,7 @@ const ld = {
       <section class="block steady" aria-labelledby="steady-title">
         <h2 id="steady-title">Steady by design</h2>
         <ul class="points">
-          <li><b>Never loses a file.</b> Downloads never overwrite, partial files never look complete, and deleting on this computer only moves to the Trash.</li>
+          <li><b>Never loses a file.</b> Downloads never overwrite, partial files never look complete, deleting moves to the Trash, and saving over a file keeps the old one.</li>
           <li><b>Smooth in huge folders.</b> Lists draw only the rows on screen, and scans run at low priority so the rest of your computer stays quick.</li>
           <li><b>Quiet in the background.</b> Hidden in the menu bar or tray, nothing ticks: almost no energy while transfers and sync wait.</li>
           <li><b>Picks up where it stopped.</b> Failed files retry, and transfers cut short by a crash or a restart continue at the next launch.</li>
@@ -336,7 +391,7 @@ const ld = {
           <p class="kicker">Your storage</p>
           <h2 id="cloud-title">Your cloud, in the same window</h2>
           <p>
-            Open any storage on the right and work with it like a local folder: browse, preview without downloading, drag
+            Open any storage on the right and work with it like a local folder: browse, open files where they are, drag
             to upload or download, copy between up to three accounts. Big files go up in parallel parts and resume after a
             restart.
           </p>
@@ -420,7 +475,7 @@ const ld = {
       </p>
       <p class="muted">MIT License · Made by Kris Luu at <a href="https://github.com/vnappmob">VNAppMob</a></p>
       <p class="muted tm">
-        Finder, macOS, iPhone and iPad are trademarks of Apple Inc. Windows, File Explorer, OneDrive and Azure are
+        Finder, macOS, iPhone and iPad are trademarks of Apple Inc. Windows, File Explorer, OneDrive, Azure, Word, Excel and PowerPoint are
         trademarks of Microsoft. Other names belong to their owners. NoExplorer isn't affiliated with or endorsed by
         any of them. <a href="/docs/trademarks/">Trademarks</a>
       </p>

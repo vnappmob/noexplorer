@@ -5,7 +5,7 @@ import { applyColumns, colPrefs, shownCols, splitExt, type ColKey } from "./colu
 import { invoke } from "./ipc";
 import { mark, watchScroll } from "./perf";
 import { cachedOrDisk, list as listRemote, prefetch, sigOf } from "./listcache";
-import { driveIcon, driveSpace, fileIcon, isMedia, isOfficeDoc, placeOf, thumbKind } from "./files";
+import { driveIcon, driveSpace, fileIconHtml, isMedia, isOfficeDoc, placeOf, thumbKind } from "./files";
 import { closeMenu, isMenuOpenFor, openMenu } from "./popover";
 import { azureEndpoint } from "./providers";
 import { icon } from "./icons";
@@ -854,7 +854,7 @@ export class Pane {
 
   /** A row's icon. Cloud mount points (OneDrive, Google Drive, iCloud Drive…) get a cloud; online-only
    * files and folders keep their own icon with a small cloud: they aren't on this disk yet. */
-  private iconHtml(e: Item, name: string) {
+  private iconHtml(e: Item, svg: string) {
     // A sync pair's top folder, here or on the server, wears its pair's state (sync.ts).
     const sync = e.dir && !e.ghost ? paneHooks.syncBadge(this, e) : "";
     if (e.cloud && e.dir)
@@ -862,7 +862,7 @@ export class Pane {
     const badge =
       sync ||
       (e.online ? `<i class="ico-online" title="Online only: downloads when you open it">${icon("cloud")}</i>` : "");
-    return `<span class="ico${e.dir ? " dir" : ""}${e.online ? " online" : ""}${sync ? " synced" : ""}">${icon(name)}${badge}</span>`;
+    return `<span class="ico${e.dir ? " dir" : ""}${e.online ? " online" : ""}${sync ? " synced" : ""}">${svg}${badge}</span>`;
   }
 
   private rowHtml(i: number) {
@@ -872,7 +872,7 @@ export class Pane {
     if (d) {
       const u = d.total > 0 ? Math.max(0, d.total - d.available) / d.total : 0;
       return `<div class="row${this.selected.has(e.key) ? " sel" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}" data-dir="${esc(e.key)}" title="${esc(d.path)}">
-      <span class="name">${this.iconHtml(e, driveIcon(d))}<span>${esc(e.name)}</span></span>
+      <span class="name">${this.iconHtml(e, icon(driveIcon(d)))}<span>${esc(e.name)}</span></span>
       <span class="space"><span class="drive-meter${u > 0.8 ? " full" : ""}"><i style="width:${Math.round(u * 100)}%"></i></span><span>${esc(driveSpace(d, fmtSize))}</span></span>
     </div>`;
     }
@@ -905,7 +905,7 @@ export class Pane {
       size: `<span class="size${e.calc ? " calc" : ""}${e.stale ? " stale" : ""}"${title ? ` title="${esc(title)}"` : ""}>${size}</span>`,
     };
     return `<div class="row${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${cutKeys.has(e.key) ? " cut" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${ext ? ` title="${esc(e.name)}"` : ""}>
-      <span class="name">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : fileIcon(e.name))}<span>${esc(stem)}</span>${ext ? `<span class="ext">${esc(ext)}</span>` : ""}${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
+      <span class="name">${this.iconHtml(e, e.dir ? icon(this.dirIcon(e.key)) : fileIconHtml(e.name))}<span>${esc(stem)}</span>${ext ? `<span class="ext">${esc(ext)}</span>` : ""}${e.cloud ? `<span class="cloud-tag">☁ ${esc(e.cloud)}</span>` : ""}${e.where !== undefined ? `<span class="where" title="${esc(e.where)}">${esc(e.where || "·")}</span>` : ""}</span>
       ${shownCols(this)
         .map((k) => cells[k])
         .join("")}
@@ -919,7 +919,7 @@ export class Pane {
     const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"${isOfficeDoc(e.name) ? " data-doc" : ""}` : "";
     const [stem, ext] = colPrefs(this.kind).ext && !this.isGallery ? splitExt(e.name, e.dir) : [e.name, ""];
     return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${cutKeys.has(e.key) ? " cut" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
-      <span class="tile">${this.iconHtml(e, e.dir ? this.dirIcon(e.key) : fileIcon(e.name))}${ext && !this.isGallery ? `<span class="ext">${esc(ext)}</span>` : ""}</span>
+      <span class="tile">${this.iconHtml(e, e.dir ? icon(this.dirIcon(e.key)) : fileIconHtml(e.name))}${ext && !this.isGallery ? `<span class="ext">${esc(ext)}</span>` : ""}</span>
       <span class="cname" title="${esc(e.name)}">${esc(stem)}</span>
       <span class="csize">${e.dir ? (e.calc ? fmtSize(e.size) : "") : fmtSize(e.size)}</span>
     </div>`;

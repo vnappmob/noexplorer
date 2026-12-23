@@ -160,6 +160,39 @@ function setupAsk(title: string, message: string, okLabel: string, cancelLabel: 
   d.returnValue = "";
 }
 
+export type PasswordTry = "first" | "wrong" | "doubt";
+/** The line under a password field. */
+export const passwordNote = (last: PasswordTry) =>
+  last === "first"
+    ? "<small>NoExplorer doesn't save it.</small>"
+    : `<small class="bad" role="alert">${last === "wrong" ? "Wrong password." : "Wrong password, or the archive is damaged."} Try again.</small>`;
+
+/** A locked file's password, in a dialog of its own: the question comes from a job, whenever it gets
+ *  there, and #ask may be open. Null on Cancel. */
+export function askPassword(name: string, last: PasswordTry, okLabel: string): Promise<string | null> {
+  const d = document.createElement("dialog");
+  d.className = "ask-pass";
+  d.innerHTML = `<form method="dialog" class="ask-form"><b>This archive needs a password</b><p>${esc(name)}</p>
+    <input type="password" aria-label="Password" autocomplete="off" spellcheck="false" />
+    ${passwordNote(last)}
+    <div class="buttons"><span class="spacer"></span><button type="button">Cancel</button><button value="ok" class="primary">${esc(okLabel)}</button></div></form>`;
+  const input = d.querySelector("input")!;
+  const ok = d.querySelector<HTMLButtonElement>("button.primary")!;
+  ok.disabled = true;
+  input.addEventListener("input", () => (ok.disabled = !input.value));
+  d.querySelector<HTMLButtonElement>("button[type=button]")!.onclick = () => d.close("cancel");
+  d.addEventListener("keydown", (ev) => ev.stopPropagation());
+  document.body.append(d);
+  d.showModal();
+  input.focus();
+  return new Promise((done) =>
+    d.addEventListener("close", () => {
+      d.remove();
+      done(d.returnValue === "ok" ? input.value : null);
+    }),
+  );
+}
+
 /** One choice from a few (segmented buttons) in the #ask dialog: the picked value, or null on Cancel. */
 export function askChoice(
   message: string,

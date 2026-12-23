@@ -16,7 +16,6 @@
 //! [`WEB_CACHE_MAX`] at launch. Together that's at most ~70 MB on disk.
 
 use std::collections::HashMap;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
@@ -234,6 +233,11 @@ async fn make_new(
         too_big(total, LOCAL_MAX)?;
         b
     } else {
+        let name = key.to_ascii_lowercase();
+        if name.ends_with(".heic") || name.ends_with(".heif") {
+            // Not downloaded for nothing where nothing can read it.
+            tokio::task::spawn_blocking(crate::pictures::heic_ready).await.map_err(|e| e.to_string())??;
+        }
         let _turn = NET.acquire().await.map_err(|e| e.to_string())?;
         let remote = app.state::<AppState>().remote(Some(account))?;
         let (b, total) = remote.read_range(container, key, 0, None, REMOTE_MAX).await?;
@@ -542,28 +546,86 @@ fn make_turned(jpg: &[u8], o: u32) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// The `image` crate's way (Windows, Linux, and what ImageIO refused).
+/// Our own decoders (pictures.rs: Windows, Linux, and what ImageIO refused).
 fn make_portable(src: &[u8]) -> Result<Vec<u8>, String> {
-    use image::{DynamicImage, ImageDecoder, ImageReader};
-    let e = |e: image::ImageError| e.to_string();
-    let mut dec = ImageReader::new(Cursor::new(src))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?
-        .into_decoder()
-        .map_err(e)?;
-    let orientation = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut img = DynamicImage::from_decoder(dec).map_err(e)?;
-    img.apply_orientation(orientation);
-    let t = img.thumbnail(SIZE, SIZE);
-    let mut out = vec![];
-    if t.color().has_alpha() {
-        t.into_rgba8().write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).map_err(e)?;
-    } else {
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY)
-            .encode_image(&t.into_rgb8())
-            .map_err(e)?;
+    crate::pictures::encode(crate::pictures::small(src, SIZE)?, QUALITY)
+}
+
+/// The last full pictures made: the page asks again to print or edit what it shows.
+const FULL_CAP: usize = 64 << 20;
+const FULL_QUALITY: u8 = 92;
+static FULL: LazyLock<Mutex<Lru>> = LazyLock::new(|| Mutex::new(Lru::new(FULL_CAP)));
+
+/// A whole picture as a JPEG (PNG with transparency), upright, for formats the webview may not show
+/// (`nxr://localhost/~img/…`). A camera RAW answers with the biggest preview stored in it.
+pub async fn full(
+    app: &AppHandle,
+    account: &str,
+    container: &str,
+    key: &str,
+    stamp: &str,
+) -> Result<Arc<Vec<u8>>, String> {
+    let t0 = std::time::Instant::now();
+    let id = format!("full-{}", cache_key(account, container, key, stamp));
+    if let Some(b) = FULL.lock().unwrap().get(&id) {
+        return Ok(b);
     }
-    Ok(out)
+    // One maker per picture, as for thumbnails.
+    let gate = MAKING.lock().unwrap().entry(id.clone()).or_default().clone();
+    let _making = gate.lock().await;
+    let r = make_full(app, account, container, key, stamp, &id).await;
+    MAKING.lock().unwrap().remove(&id);
+    if let Ok(b) = &r {
+        crate::perf::span("picture", account, t0, serde_json::json!({ "out": b.len() }));
+    }
+    r
+}
+
+async fn make_full(
+    app: &AppHandle,
+    account: &str,
+    container: &str,
+    key: &str,
+    stamp: &str,
+    id: &str,
+) -> Result<Arc<Vec<u8>>, String> {
+    use crate::pictures::MAX_BYTES;
+    if let Some(b) = FULL.lock().unwrap().get(id) {
+        return Ok(b);
+    }
+    let too_big = || format!("This picture is too big to show here (the limit is {} MB)", MAX_BYTES >> 20);
+    let made = if crate::media::is_raw(key) {
+        let (jpg, o) = crate::media::stored_preview(app, account, container, key).await?;
+        let _cpu = CPU.acquire().await.map_err(|e| e.to_string())?;
+        tokio::task::spawn_blocking(move || crate::pictures::turned(jpg, o, FULL_QUALITY)).await
+    } else {
+        let size = stamp.split('-').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+        if size > MAX_BYTES {
+            return Err(too_big());
+        }
+        let mb = u32::try_from(size.div_ceil(1 << 20)).unwrap_or(ORIGINALS_MB).clamp(1, ORIGINALS_MB);
+        let _memory = ORIGINALS.acquire_many(mb).await.map_err(|e| e.to_string())?;
+        let (src, total) = crate::media::Src::new(app, account, container, key)?.read(0, MAX_BYTES).await?;
+        if total.is_some_and(|t| t > MAX_BYTES) {
+            return Err(too_big());
+        }
+        let _cpu = CPU.acquire().await.map_err(|e| e.to_string())?;
+        tokio::task::spawn_blocking(move || make_whole(&src)).await
+    };
+    let made = made.map_err(|e| e.to_string())??;
+    Ok(FULL.lock().unwrap().put(id.to_owned(), Arc::new(made)))
+}
+
+fn make_whole(src: &[u8]) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::pictures::check_size(src)?;
+        // Never scaled up: this only has to be more than any side within the size limit's reach.
+        if let Some(b) = imageio::make(src, 1 << 20, f64::from(FULL_QUALITY) / 100.0) {
+            return Ok(b);
+        }
+    }
+    crate::pictures::encode(crate::pictures::decode(src)?, FULL_QUALITY)
 }
 
 #[cfg(target_os = "macos")]
@@ -713,6 +775,8 @@ impl Lru {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use super::*;
 
     #[test]
@@ -752,6 +816,37 @@ mod tests {
         rgba.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         assert_eq!(mime(&make(&png).unwrap()), "image/png");
         assert!(make(b"not an image").is_err());
+    }
+
+    #[cfg(feature = "bundled-hevc")]
+    #[test]
+    fn heic_thumbnails_without_imageio() {
+        let t = image::load_from_memory(&make_portable(include_bytes!("../testdata/grid6.heic")).unwrap()).unwrap();
+        assert_eq!(t.height(), SIZE);
+        assert!(t.width() < SIZE);
+    }
+
+    /// The system's way and ours answer the same picture, the same way up.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn whole_pictures_match_imageio() {
+        let same = |src: &[u8]| {
+            let a = image::load_from_memory(&imageio::make(src, 1 << 20, 0.92).unwrap()).unwrap().into_rgb8();
+            assert_eq!(image::load_from_memory(&make_whole(src).unwrap()).unwrap().into_rgb8(), a);
+            let b = crate::pictures::encode(crate::pictures::decode(src).unwrap(), FULL_QUALITY).unwrap();
+            let b = image::load_from_memory(&b).unwrap().into_rgb8();
+            assert_eq!(a.dimensions(), b.dimensions());
+            let off: u64 = a.as_raw().iter().zip(b.as_raw()).map(|(a, b)| u64::from(a.abs_diff(*b))).sum();
+            assert!(off / (a.as_raw().len() as u64) < 4, "differs by {off}");
+        };
+        same(include_bytes!("../testdata/small.avif"));
+        let heic = include_bytes!("../testdata/grid6.heic");
+        #[cfg(feature = "bundled-hevc")]
+        same(heic);
+        // HEIC is ImageIO's alone in the builds we release: whole and small, upright.
+        let whole = image::load_from_memory(&make_whole(heic).unwrap()).unwrap();
+        assert_eq!((whole.width(), whole.height()), (601, 1100));
+        assert_eq!(image::load_from_memory(&make(heic).unwrap()).unwrap().height(), SIZE);
     }
 
     /// Inserts a minimal EXIF APP1 segment with an orientation tag after the JPEG's SOI marker.

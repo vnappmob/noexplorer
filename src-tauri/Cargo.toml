@@ -1,6 +1,6 @@
 [package]
 name = "noexplorer"
-version = "0.5.19"
+version = "0.6.0"
 description = "Dual-pane drag & drop file manager for S3-compatible storage"
 authors = ["Kris Luu <kris.luu@vnappmob.com>"]
 license = "MIT"
@@ -17,6 +17,11 @@ name = "noexplorer_lib"
 # Desktop only: the template's "staticlib"/"cdylib" exist for iOS/Android and made every dev build
 # link two extra libraries (the .a alone was 0.73 GB). ADR-024.
 crate-type = ["rlib"]
+
+[features]
+# Our own HEVC decoder, so HEIC pictures open without the system's. Off in every build we release: HEVC
+# is patented, and heifer leaves licensing to whoever ships it (ADR-084).
+bundled-hevc = ["heifer/heic"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -78,17 +83,28 @@ plist = "1"
 aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
 notify = "8.2.0"
 # Zip / unzip (archive.rs, experimental, ADR-058): tar + gzip are already built for the updater;
-# zip with Deflate only (no bzip2/zstd/AES C code); 7z extraction in pure Rust.
-zip = { version = "4.6", default-features = false, features = ["deflate"] }
+# zip with Deflate only (no bzip2/zstd C code); 7z extraction in pure Rust. AES reads locked ones (ADR-087).
+zip = { version = "4.6", default-features = false, features = ["deflate", "aes-crypto"] }
 tar = "0.4"
 flate2 = "1"
-sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd", "aes256"] }
+# RAR, reading only (rar.rs, ADR-086): pure Rust, Apache-2.0, no UnRAR code. Its "write" feature stays
+# off: NoExplorer never makes RAR files. Pinned: its API changes between minor versions.
+rars = { version = "=0.13.6", default-features = false, features = ["encryption"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Grid thumbnails (thumbs.rs): Tauri already builds `image` (PNG); JPEG/WebP/GIF add small decoders.
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+# TIFF for the viewer (pictures.rs).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff"] }
+# AVIF where the system has no decoder, and what a HEIC file says about itself (pictures.rs): pure Rust,
+# `unsafe` forbidden, no other crates, MIT / Apache-2.0. Decode only. Pinned: a young crate that
+# releases every few days, so an update is measured and fuzzed again first. Never add "heic" here: it's
+# an HEVC decoder, which releases don't carry for its patents (ADR-084, feature `bundled-hevc`).
+heifer = { version = "=1.9.0", default-features = false, features = ["avif"] }
+heifer-isobmff = "=1.9.0"
 kamadak-exif = "0.6.2"
-# No bundled fonts (system fonts, ADR-078). Keep vendor/amba-office-render at the same version.
-amba-office = { version = "0.7.2", default-features = false }
+# No bundled fonts (system fonts, ADR-078); "legacy" reads .doc / .xls / .ppt / .xlsb (md-5 and
+# sha1 for their encryption headers, already in the tree). Keep amba-office-render (npm) paired.
+amba-office = { version = "0.9.0", default-features = false, features = ["legacy"] }
 
 
 [target.'cfg(unix)'.dependencies]
@@ -115,6 +131,10 @@ dispatch2 = { version = "0.3", default-features = false, features = ["std"] }
 # Trackpad scroll phases for the gallery's swipe (scrollphase.rs): an NSEvent monitor takes a block.
 # Already in the tree via objc2-app-kit.
 block2 = { version = "0.6", default-features = false, features = ["std"] }
+
+[target.'cfg(windows)'.dependencies]
+# HEIC through the system's imaging component (heicsys.rs); already in the tree via Tauri, one more part.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 
 # Dev/test builds: line tables for our code (backtraces keep file:line), no debug info for
 # dependencies. No split-debuginfo setting: macOS already defaults to "unpacked", and "unpacked"
@@ -155,4 +175,4 @@ strip = true
 # Tests make .7z files with the same crate's encoder; app builds only decode (resolver 2 keeps
 # dev-dependency features out of them).
 [dev-dependencies]
-sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd", "compress", "util"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd", "aes256", "compress", "util"] }

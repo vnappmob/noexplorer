@@ -54,7 +54,7 @@ const MAX_HOLD_MS: i64 = 5 * 60_000;
 /// How soon a file that is open in another app is looked at again.
 const OPEN_AGAIN_MS: i64 = 20_000;
 /// Names a run writes while it works (temporary downloads); never synced, never trigger a run.
-const TEMP_MARK: &str = ".nxsync-";
+pub(crate) const TEMP_MARK: &str = ".nxsync-";
 /// The versions folder on the server, inside the pair's folder (never synced).
 const VDIR: &str = ".noexplorer-versions";
 /// Versions are kept this long…
@@ -551,13 +551,20 @@ pub fn hold_back(
 /// Is `name` open in an app that left `lock` beside it? Excel writes `~$Book.xlsx`; Word and
 /// PowerPoint shorten long names (`~$cument.docx` for `Document.docx`); LibreOffice writes
 /// `.~lock.Book.xlsx#`.
-fn locks(lock: &str, name: &str) -> bool {
+pub(crate) fn locks(lock: &str, name: &str) -> bool {
     if let Some(n) = lock.strip_prefix(".~lock.").and_then(|l| l.strip_suffix('#')) {
         return n == name;
     }
     let Some(tail) = lock.strip_prefix("~$") else { return false };
     let (tail, name) = (tail.to_lowercase(), name.to_lowercase());
     !tail.is_empty() && name.ends_with(&tail) && name.chars().count() - tail.chars().count() <= 2
+}
+
+/// Is this file open in Office or LibreOffice right now, judged by the lock file beside it?
+pub(crate) fn is_open_elsewhere(p: &Path) -> bool {
+    let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { return false };
+    let name = nfc(&name.to_string_lossy());
+    std::fs::read_dir(dir).is_ok_and(|rd| rd.flatten().any(|e| locks(&nfc(&e.file_name().to_string_lossy()), &name)))
 }
 
 /// Which of `rels` (files below `root`) are open in an app right now, judged by lock files.

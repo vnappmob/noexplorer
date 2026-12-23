@@ -135,6 +135,11 @@ impl Job {
         }
     }
 
+    /// The flag `cancelled` reads, for a library that watches one itself (rar.rs).
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
+    }
+
     /// A job the UI can cancel by `id` (the `cancel` command) but that stays out of the activity
     /// card and moves data unthrottled, without retries: the speed test (speedtest.rs).
     pub fn probe(app: &AppHandle, id: &str, account: &str, bucket: &str) -> Arc<Job> {

@@ -28,8 +28,8 @@ let clip: Clip | null = null;
 const repaint = () => [local, ...remotes].forEach((v) => v.repaintRows());
 
 /** ⌘C / ⌘X: the selection goes on the clipboard. */
-export async function copyItems(p: Pane, cut: boolean) {
-  const items = p.selectedItems().filter((e) => !e.ghost);
+export async function copyItems(p: Pane, cut: boolean, list = p.selectedItems()) {
+  const items = list.filter((e) => !e.ghost);
   if (!items.length || p.atDrives) return;
   cutKeys.clear();
   clip = { items, cut, remote: p.isRemote, account: p.account, bucket: p.bucket, cwd: p.cwd, sys: -1 };

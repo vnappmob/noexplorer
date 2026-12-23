@@ -23,10 +23,12 @@ them: to say which systems it runs on, which storage it connects to, and where a
 
 ## Who owns which names
 
-- **Apple Inc.:** Apple, Mac, macOS, Finder, iPhone, iPad, iCloud and Keychain are trademarks of
+- **Apple Inc.:** Apple, Mac, macOS, Finder, iPhone, iPad, iCloud, Keynote and Keychain are trademarks of
   Apple Inc., registered in the U.S. and other countries and regions.
 - **Microsoft Corporation:** Microsoft, Windows, File Explorer, OneDrive, Azure, Microsoft Entra,
-  Excel and Word are trademarks of the Microsoft group of companies.
+  Excel, Word and PowerPoint are trademarks of the Microsoft group of companies.
+- **win.rar GmbH:** WinRAR. NoExplorer reads RAR archives with an independent open-source library and
+  doesn't make them.
 - **Google LLC:** Google, Google Cloud, Google Cloud Storage and Google Drive are trademarks of
   Google LLC.
 - **Amazon.com, Inc.:** Amazon Web Services, AWS and Amazon S3 are trademarks of Amazon.com, Inc. or

@@ -44,6 +44,11 @@ export class Track {
   dead = false;
   /** The slides drawn, by key. */
   els = new Map<string, HTMLElement>();
+  /** The width the slides were last placed for: beside means that far away, so a new one moves them
+   *  (a wider window let the slide before cover the picture's left side). */
+  private w = 0;
+  private seen: HTMLElement | null = null;
+  private resized = new ResizeObserver(() => this.seen && this.seen.clientWidth !== this.w && this.place());
 
   constructor(readonly host: Host) {
     const i = Math.max(0, host.at());
@@ -54,6 +59,7 @@ export class Track {
   drop() {
     this.dead = true;
     cancelAnimationFrame(this.raf);
+    this.resized.disconnect();
     this.els.forEach((el) => el.remove());
     this.els.clear();
   }
@@ -65,7 +71,12 @@ export class Track {
   place() {
     const frame = this.host.frame();
     if (!frame || this.dead) return;
-    const w = frame.clientWidth || 1;
+    if (frame !== this.seen) {
+      this.resized.disconnect();
+      this.resized.observe((this.seen = frame));
+    }
+    this.w = frame.clientWidth;
+    const w = this.w || 1;
     const n = this.host.count();
     const pos = Math.max(0, Math.min(n - 1, this.pos));
     const shift = rubber((pos - this.pos) * w, w);

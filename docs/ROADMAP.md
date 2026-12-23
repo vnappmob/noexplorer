@@ -10,7 +10,7 @@ Ground rules for everything below:
 - **Fast first.** Measure before and after (see the scanner benchmark in AGENTS.md). Prefer our
   own small Rust code on hot paths over general-purpose crates; use OS APIs directly when they're
   faster (as `scan.rs` does with `getattrlistbulk`).
-- **Never lose data** (ADR-006/023): no permanent local delete, no silent overwrite.
+- **Never lose data** (ADR-006/023/076/079): no silent overwrite; permanent delete and saving over a file always ask.
 - **Polite by default**: background work at low priority, no surprise OS permission prompts.
 
 ## Now: cloud accounts and multi-account views (agreed 2026-10-16)
@@ -43,7 +43,12 @@ third-party desktop apps.
 
 **Also done:** Compare folders with checksums (ADR-028). Docs site (`/docs` on the website).
 
-## Tier 1: daily-driver parity (next)
+**Done in 0.6.0:** one viewer for every file (ADR-082), pictures decoded here (ADR-083), PDFs with pdf.js (ADR-080),
+printing, a picture editor (ADR-081), text and Markdown editing (ADR-088), RAR and locked archives (ADR-086, ADR-087),
+Open with per type (ADR-085), editing Office files (ADR-079, experimental). Next for them: real runs on Windows and
+Linux, then graduating Office previews out of Experimental.
+
+## Tier 1: daily-driver parity
 
 **Done in 0.4.1:** live folder sizes (ADR-022) · Move to Trash (ADR-023) · live folder view ·
 virtualized lists (ADR-021) · tray account switcher.
@@ -59,16 +64,16 @@ became standard on 2026-10-19. (A native window look and a
 Vietnamese UI shipped too and were removed at the maintainer's request.)
 Next for them: real-world runs, then graduating each one out of Experimental.
 
-1. **Local file operations**: rename (F2 / click-to-rename), duplicate, copy/move between local
+1. ✅ **Local file operations**: rename (F2 / click-to-rename), duplicate, copy/move between local
    folders (drag within the left pane, ⌘C/⌘V), new file, with a conflict dialog
    (skip / keep both / replace-into-Trash) and **undo** for the last operation (rename, move, trash
    via Put Back). `local.rs` + a new `ops.rs` job type so big copies show in the transfer ring.
-2. **Rename / move / copy within S3** (CopyObject + Delete, server-side; multipart copy for > 5 GB)
+2. ✅ **Rename / move / copy within S3** (CopyObject + Delete, server-side; multipart copy for > 5 GB)
    in `remote.rs` and the context menu. Copy **between two accounts** needs a client per pane
    (ADR-014).
 3. **Back / forward history and tabs** per pane (⌘[ ⌘], ⌘T), plus a favorites sidebar
    (`pane.ts`, `main.ts`; history in `Pane`, tabs as a list of `{cwd, scroll, selection}`).
-4. **Fast recursive search** in the current folder: name / glob / size / date filters, results
+4. ✅ **Fast recursive search** in the current folder: name / glob / size / date filters, results
    streamed into the list. Reuse `scan.rs` workers (`read_dir` already gives names and sizes); for
    S3, a prefix listing with a client-side filter.
 5. **Disk-usage views** on top of the size index: "Largest files" in this folder (top-N heap kept
@@ -80,14 +85,14 @@ Next for them: real-world runs, then graduating each one out of Experimental.
 
 ## Tier 2: power-user features
 
-- **Sync / mirror** a local folder with a prefix (both directions, dry-run preview, "skip if same
+- ✅ (beta, ADR-059) **Sync / mirror** a local folder with a prefix (both directions, dry-run preview, "skip if same
   size + mtime / ETag"), resumable. New ADR superseding parts of ADR-006 for the opt-in overwrite.
 - **Parallel ranged downloads** for big files, mirroring multipart upload
   (`transfer.rs::download_file`). **Pause / resume / bandwidth limit** (`jobs.rs`).
-- **Thumbnails / grid view** with a background thumbnail cache (`files.ts`, a Rust decoder for
+- ✅ **Thumbnails / grid view** with a background thumbnail cache (`files.ts`, a Rust decoder for
   local images; presigned GETs for remote).
 - **Inspector pane**: metadata, S3 headers/tags/storage class, versions (and restoring one).
-- **Persist the size index** between launches (compact binary file, validated by folder mtimes).
+- ✅ **Persist the size index** between launches (compact binary file, validated by folder mtimes).
 - **Drag out to other apps**: ✅ macOS (ADR-053, `dragout.rs`). Next: Windows (`IDropSource` +
   `DoDragDrop`), Linux (GTK), file promises for Finder (download on drop).
 - **Pagination UX** for huge S3 prefixes: stream pages into the virtualized list
@@ -103,13 +108,13 @@ Next for them: real-world runs, then graduating each one out of Experimental.
 - **Frontend tests** (Vitest + happy-dom) for `Pane` sorting/selection/virtualization and `files.ts`.
 - **Tighter CSP** and asset-protocol scope (`tauri.conf.json`), see ARCHITECTURE's security model.
 - **Self-signed TLS**: an opt-in "trust this certificate" (`config.rs::make_client`).
-- Real screenshots and a GIF on the website (`site/index.html` draws a mock-up).
 
 ## Known limitations (also in README)
 
 - Dragging out of the app to other apps is macOS only (ADR-053). Elsewhere, use the left pane.
-- Self-signed HTTPS certificates are rejected.
+- Self-signed HTTPS needs the experimental option (one pinned certificate per account).
 - iPhone / iPad (experimental, ADR-054): only the media area and apps that share files, by cable; files copied into the media area don't appear in Photos. Other apps' files only from a backup (ADR-055): read-only, and not from encrypted backups yet. Android phones (MTP) aren't supported yet.
-- Local files are only ever moved to the Trash, never deleted permanently (ADR-006/023).
-- Re-uploading always re-sends the bytes; there is no dedup or sync logic yet.
+- HEIC on Windows and Linux needs the system's decoder (ADR-084). RAR is read, never made (ADR-086).
+- Editing Word and PowerPoint: no tracked changes, new pictures, tables or shapes yet. PDFs: no merge, rotate, forms or OCR.
+- Re-uploading always re-sends the bytes, except in Sync folders.
 - Linux: folder sizes and the live view only follow changes at the top of a scanned folder.

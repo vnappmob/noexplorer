@@ -7,6 +7,7 @@ import { $, setSizeUnits, store, wkey, type SizeUnits } from "./util";
 export type Theme = "system" | "light" | "dark";
 /** Folder tree indent guides: while the pointer or focus is in the tree (default), always, or never. */
 export type Guides = "hover" | "always" | "off";
+export type FileIcons = "color" | "plain";
 const SIZES = ["13", "14", "16", "18"];
 
 export const appearance = {
@@ -21,6 +22,10 @@ export const appearance = {
   get units(): SizeUnits {
     const u = store.get("sizeUnits");
     return u === "decimal" || u === "binary" ? u : "system";
+  },
+  /** File icons in their type's color (default), or all gray (F14). */
+  get fileIcons(): FileIcons {
+    return store.get("fileIcons") === "plain" ? "plain" : "color";
   },
   get guides(): Guides {
     const g = store.get("treeGuides");
@@ -42,6 +47,7 @@ export function applyAppearance() {
   else root.dataset.theme = t;
   root.style.setProperty("--fs", `${appearance.size}px`);
   root.dataset.treeGuides = appearance.guides;
+  root.dataset.fileIcons = appearance.fileIcons;
   // Native title bar / dialogs follow the chosen theme too (null = follow the OS).
   getCurrentWindow()
     .setTheme(t === "system" ? null : t)
@@ -55,6 +61,11 @@ export function setTheme(t: Theme) {
 
 export function setGuides(g: Guides) {
   store.set("treeGuides", g);
+  applyAppearance();
+}
+
+export function setFileIcons(v: FileIcons) {
+  store.set("fileIcons", v);
   applyAppearance();
 }
 

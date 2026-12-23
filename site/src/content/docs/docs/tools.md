@@ -1,6 +1,6 @@
 ---
 title: Compare, sizes & more
-description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, preview, share links and the command palette.
+description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, the viewer, editing pictures and text, PDFs, printing, share links and the command palette.
 sidebar:
   order: 4
 ---
@@ -24,7 +24,11 @@ The folder's item count and total size sit beside **Name** in the column header;
 
 ## Zip and unzip
 
-Right-click files or folders → **Compress to .zip** (for **.tar.gz**: <kbd>⌘ K</kbd> → **Compress selection to .tar.gz**). Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive. Password-protected archives aren't supported yet.
+Right-click files or folders → **Compress to .zip** (for **.tar.gz**: <kbd>⌘ K</kbd> → **Compress selection to .tar.gz**). Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`, `.rar`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive.
+
+**Password-protected** `.zip`, `.7z` and `.rar` files ask for their password when it's needed; NoExplorer doesn't save it. It doesn't make protected archives.
+
+**RAR files** can be opened and extracted, not made. A RAR split into parts (`.part1.rar`, `.part2.rar`… or `.rar`, `.r00`…) needs all of them in the same folder: right-click any `.rar` part → **Extract here**.
 
 ## Speed test
 
@@ -50,6 +54,10 @@ The **List · Grid · Gallery** switch in each pane's line (⌥⌘1, ⌥⌘2, �
 
 Image thumbnails are made once and kept in your system's cache folder (a big picture or a camera RAW file on a remote uses the small preview the camera stored inside it, so only the start of the file is read), so scrolling back and reopening a folder is instant. The tiles on screen load first, nearest the middle first; tiles you've scrolled past are skipped. **Settings → General → Thumbnails** sets how much room they get (512 MB by default, about 20,000 pictures); when it's full, the ones you haven't looked at for the longest go first, and **Clear** empties it. Photos and videos you open in the preview aren't kept on disk. On macOS a video's thumbnail is a still frame about one second in, made once and kept like a picture. OneDrive and Nextcloud send their own thumbnails, so the originals aren't downloaded. Resting the pointer on a folder fetches its first screen of thumbnails, and while nothing else is loading NoExplorer prepares the rest of the folder you're in (on this computer, and on servers that don't charge per request). Other remote images over 25 MB keep their icon.
 
+## File icons
+
+Files have an icon for their kind, in color: documents blue, spreadsheets green, slides orange, PDFs red, code and data violet, pictures and design files teal, music and video pink, archives and books amber. Everything else is gray. **Settings → Appearance → File icons** has **One color** if you prefer them plain.
+
 ## Favorites
 
 Click the star in the path bar to save the folder you're in. Favorites show up in the places menu (this computer), the account menu (remote) and <kbd>⌘ K</kbd>. Click the star again to remove it.
@@ -69,11 +77,66 @@ The bucket menu (and <kbd>⌘ K</kbd>) has **New bucket…** for S3-compatible s
 
 ## Preview
 
-Press <kbd>Space</kbd> to preview images, video, audio, PDF and text files, on either side, without downloading them. <kbd>←</kbd> <kbd>→</kbd>, or the ‹ › buttons on the picture's edges, go to the previous or next file, sliding as in the gallery; a two-finger swipe (with **Gestures** on) or a mouse drag moves it with you. The toolbar at the bottom has the file's name, ⋯ (actual size for pictures, Open with the default app, Show in Finder / Explorer, Share…, Share link…, Copy path), a button that hides the toolbar, and Close. The window's own close button also just closes the preview while it's open. <kbd>F</kbd> (or <kbd>H</kbd>) hides or shows the toolbar, and it stays hidden next time. For a real full screen use the window's own full-screen button (macOS: the green one). <kbd>Esc</kbd> or <kbd>Space</kbd> closes the preview.
+Press <kbd>Space</kbd> to look at a file on either side without downloading it first. <kbd>Space</kbd> or <kbd>Esc</kbd> goes back to the files, and so does the window's own close button.
+
+- **On top**: ‹ 3 of 12 › for the previous and next file, the name (click it to rename), the tools for that kind of file, Print, a window of its own, **Info**, and **⋯** (or right-click) for everything else. **Edit** is in the corner when a file can be edited.
+- **Below**: facts about the file, how it's fitted, and zoom. <kbd>F</kbd> hides both bars, also next time; point at the top edge to see them.
+- <kbd>←</kbd> <kbd>→</kbd>, or a two-finger swipe over a picture or video (on by default on macOS, Settings → General → Gestures), go to the previous or next file.
+
+| Kind | What you get |
+|---|---|
+| Pictures | JPEG, PNG, GIF, WebP, SVG, AVIF and TIFF, and [HEIC](#heic-pictures). A camera RAW file shows the preview the camera stored in it |
+| Video, audio | A player with 10-second steps, volume and speed. A format your system can't play offers **Open with…** |
+| Text and code | Line numbers, wrapping, find, zoom, print, colors for common languages. Long files load a part at a time. [Edit](#edit-text-and-markdown) |
+| Markdown | As a page, or its source. [Edit](#edit-text-and-markdown) |
+| Archives | The files inside, and **Extract here** with its progress |
+| PDF, Office | Below, and [Office previews](/docs/experimental/#office-previews) |
+
+On Windows and Linux, <kbd>Alt</kbd> or <kbd>F10</kbd> shows the menus while a file is open.
+
+### Edit text and Markdown
+
+Press **Edit** (or <kbd>E</kbd>) on an open text file, on this computer or on a server.
+
+- **Undo, find and replace**, line numbers and wrapping are in the top bar.
+- **Markdown** shows its source and its page side by side, scrolling together, or only one of them. The row of buttons adds headings, bold, italic, lists, links, quotes, code and tables.
+- **Save** (<kbd>⌘</kbd> <kbd>S</kbd>): the first time, NoExplorer asks where the old file goes. It's always kept. <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> saves a copy. If another app changed the file meanwhile, NoExplorer asks before replacing it.
+- **The encoding and line endings stay** as they were. If you type a letter the file's encoding doesn't have, NoExplorer asks whether to save as UTF-8.
+- **Nothing is saved on its own.** Closing asks about unsaved changes, and changes left by a crash are offered at the next launch.
+
+Files over 5 MB, files on an iPhone or iPad, and files that couldn't be written back exactly as they were are read only.
+
+### HEIC pictures
+
+HEIC, the format of iPhone photos, is opened with your system's own decoder.
+
+- **macOS**: nothing to install.
+- **Windows**: needs [HEIF Image Extensions](https://apps.microsoft.com/detail/9PMMSR1CGPWG) and [HEVC Video Extensions](https://apps.microsoft.com/detail/9NMZLZ57R3T7) from the Microsoft Store. Many computers have them already. The second one may cost a small fee, set by Microsoft. Then press **Try again**.
+- **Linux**: needs `libheif` with its HEVC decoder. On Debian and Ubuntu, install `libheif-plugin-libde265` (on older releases, `libheif1` is enough). Other distributions may keep the HEVC part in a separate package or repository. Then restart NoExplorer.
+
+HEVC, the compression inside HEIC, is patented, so NoExplorer doesn't include a decoder of its own.
+
+### PDFs
+
+A PDF opens with its pages on the left (and its outline, when it has one), **Fit width**, **Whole page**, **Two pages** and a zoom slider below. <kbd>⌘</kbd><kbd>F</kbd> finds text and counts the matches; select text to copy it; <kbd>⌘</kbd><kbd>P</kbd> prints. **Open in new window** keeps it beside your folders. A PDF with a password asks for it each time: NoExplorer doesn't save it. Links ask before they open your browser, and scripts in a PDF never run.
+
+### Print pictures
+
+Select one or more pictures and press <kbd>⌘</kbd><kbd>P</kbd> (or right-click → **Print…**). Choose 1, 2, 4 or 9 on a page, the whole picture, filling the space, or its actual size, portrait or landscape, with or without file names.
+
+### Edit pictures
+
+Press <kbd>E</kbd> or **Edit** in the preview, or right-click a picture → **Edit**.
+
+- **Crop**: drag the box or pick a shape, turn (<kbd>⌘</kbd><kbd>L</kbd>, <kbd>⌘</kbd><kbd>R</kbd>), flip, straighten, and choose the size it's saved at.
+- **Adjust**: six looks, light and color sliders, **Auto**, and **Compare** for before and after. Double-click a slider's name to put it back.
+- <kbd>⌘</kbd><kbd>Z</kbd> undoes, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> does it again.
+
+**Save…** makes a new picture beside the original, as JPEG or PNG (HEIC and TIFF pictures too). You can replace a JPEG or PNG instead; NoExplorer then asks where the old one goes: kept for 30 days (⋯ → **Old versions…** in the preview), or the Trash. Date and camera are kept when ticked, and the location only if you tick it. Animated pictures can't be edited.
 
 ## Share links
 
-Right-click a remote file and choose **Copy link**. Anyone with the link can download the file for 7 days (S3), or until the share expires (Nextcloud, OneDrive).
+Right-click a remote file and choose **Share link…**, then how long it lasts: from 1 hour to 7 days, or 30 days on some services. Anyone with the link can download the file until then.
 
 ## Search
 

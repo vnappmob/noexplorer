@@ -13,6 +13,8 @@ NoExplorer has no accounts, no analytics and no tracking. It talks only to the p
 - **GitHub**, to check for updates (at startup and every few hours) and to download them. This sends no personal data. Turn it off in **Settings → General → Check for updates automatically**.
 - **Your browser**, when you sign in to Nextcloud or OneDrive. You approve the sign-in on their site, and NoExplorer receives an app password or token.
 
+Files you open or edit are read on your computer: nothing is uploaded to show a picture, a PDF or an Office document. Passwords for locked archives, PDFs and documents aren't saved.
+
 Nothing else: no usage statistics, no crash reports, no information sent to VNAppMob.
 
 ## What stays on your computer
@@ -20,6 +22,9 @@ Nothing else: no usage statistics, no crash reports, no information sent to VNAp
 - Passwords, secret keys and tokens, in your system's credential store.
 - Account settings, in the app's settings file (readable only by your user).
 - Layout and look preferences, in the app's local storage.
+- Thumbnails, in your system's cache folder. Settings → General → Thumbnails sets their size and clears them.
+- Old versions of files you edited or synced, for 30 days, when you choose to keep them in NoExplorer.
+- Unsaved changes of a file you're editing, so a crash doesn't lose them. They're removed once you save or discard them.
 - A log of failed requests (what the server answered, without passwords, keys or tokens), at most 1 MB. Settings → About → Show log file opens it. It's only sent anywhere if you attach it to a report yourself.
 
 ## This website

@@ -32,7 +32,7 @@
 Moving files between your computer and a bucket, a Nextcloud or an SFTP server shouldn't need one
 app to browse your disk, another for each kind of storage and a third to keep folders in sync.
 NoExplorer is all three in one small window: this computer on the left, your storage on the right,
-drag between them.
+drag between them, and open files from either side without another app.
 
 ## Performance
 
@@ -56,12 +56,16 @@ Nextcloud) over Wi-Fi.
 - **Folder sizes as you browse**, faster than ncdu: every folder's size is scanned in the background
   and kept up to date as files change, with a storage bar for the disk. Online-only cloud folders
   (iCloud, OneDrive, Google Drive…) get a ☁ and are never scanned.
-- **Preview** (Space): images, video, audio, PDF and text. Double-click opens pictures, videos and
-  PDFs in the preview.
+- **One viewer for every file** (Space or a double-click): pictures (TIFF, AVIF, WebP, camera RAW previews, and
+  HEIC with your system's decoder), video, audio, text and code in color, Markdown, PDFs with find and an
+  outline, and what's inside an archive. Print them, or keep one in a window of its own. Any kind or file
+  type can go to another app instead.
+- **Edit** pictures (crop, turn, straighten, resize, color) and text or Markdown files (source and page side
+  by side). The old file is always kept.
 - **Search** every folder below the current one (↵ in the filter box): words, `*`/`?` wildcards and
   `ext:pdf`, ~5× faster than `find`.
 - **Rename, move, duplicate** (F2, drag onto a folder) with ⌘Z undo; **zip and unzip** (.zip,
-  .tar.gz, .7z); **grid view** with thumbnails in four tile sizes and a **gallery view**; **favorites**; a **folder tree** when a side is
+  .tar.gz, .7z, .rar); **grid view** with thumbnails in four tile sizes and a **gallery view**; **favorites**; a **folder tree** when a side is
   expanded; **Share…** (macOS share sheet).
 - **Safe by design**: the app never overwrites local files. Downloads that would collide become
   `name (1).ext`, partial downloads never look complete, and removing local files means **Move to
@@ -95,13 +99,15 @@ Nextcloud) over Wi-Fi.
 - **More windows** (⌘N), each with its own folders; drag files between them.
 - **Runs in the background**: close the window and NoExplorer stays in the menu bar / tray, showing
   transfer progress and your sync pairs there. **Auto-updates** with one click.
-- Theme, text size, account colors, keyboard for everything (⌘K palette). About a 19 MB download on
+- Theme, text size, account colors, keyboard for everything (⌘K palette). Under 30 MB to download on
   macOS.
 
 ### Experimental
 
 Newer features ship in **Settings → Experimental**, off until you turn them on
-([docs](https://noexplorer.vnappmob.com/docs/experimental/)): Sync folders (above), **iPhone and
+([docs](https://noexplorer.vnappmob.com/docs/experimental/)): Sync folders (above), **Office files** (read Word,
+Excel and PowerPoint files, .doc / .xls / .ppt too, with filters, find, slide shows and print; a second switch
+edits them), **iPhone and
 iPad** by cable (the media area, apps' shared files, and every app's files from a backup),
 **bucket access policies** (private or public read, or your own policy JSON), and **self-signed
 HTTPS** (trust a NAS's own certificate after comparing its fingerprint).
@@ -160,9 +166,14 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `Home` `End` `PgUp` `PgDn` · `⌥↑` `⌥↓` (+`Shift`) | First · last · a page up or down · first · last |
 | Type a name | Jump to the first file starting with it (accents and case ignored) |
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
-| `Enter` | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
-| `⌘/Ctrl + O` | Open the file in its default app |
-| `Space` | Preview (inside it, `←` `→` go to the previous or next file, `F` (or `H`) hides or shows the toolbar, `Z` actual size, `+` `-` zoom, `0` fit; pinch and double-click zoom too; an Office document: `↑` `↓` scroll its pages) |
+| `Enter` | Open a folder, or a file: in NoExplorer when it can show it, else in the default app (on a remote, the preview). Settings → General → Open in NoExplorer |
+| `⌘/Ctrl + O` | Open the file in its default app, or the one you chose for its type |
+| `Space` | Preview the file, and back to the list (`Esc` too). Inside it: `←` `→` previous / next file, `⌥←` `⌥→` from any kind, `F` hides or shows both bars, `+` `-` zoom, `0` 100 %, `Z` fit; pinch and double-click zoom too |
+| `⌘P` · `⌘I` · `F6` | Print what's open, or the selected pictures · Info column · next bar |
+| `K` `J` `L` `M` (video, audio) | Play or pause · 10 s back · 10 s forward · mute |
+| An Office document | `⌘F` find, `⌃G` go to, `⌥←` `⌥→` sheets (Windows, Linux: `Ctrl+PgUp` `Ctrl+PgDn`), `⌘Enter` slide show, `Space` + drag or the middle mouse button to pan, `⇧⌘L` filter a sheet, `⌥↓` the filter of a header cell |
+| `Alt` or `F10` (Windows, Linux) | The menus while a file is open |
+| `E` (Office files: `F2`) | Edit what's open (a picture: `⌘L` `⌘R` turn it; Markdown: `⌘B` `⌘I`; `⌘S` saves, `⇧⌘S` saves a copy, `⌘Z` undoes) |
 | `F5` or `⌘/Ctrl + Enter` | Copy the selection to the other pane (upload or download) |
 | `⌘↑` (macOS) · `Backspace` (Windows, Linux) | Up one folder |
 | `delete` / `⌘⌫` (macOS) · `Delete` (Windows, Linux) | Delete on the remote (asks first) · on this computer: Move to Trash (asks first) |
@@ -185,7 +196,10 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `F2` (or click the selected name) | Rename in the list (`Tab` goes on to the next file) |
 | `⌘C` · `⌘X` · `⌘V` · `⌥⌘V` | Copy · cut · paste · move here (also with Finder / File Explorer on this computer's files) |
 | `⌘D` · `⌘I` (Windows, Linux: also `Alt+Enter`) · `⌥⌘A` | Duplicate · Get info · select none |
-| `⇧Enter` | An Office document in a window of its own (experimental) |
+| `⇧Enter` | The file in a window of its own |
+| `F2` · `⌘S` · `⇧⌘S` | While editing an Office file (experimental): change the cell · save · save a copy |
+| `⌘Enter` · `⌘B` `⌘I` `⌘U` · `⌘D` | While editing a document or a deck (experimental): keep the text · bold, italic, underline · duplicate the slide |
+| `⌥Enter` · `⌘Enter` · `⌘D` · `⌘R` · `⇧⌘V` | While editing a sheet (experimental): new line in the cell · fill the selection · fill down · fill right · paste values |
 | `⌘Z` · `⇧⌘Z` (Windows, Linux: also `Ctrl+Y`) | Undo · redo the last 10 renames, moves, duplicates and Trash moves |
 | `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close (`⌘↵` on an account: open it in a new window) |
 | `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; `⇧F10` opens its menu) |
@@ -198,7 +212,9 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
   account); TLS checks are never switched off.
 - Copying between two different accounts goes through your computer, one file at a time
   (a copy within one S3 account runs on the server).
-- Local files are only ever moved to the Trash, never deleted permanently, on purpose.
+- HEIC pictures on Windows and Linux need the system's decoder (HEVC is patented, so NoExplorer doesn't
+  bring one). RAR archives can be read, not made.
+- Office files: experimental. Fonts come from your system, so a page can look different from Office.
 
 See the [roadmap](docs/ROADMAP.md) for what's next.
 
@@ -215,7 +231,8 @@ npm run tauri dev
 
 ## License
 
-[MIT](LICENSE) © 2026 Kris Luu (VNAppMob)
+[MIT](LICENSE) © 2026 Kris Luu (VNAppMob). The libraries inside the app and their licenses are in
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
 
 Finder, macOS, iPhone and iPad are trademarks of Apple Inc.; Windows, File Explorer, OneDrive and
 Azure are trademarks of Microsoft; other names belong to their owners. NoExplorer is an independent

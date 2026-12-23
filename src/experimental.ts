@@ -34,6 +34,11 @@ export const EXPERIMENTS: { key: keyof Experimental; title: string; desc: string
     title: "Office previews",
     desc: "Thumbnails of Word, Excel and PowerPoint files (.docx, .xlsx, .pptx) in the grid, drawn by NoExplorer itself: nothing is uploaded and no Office app is needed. Fonts and layout can differ from Office.",
   },
+  {
+    key: "office_edit",
+    title: "Edit Office files",
+    desc: "An Edit button for Excel, Word and PowerPoint files read with Office previews, which must be on. Excel: cells, formulas, formats, rows, columns and sheets. Word and PowerPoint (a first version): click a text to change it and its look, replace, and a deck's slides, pictures and notes. With undo. Nothing is written until you save, and saving over a file always asks where the old one goes.",
+  },
 ];
 
 /** The Office thumbnail switches, under Office previews while it's on (design O1). */

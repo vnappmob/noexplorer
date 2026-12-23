@@ -16,13 +16,19 @@ import {
   TRASH_LABEL,
 } from "./actions";
 import { openTab } from "./localtabs";
-import { canDocWindow } from "./preview";
+import { openWithItems } from "./info";
+import { canDocWindow, openPreview } from "./preview";
+import { hasSub, hoverSub, openSub, setSub, subKey } from "./submenu";
+import { printable } from "./photoprint";
+import { canEditText } from "./files";
+import { canEditPhoto } from "./photosave";
 import { newWindow } from "./windows";
 import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
 import { backupHere } from "./iphonebackup";
 import { syncMenu } from "./sync";
+import { SYS } from "./frame";
 import { icon } from "./icons";
 import type { Pane } from "./pane";
 import { local, remote } from "./panes";
@@ -56,9 +62,11 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (one?.dir && !p.onRight) items.push(["new-tab", "Open in new tab", "tabs"]);
     if (one?.dir && !p.search && (!p.isRemote || p.bucket)) items.push(["new-window", "Open in new window", "window"]);
     if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
-    if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open-with", "Open with…", "external"]);
+    if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open-with", "Open with", "external"]);
+    if (one && (canEditPhoto(one) || (canEditText(one) && !p.onDevice))) items.push(["edit-photo", "Edit", "pencil"]);
+    if (printable(sel).length === sel.length) items.push(["print", "Print…", "print"]);
     if (canDocWindow(one)) items.push(["doc-window", "Open in new window", "window"]);
-    if (!p.isRemote && one) items.push(["reveal", "Show in Finder / Explorer", "search"]);
+    if (!p.isRemote && one) items.push(["reveal", SYS.reveal, "search"]);
     // Share… = the system share sheet, both sides (remote items come to temp first); Share link… = a link
     // that expires, one remote file.
     if (canShare()) items.push(["share", "Share…", "share"]);
@@ -88,7 +96,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     items.push(["mkdir", "New folder", "folderPlus"]);
     if (clipCount()) items.push(["paste", `Paste ${clipCount() === 1 ? "1 item" : `${clipCount()} items`}`, "copy"]);
     items.push(["refresh", "Refresh", "refresh"], ["info", "Get info", "info"]);
-    if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
+    if (!p.isRemote) items.push(["reveal", SYS.reveal, "search"]);
     items.push(["copy-path", "Copy folder path", "copy"]);
     if (!p.onRight) items.push(["new-tab", "Open this folder in a new tab", "tabs"]);
     if (!p.isRemote || p.bucket) items.push(["new-window", "Open this folder in a new window", "window"]);
@@ -106,6 +114,13 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     }
   }
   draw(p, items, x, y, above);
+  const row = $("ctx").querySelector<HTMLElement>('[data-a="open-with"]');
+  if (row && one)
+    setSub(
+      row,
+      () => openWithItems(p, one, () => openPreview(p, one)),
+      () => ($("ctx").hidden = true),
+    );
 }
 
 /** At most this many rows (separators don't count); anything past it is in ⌘K. */
@@ -125,7 +140,7 @@ export function showFolderMenu(
   const items: (Item | "-")[] = [["open-dir", "Open folder", "folder"]];
   if (!p.onRight) items.push(["new-tab", "Open in new tab", "tabs"]);
   if (!p.isRemote || p.bucket) items.push(["new-window", "Open in new window", "window"]);
-  if (!p.isRemote) items.push(["reveal", "Show in Finder / Explorer", "search"]);
+  if (!p.isRemote) items.push(["reveal", SYS.reveal, "search"]);
   items.push(["copy-path", "Copy path", "copy"]);
   items.push(["transfer", transferLabel(p), p.onRight ? "arrowLeft" : "arrowRight"]);
   if (!keep) items.push("-", ["delete", p.isRemote ? `Delete from ${remoteName(p)}` : TRASH_LABEL, "trash"]);
@@ -212,7 +227,10 @@ function choose(row: HTMLElement | undefined) {
 }
 
 export function setupMenu() {
-  document.addEventListener("contextmenu", (ev) => ev.preventDefault()); // no browser menu
+  // No browser menu, except where a text is typed in: Cut, Copy, Paste and spelling are the system's there.
+  document.addEventListener("contextmenu", (ev) => {
+    if (!(ev.target as Element).closest?.(".vf-edit-text, .vf-repl input")) ev.preventDefault();
+  });
   window.addEventListener("contextmenu", (ev) => (modHeld = modOf(ev)), true);
   for (const t of ["keydown", "keyup"] as const)
     window.addEventListener(t, (ev) => {
@@ -223,19 +241,24 @@ export function setupMenu() {
   document.addEventListener("mousedown", (ev) => {
     if (!(ev.target as HTMLElement).closest("#ctx")) $("ctx").hidden = true;
   });
-  $("ctx").addEventListener("click", (ev) =>
-    choose((ev.target as HTMLElement).closest<HTMLElement>("[data-a]") ?? undefined),
-  );
+  $("ctx").addEventListener("click", (ev) => {
+    const row = (ev.target as HTMLElement).closest<HTMLElement>("[data-a]") ?? undefined;
+    if (row && hasSub(row)) void openSub(row);
+    else choose(row);
+  });
   $("ctx").addEventListener("mousemove", (ev) => {
     const i = rowsOf().indexOf((ev.target as HTMLElement).closest<HTMLElement>("[data-a]")!);
-    if (i !== hl) ((hl = i), paintHl());
+    if (i === hl) return;
+    hl = i;
+    paintHl();
+    if (i >= 0) hoverSub(rowsOf()[i]);
   });
   $("ctx").addEventListener("mouseleave", () => hl >= 0 && ((hl = -1), paintHl()));
   // Capture phase: the open menu gets ↑↓ ↵ Esc before the panes' shortcuts (keyboard.ts).
   document.addEventListener(
     "keydown",
     (ev) => {
-      if ($("ctx").hidden !== false) return;
+      if ($("ctx").hidden !== false || subKey(ev, rowsOf()[hl])) return;
       const n = rowsOf().length;
       if (ev.key === "Escape") $("ctx").hidden = true;
       else if (ev.key === "ArrowDown") hl = n ? (hl + 1) % n : -1;

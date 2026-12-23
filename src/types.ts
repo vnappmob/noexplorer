@@ -41,12 +41,14 @@ export type General = {
   speed_limit_kbps: number;
   /** Kinds a double-click / Enter opens in the app's preview (else the OS default app). */
   open_in_app: OpenInApp;
+  /** File types with a choice of their own, by extension: "here", "system" or an app's path (opening.ts). */
+  open_with: Record<string, string>;
   /** Disk room for grid thumbnails, MB (the least recently used go first). */
   thumb_cache_mb: number;
   /** Two-finger swipe in a pane: up a level / back down (off by default). */
   swipe_folders: boolean;
   /** Two-finger swipe in the preview: previous / next file (off by default). */
-  swipe_files: boolean;
+  swipe_viewer: boolean;
   /** macOS: the Dock icon stays while every window is hidden to the tray. */
   keep_in_dock: boolean;
   /** Moving to another drive: the originals go to the Trash ("trash", default) or stay ("keep"). */
@@ -68,6 +70,8 @@ export type Experimental = {
   sync: boolean;
   /** Office previews: thumbnails of .docx / .pptx / .xlsx (office.rs, amba-office). */
   office: boolean;
+  /** Editing Office files in document windows (officeedit.rs), while `office` is on. */
+  office_edit: boolean;
 };
 
 /** `config::Settings` — everything in config.json. */
@@ -411,6 +415,10 @@ export interface OpenInApp {
   image: boolean;
   video: boolean;
   pdf: boolean;
+  audio: boolean;
+  text: boolean;
+  archive: boolean;
+  office: boolean;
 }
 
 /** What a picture or video says about itself (media.rs `media_info`, design F12). */

@@ -19,8 +19,8 @@
 
 import { invoke } from "./ipc";
 import { mark } from "./perf";
-import { isOfficeDoc, localSrc, thumbKind } from "./files";
-import { app } from "./state";
+import { decodedUrl, docUrl, isOfficeDoc, localSrc, needsDecoder, thumbKind } from "./files";
+import { app, SAMPLE_ID } from "./state";
 import { guessProvider } from "./providers";
 import type { Pane } from "./pane";
 import type { Item } from "./types";
@@ -77,7 +77,7 @@ function thumbUrl(p: Pane, e: Item, kind: "image" | "video"): string | null {
 /** Full-size picture links already loaded, by account + bucket + key: a picture shown again (or slid
  *  in) starts sharp instead of from its thumbnail. Shared by the gallery and the preview. */
 export const fullUrls = new Map<string, string>();
-export const fullId = (p: Pane, e: Item) => `${p.account}|${p.bucket}|${e.key}`;
+export const fullId = (p: Pane, e: Item) => `${p.account}|${p.bucket}|${e.key}|${e.size}|${e.modified ?? ""}`;
 
 export async function fullUrl(p: Pane, e: Item) {
   const id = fullId(p, e);
@@ -85,10 +85,19 @@ export async function fullUrl(p: Pane, e: Item) {
   if (known) return known;
   const url = p.isRemote
     ? await invoke<string>("presign", { ...p.where(), key: e.key, secs: 3600, inline: true })
-    : localSrc(e.key);
+    : `${localSrc(e.key)}?${e.size}-${e.modified ?? 0}`; // a picture saved over isn't shown from memory
   if (fullUrls.size > 200) fullUrls.delete(fullUrls.keys().next().value!);
   fullUrls.set(id, url);
   return url;
+}
+
+/** A picture's link whose pixels the page may read (nxr:// answers with CORS; a presigned link usually
+ *  doesn't): editing and printing draw it on a canvas. Load it with `crossOrigin`. */
+export function pixelsUrl(p: Pane, e: Item): Promise<string> {
+  if (p.isRemote && p.account === SAMPLE_ID) return fullUrl(p, e);
+  const [account, container] = p.isRemote ? [p.account, p.bucket] : ["~local", "f"];
+  const f = { account, container, ...e };
+  return Promise.resolve(needsDecoder(e.name) ? decodedUrl(f) : docUrl(f));
 }
 
 /** A video's big still (thumbs.rs POSTER, 1920 px) for the gallery's stage and the preview: the

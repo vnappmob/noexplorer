@@ -82,8 +82,15 @@ computer and on remotes.
 when it was created, changed and last opened, and its permissions. A photo adds what the camera wrote:
 its size in pixels, when it was taken, the camera and lens, aperture, shutter speed and ISO, and where it
 was taken (as coordinates you can copy; nothing is looked up online). A video adds its length, resolution
-and frame rate, codec, bit rate and audio. With several files selected it adds them up. **Open with…** in the right-click menu lists the apps that can open the file on macOS; on Windows and
-Linux it opens the system's own chooser. A remote file is downloaded first.
+and frame rate, codec, bit rate and audio. With several files selected it adds them up.
+
+**Open with** in the right-click menu opens a file once with another app: macOS lists the apps, Windows has
+**Choose another app…**, and Linux offers the default app. A remote file is downloaded first.
+
+To choose what a double-click does for one file type, pick **Always open .md files with** at the end of that
+menu, or **Opens with** in Get info: NoExplorer, the default app or, on macOS, any app that opens that type. It
+applies to every file of the type, here and on remotes, and only inside NoExplorer: Finder and File Explorer keep
+their own setting. Settings → General → Open in NoExplorer lists these choices, with × to forget one.
 
 ## Your local files are safe
 

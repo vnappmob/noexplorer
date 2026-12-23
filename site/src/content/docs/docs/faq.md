@@ -13,6 +13,18 @@ It's one file explorer for your computer and your cloud storage: browse this com
 
 Yes: [Sync folders](/docs/sync/) keeps a folder here and one on a server the same, both ways or one way. It's in beta: turn it on in **Settings → Experimental**.
 
+### Which files can it open and edit?
+
+Pictures, video, audio, text, Markdown, code, PDFs and archives (.zip, .7z, .rar, .tar) open in NoExplorer: see [Preview](/docs/tools/#preview). You can edit pictures, text and Markdown. Word, Excel and PowerPoint files open once you turn on **Settings → Experimental → Office previews**; editing them has its own switch there.
+
+### A double-click opens NoExplorer, I want my own app
+
+**Settings → General → Open in NoExplorer** turns that off by kind. For one file type, right-click a file → **Open with** → **Always open .md files with**. <kbd>⌘ O</kbd> always opens an app.
+
+### iPhone photos (HEIC) don't open
+
+On Windows and Linux they need your system's decoder: see [HEIC pictures](/docs/tools/#heic-pictures).
+
 ### Can I open several folders of this computer at once?
 
 Yes: right-click a folder → **Open in new tab** (or **Open in new window**). The remote side shows several accounts by splitting instead (<kbd>⌘ \\</kbd>).
@@ -27,7 +39,7 @@ Open [Compare](/docs/tools/#compare-folders). It lists exactly what's missing or
 
 ### Can NoExplorer delete or overwrite my local files?
 
-No. Downloads never overwrite (they become `name (1).ext`), and removing local files only moves them to the Trash or Recycle Bin.
+Only when you ask for it. Downloads never overwrite (a taken name asks, or becomes `name (1).ext`), and removing local files moves them to the Trash or Recycle Bin. Two things change that, and both ask first: **Delete Immediately**, and **Save** on a file you're editing, which always keeps the old file (30 days in NoExplorer, the Trash, or beside the new one).
 
 ### The connection test fails on my self-hosted server
 

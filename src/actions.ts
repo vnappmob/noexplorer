@@ -18,13 +18,18 @@ import { showInFolder } from "./search";
 import type { Pane } from "./pane";
 import { closeView, local, remote, remotes } from "./panes";
 import { splitView } from "./settings";
-import { canDocWindow, openDocWindow, openPreview } from "./preview";
+import { canDocWindow, editFile, openDocWindow, openPreview } from "./preview";
 import { copyPath } from "./palette";
+import { printPictures } from "./photoprint";
+import { canEditText } from "./files";
+import { canEditPhoto } from "./photosave";
 import { app } from "./state";
 import type { Item, LocalListing, SizeInfo } from "./types";
 import { resolveConflicts, type Plan } from "./conflict";
 import { copyItems, paste } from "./clipboard";
 import { openWith, showInfo } from "./info";
+import { chosenApp } from "./opening";
+import { menuPoint } from "./popover";
 import { askChoice, confirmAsk, DRIVES, fail, fmtSize, IS_MAC, keys, plural, store, toast } from "./util";
 
 /**
@@ -173,12 +178,20 @@ export async function copyLocal(items: Item[], dir: string, move: boolean) {
   }
 }
 
-/** Opens a file with the OS default app (remote files are downloaded to a temp dir first). */
+/** Opens a file with the OS default app, or the one picked for its type (opening.ts). Remote files are
+ *  downloaded to a temp dir first. */
 export async function openItem(p: Pane, e: Item) {
+  const own = chosenApp(e.name);
   try {
     if (p.isRemote) {
       toast(`Opening ${e.name}…`);
+      if (own) {
+        const [path] = await invoke<string[]>("drag_out_prepare", { ...p.where(), keys: [e.key] });
+        return void (await invoke("open_with", { path, app: own }));
+      }
       await invoke("open_object", { ...p.where(), key: e.key });
+    } else if (own) {
+      await invoke("open_with", { path: e.key, app: own });
     } else {
       await invoke("open_local", { path: e.key });
     }
@@ -254,7 +267,7 @@ export const transferLabel = (p: Pane) =>
   p.onRight ? "Download to this computer" : p.isRemote ? `Copy to ${remoteName()}` : `Upload to ${remoteName()}`;
 
 /** "Move to Trash" / "Recycle Bin" on Windows: the label the OS uses. */
-export const TRASH_LABEL = navigator.userAgent.includes("Windows") ? "Delete (to Recycle Bin)" : "Move to Trash";
+export const TRASH_LABEL = navigator.userAgent.includes("Windows") ? "Move to Recycle Bin" : "Move to Trash";
 
 /** Local selection → the OS Trash (recoverable). `ask`: the Delete key asks first (maintainer,
  *  2026-12-15: a delete meant for a typed name trashed the folder type-to-select had picked). */
@@ -444,10 +457,19 @@ export function paneAction(p: Pane, act: string) {
     paste: () => paste(p),
     "paste-move": () => paste(p, true),
     info: () => showInfo(p),
-    "open-with": () => one && !one.dir && openWith(p, one, p.list.querySelector<HTMLElement>(".row.sel") ?? p.list),
+    "open-with": () => {
+      if (!one || one.dir) return;
+      const r = (p.list.querySelector<HTMLElement>(".row.sel") ?? p.list).getBoundingClientRect();
+      // At a point: hung from the row itself, the menu would be as wide as the row.
+      menuPoint(r.left + 32, Math.min(r.bottom, innerHeight - 40), (at) =>
+        openWith(p, one, at, () => openPreview(p, one)),
+      );
+    },
     "select-all": () => p.selectKeys(p.view.map((e) => e.key)),
     preview: () => one && !one.dir && openPreview(p, one),
     "doc-window": () => canDocWindow(one) && openDocWindow(p, one),
+    print: () => printPictures(p, sel),
+    "edit-photo": () => one && (canEditPhoto(one) || canEditText(one)) && editFile(p, one),
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),
     "new-window": () => newWindow({ pane: p, dir: one?.dir ? one.key : p.cwd }),

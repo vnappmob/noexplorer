@@ -9,6 +9,7 @@ disagree with the tag.
 ```bash
 git checkout main && git pull
 ./scripts/bump-version.sh 0.2.0
+node scripts/licenses.mjs   # THIRD-PARTY-LICENSES.md, when a dependency changed
 # edit CHANGELOG.md: move the "Unreleased" items under "## [0.2.0] - YYYY-MM-DD"
 git commit -am "release: v0.2.0"
 git tag v0.2.0

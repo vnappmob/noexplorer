@@ -59,6 +59,23 @@ pub fn open_with_apps(path: String) -> Vec<App> {
     imp::apps(&path)
 }
 
+/// The same for a type of file, by extension: what "always open .md files with" lists, for remote files
+/// too, without downloading one. The system is asked about an empty file of that type.
+#[tauri::command]
+pub async fn open_with_apps_for(ext: String) -> Vec<App> {
+    if ext.is_empty() || ext.len() > 32 || !ext.chars().all(|c| c.is_alphanumeric() || "-_+".contains(c)) {
+        return vec![];
+    }
+    let f = crate::transfer::temp_root().join(format!("type-{}.{ext}", uuid::Uuid::new_v4().simple()));
+    let made = f.parent().map(std::fs::create_dir_all).transpose().and_then(|_| std::fs::File::create_new(&f));
+    if made.is_err() {
+        return vec![];
+    }
+    let out = imp::apps(&f.to_string_lossy());
+    let _ = std::fs::remove_file(&f);
+    out
+}
+
 /// Opens `path` with `app` (a path from `open_with_apps`), or the system's chooser when None.
 #[tauri::command]
 pub fn open_with(path: String, app: Option<String>) -> Result<(), String> {
@@ -95,6 +112,9 @@ mod imp {
         match app {
             // Only an application bundle: this never runs an arbitrary program.
             Some(a) if !a.ends_with(".app") => return Err("Not an app".into()),
+            Some(a) if !std::path::Path::new(a).is_dir() => {
+                return Err(format!("{a} isn't there any more. Choose another app with Open with…"));
+            }
             Some(a) => c.arg("-a").arg(a),
             // No app given: Finder's own choice (the default app).
             None => &mut c,
@@ -143,6 +163,28 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apps_for_a_type_refuse_paths_and_leave_nothing() {
+        for bad in ["", "a/b", "..", "x\\y", "a b"] {
+            assert!(tauri::async_runtime::block_on(open_with_apps_for(bad.into())).is_empty());
+        }
+        let ext = format!("nx{}", uuid::Uuid::new_v4().simple())[..20].to_string();
+        tauri::async_runtime::block_on(open_with_apps_for(ext.clone()));
+        let left = std::fs::read_dir(crate::transfer::temp_root())
+            .map(|d| d.flatten().filter(|f| f.file_name().to_string_lossy().ends_with(&ext)).count());
+        assert_eq!(left.unwrap_or(0), 0);
+        // Every Mac has an app for text files, and the default comes first.
+        #[cfg(target_os = "macos")]
+        assert!(tauri::async_runtime::block_on(open_with_apps_for("txt".into())).first().is_some_and(|a| a.default));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_missing_app_is_an_error() {
+        assert!(open_with("/tmp/x.txt".into(), Some("/Applications/No Such.app".into())).is_err());
+        assert!(open_with("/tmp/x.txt".into(), Some("/bin/sh".into())).is_err());
+    }
 
     #[test]
     fn local_info_reads_a_file() {

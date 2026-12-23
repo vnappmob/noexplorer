@@ -5,6 +5,100 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+### Added
+- **One viewer for every file.** Pictures, video, audio, text, PDFs, Office documents and archives open in the same
+  frame: ‹ 3 of 12 ›, the name and the tools on top, facts and zoom below, **Edit** in the corner. ⋯, right-click,
+  ⌘K and the menus list the same things with the same keys. Any file can have a window of its own.
+- **TIFF and AVIF pictures** on Windows and Linux too, and the stored preview of camera RAW files. **HEIC pictures**
+  open there with the system's own decoder; without one, NoExplorer says what to install.
+- **A player** for video and audio: 10-second steps, volume, speed (K, J, L, M).
+- **Text files** with line numbers, wrapping, find, print and Load more; **Markdown** as a page; **archives** list
+  their files, with Extract here.
+- **Edit text and Markdown files**: Edit (or E) on an open text file, here or on a server. Undo, find and replace, line
+  numbers, wrapping; a Markdown file has its source and its page side by side, with buttons for headings, bold, lists,
+  links and tables. The file's encoding and line endings stay as they were, the first save asks where the old file goes,
+  and changes left by a crash are offered at the next launch.
+- **File icons in color** by type: documents blue, sheets green, slides orange, PDF red, code violet and so on.
+  Settings → Appearance → File icons has One color for the look from before.
+- **Code in color** (JSON, YAML, JavaScript, TypeScript, HTML, CSS, Python, SQL, XML, shell, TOML), reading and editing.
+- **RAR archives**: look inside and Extract here, also with a password or split into parts (.part1.rar, .r00).
+  NoExplorer reads RAR files, it doesn't make them.
+- **.zip and .7z files with a password** open too: NoExplorer asks for it and doesn't save it.
+- **An open archive stands in a carton**, at any window size; one with a password is a closed carton with a padlock.
+  While it's extracted the tape along the edge shows how far it is, and Cancel stops it.
+- **An Info column** (⌘I) beside any open file, rename in the viewer's bar, and F to hide both bars.
+- Windows and Linux: Alt or F10 shows the menus while a file is open.
+- **Office documents look like Office** (Office previews, experimental): a toolbar with zoom, Find,
+  Print and Open in the default app; for workbooks Excel's cell bar (name box, fx, the cell's
+  formula), sheet tabs at the bottom and Average · Count · Sum for a selection; Page n of N, Fit
+  width and Whole page for documents; a slide column, Slide Sorter and full-screen Slide Show for
+  decks; a zoom slider, ⌘F find, ⌃G go to and ⌘P print (sheets and decks ask what to print first).
+- **Older and other Office files**: .doc, .xls, .ppt, .xlsb and the macro / template formats
+  (.docm, .xlsm, .pptm, .dotx, .xltx, .potx, .ppsx…) get thumbnails and open in the preview.
+- **Edit Office files** (experimental, its own switch, off by default): Edit on an open Excel file edits it in
+  place, with its tools in Home, Insert and Data. Type in cells, with formula hints and ranges picked with the mouse; copy, cut and paste with
+  Excel, the fill handle, replace; fonts, colors, borders, alignment, number formats, merged cells and a format
+  painter; insert, delete, hide and resize rows and columns; sort, filter and freeze; add, rename, copy, move,
+  color, hide and delete sheets; undo and redo for all of it. Nothing is written until
+  you save. The first save asks where the old file goes (kept 30 days, the Trash, or beside it); later saves do the same.
+  A file changed meanwhile is never replaced without telling you; closing asks about unsaved changes, and
+  changes left by a crash are offered at the next launch.
+- **Edit Word and PowerPoint files**, a first version (same switch): click a paragraph, a table cell, a header or a
+  slide's text and change it where it stands; font, size, bold, italic, underline, colors, alignment, bullets,
+  numbers and Word's styles; replace everywhere. Slides: drag to reorder, duplicate, delete, replace a picture,
+  speaker notes. Undo and saving work as they do for Excel.
+- **A new PDF viewer** in the Office viewer's frame, standard: page pictures and the outline on the side, page
+  number, Fit width / Whole page / Two pages, zoom, Find with a count, select and copy, Print (⌘P), a window
+  of its own. PDFs with a password ask for it (it isn't saved); links ask before they open; scripts never run.
+- **Print pictures** (⌘P): one or many, 1, 2, 4 or 9 on a page, whole, filled or at actual size, with names.
+- **Edit pictures** (E in the preview, or right-click → Edit picture): crop, turn, flip, straighten, resize,
+  and color: looks, light, saturation, warmth, tint, Auto and a before / after line.
+- **Saving an edited picture makes a new one** beside the original. Replacing the original is a choice, and
+  asks every time where the old one goes: 30 days in NoExplorer, or the Trash. Date and camera are kept if you
+  want them, the location only when you tick it.
+
+### Changed
+- **Open with is a menu beside the menu**, as in Finder: right-click, ⋯ and the menu bar list the apps there, and
+  "Always open .md files with" opens one more. → and ← go in and out.
+- The round ‹ › buttons over the sides of an open file are gone: ‹ › in the bar on top do the same.
+- **A double-click opens every file NoExplorer can show in NoExplorer**: text, code, Markdown, audio, archives and RAW
+  pictures too, not only pictures, videos and PDFs. Settings → General → Open in NoExplorer turns that off by kind. One
+  file type can have its own app: Open with → Always open, or Opens with in Get info. ⌘O always opens an app.
+- The preview has no close button of its own: the window's close button, Esc or Space go back to the files.
+- `0` shows a picture at 100 % and `Z` fits it (they were the other way round).
+- Swiping between pictures and videos is on by default on macOS.
+- The window can be as narrow as 500 px; narrow lists keep the names.
+- Swipes and arrow keys no longer leave an Office document in the preview: they scroll it or move in the
+  sheet. ‹ 3 of 12 › in its toolbar goes to the previous or next file.
+- Office previews move freely: two fingers scroll a sheet both ways at once (macOS), a pinch or
+  ⌘ + scroll zooms around the pointer, and Space + drag or the middle mouse button pans.
+- Filter and freeze a sheet you're only reading: ▾ on the header cells (⇧⌘L) with search, counts and
+  number, text or date rules, and Freeze top row / first column / at the selected cell. The file
+  doesn't change; sums, find, copy and print skip the rows a filter hides.
+- Read a workbook's notes and links: a red corner marks a note, and pointing at the cell shows it with its
+  replies. Links open from the same card or with ⌘-click; web and mail addresses ask first and show
+  the whole address.
+- Find in **All sheets** lists every matching cell by sheet; ↵ walks through them.
+- Average · Count · Sum are exact for a selection of any size.
+- Print a sheet on the pages the file sets up, with its charts and pictures, or as a plain table.
+- .csv and .tsv files open as a sheet, with their text exactly as written (`1.234,50`, `007`), sums,
+  find and filters.
+- One look for "selected" everywhere: what you picked (rows, tiles, the folder tree, Settings and
+  Compare tabs, picked options) uses the same light fill; the item under the pointer or the
+  keyboard in a menu or ⌘K uses the hover fill; a ticked menu option shows only its ✓.
+- Office previews read with amba-office 0.9.0: in a big workbook, switching to a sheet read in the
+  background no longer reads it a second time (a 38 MB workbook's large sheet: 2.2 s → under 1 ms).
+
+### Fixed
+- The list of a long archive no longer leaves an empty space at the top after scrolling down and back up quickly.
+- Esc on a question over the preview closed the preview under it, not the question.
+- Office documents with spaced-out letters no longer draw the text after them too wide, nor mark found words
+  beside themselves.
+- Windows: the panes behind the transfer list are blurred as on macOS; their text no longer shows through it.
+- Making the window larger while a file was open could leave the file before it over the left side.
+
 ## [0.5.19] - 2026-12-17
 
 ### Added

@@ -10,7 +10,8 @@
 1. **Content first, quiet chrome.** Files are the product. Chrome is gray (`--fg2`/`--muted`),
    borderless icon buttons (`.ib`), and gets color only when something is wrong or selected.
 2. **One accent, one meaning.** `--accent` means "you / selected / in progress / where it goes".
-   Status uses the status set (§2.2), never new one-off hues.
+   Status uses the status set (§2.2), never new one-off hues. The one exception: file icons are
+   colored by type (`--ft-*`, eight hues, the rest gray), and Settings → Appearance can turn it off.
 3. **Each row of chrome has a job and a cap.** Header row 1 = *where* (account, bucket) + view
    tools. Row 2 = *path*. Neither grows. A new feature gets a menu item, a shortcut and a ⌘K
    entry first; an always-visible control only if it passes the checklist (§10).
@@ -348,6 +349,10 @@ All take their color from `--k` (§2.2). Sizes are written as `calc(var(--fs) * 
 | Hover (`.ib`, crumb, menu row) | `--hover`, text to `--fg` |
 | Selected, active pane | `--sel` + inset 1px `--sel-ring` |
 | Selected, other pane | `--sel` at 60%, no ring |
+| Selected, anywhere else | `--sel` for whatever you picked: tree row, tile, a list's current item, Settings / Compare tab, picked card or option (cards keep their accent border). Never `--accent-soft` |
+| Keyboard cursor (menu, ⌘K, list) | `--hover`, the same as the pointer |
+| Checked menu option | ✓ only, no fill: a menu shows choices, not a selection |
+| Pressed tool (`.ib.on`) | `--accent-soft` + `--accent` icon: a toggle, not a selection |
 | Active pane | Border `--line2`. With several remote views, the target view also gets an inset 3px accent left edge (`.current`) |
 | Focus-visible | 2px `--accent` outline, offset 2px; list rows: inset 2px accent. Never remove without a replacement |
 | Disabled | Opacity .4 (split button .35 → .4) |

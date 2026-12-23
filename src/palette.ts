@@ -3,10 +3,14 @@
 // the current state; actions reuse the same functions as buttons and shortcuts.
 
 import { clipCount } from "./clipboard";
-import { canDocWindow } from "./preview";
+import { acts, canDocWindow, previewMenus, pv } from "./preview";
+import { paletteItems } from "./viewcmds";
 import { redo, undo, undoLabel } from "./fileops";
 import { stepTile, VIEW_KEYS } from "./gallery";
 import { expand, expandedSide } from "./tabs";
+import { printable } from "./photoprint";
+import { canEditText } from "./files";
+import { canEditPhoto } from "./photosave";
 import { newWindow } from "./windows";
 import { canReopen, closeTab, currentTab, openTab, reopenTab, selectTab, tabCount, tabList } from "./localtabs";
 import { canSpeedTest, openSpeedTest } from "./speedtest";
@@ -49,9 +53,17 @@ import {
 import { app, exp } from "./state";
 import { startTour } from "./tour";
 import { checkForUpdates } from "./updater";
-import { $, esc, fail, keys, toast } from "./util";
+import { $, esc, fail, keys, plural, toast } from "./util";
 
-type Entry = { group: string; label: string; sub?: string; icon: string; iconStyle?: string; run: () => unknown };
+type Entry = {
+  group: string;
+  label: string;
+  sub?: string;
+  icon: string;
+  iconStyle?: string;
+  aliases?: string;
+  run: () => unknown;
+};
 
 const dlg = () => $<HTMLDialogElement>("palette");
 const input = () => $<HTMLInputElement>("pal-q");
@@ -59,10 +71,52 @@ let entries: Entry[] = [];
 let shown: Entry[] = [];
 let hl = 0;
 
+/** Where Office keeps things: people type the ribbon's words. */
+const OFFICE_WORDS: Record<string, string> = {
+  "freeze-at": "view freeze panes",
+  "freeze-row": "view freeze panes",
+  "freeze-col": "view freeze panes",
+  unfreeze: "view freeze panes unfreeze",
+  filter: "data sort autofilter",
+  show: "slide show present",
+  "show-here": "slide show present",
+  find: "search replace",
+  goto: "name box",
+};
+
 function build(): Entry[] {
   const out: Entry[] = [];
   const cmd = (label: string, ic: string, run: () => unknown, sub?: string) =>
     out.push({ group: "Commands", label, sub: sub && keys(sub), icon: ic, run });
+  // A file is open: what can be done with it, and nothing about the list behind it.
+  if (pv) {
+    const a = acts();
+    const done = new Set<string>();
+    for (const x of a ? paletteItems(a, () => $("preview")) : []) {
+      done.add(x.label);
+      out.push({ group: "Commands", ...x });
+    }
+    for (const m of previewMenus() ?? [])
+      for (const x of m.items)
+        if (
+          typeof x === "object" &&
+          "id" in x &&
+          x.enabled !== false &&
+          x.id !== "palette" &&
+          !done.has(x.label) &&
+          !x.id.startsWith("v-")
+        )
+          out.push({
+            group: "Commands",
+            label: x.label,
+            sub: x.key && keys(x.key),
+            icon: m.title === "Edit" ? "pencil" : m.title === "Go" ? "arrowRight" : "eye",
+            aliases: OFFICE_WORDS[x.id],
+            run: x.run,
+          });
+    cmd("Settings", "sliders", () => openSettings(), "⌘,");
+    return out;
+  }
   const sel = active.selectedItems();
   if (local.selectedItems().length)
     cmd(`Upload selection to ${remoteName()}`, "arrowRight", () => transfer(local, local.selectedItems()), "F5");
@@ -97,6 +151,10 @@ function build(): Entry[] {
   const doc = active.selectedItems();
   if (doc.length === 1 && canDocWindow(doc[0]))
     cmd(`Open ${doc[0].name} in a new window`, "window", () => paneAction(active, "doc-window"), "⇧↵");
+  if (printable(doc).length)
+    cmd(`Print ${plural(printable(doc).length, "picture")}…`, "print", () => paneAction(active, "print"), "⌘P");
+  if (doc.length === 1 && (canEditPhoto(doc[0]) || canEditText(doc[0])))
+    cmd(`Edit ${doc[0].name}`, "pencil", () => paneAction(active, "edit-photo"));
   if (undoLabel()) cmd(`Undo ${undoLabel()}`, "history", () => undo(), "⌘Z");
   if (undoLabel(true)) cmd(`Redo ${undoLabel(true)}`, "history", () => redo(), "⇧⌘Z");
   for (const [m, label, ic] of [
@@ -279,7 +337,7 @@ function score(e: Entry, q: string) {
   const s = e.label.toLowerCase();
   if (s.startsWith(q)) return 4;
   if (s.includes(q)) return 3;
-  if ((e.sub ?? "").toLowerCase().includes(q)) return 2;
+  if ((e.sub ?? "").toLowerCase().includes(q) || e.aliases?.includes(q)) return 2;
   let i = 0; // subsequence ("nwf" → "New folder")
   for (const ch of s) if (ch === q[i]) i++;
   return i === q.length ? 1 : 0;

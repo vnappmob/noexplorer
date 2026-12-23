@@ -18,39 +18,26 @@ import {
 import { clipCount, copyItems, paste } from "./clipboard";
 import { duplicateItems, redo, renameItem, undo, undoLabel } from "./fileops";
 import { back, forward } from "./history";
-import { showInfo } from "./info";
+import { openWithItems, showInfo } from "./info";
 import { openTab, reopenTab } from "./localtabs";
 import { copyPath, editPath, openPalette } from "./palette";
 import { active, cyclePane, local, remote } from "./panes";
-import { closeMenu, openMenu, type MenuItem } from "./popover";
+import { closeMenu, openMenu, popSubKey, type MenuItem } from "./popover";
 import { openSettings, splitView } from "./settings";
 import { app } from "./state";
 import { startTour } from "./tour";
 import { checkForUpdates } from "./updater";
 import { invoke } from "./ipc";
 import { $, IS_MAC, IS_WIN, keys, listenHere } from "./util";
-import { officeCopy, officeSelectAll } from "./preview";
+import { openPreview, previewCopy, previewMenus, pv } from "./preview";
+import { setupMenuRow } from "./menurow";
+import { nativeMenus, runNative, type Entry, type Menu } from "./viewmenu";
 import { exit } from "@tauri-apps/plugin-process";
+import { editingPhoto } from "./photoedit";
+import { printableHere, printHere } from "./printhere";
 import { newWindow } from "./windows";
 import { stepTile } from "./gallery";
 import { openUrl } from "@tauri-apps/plugin-opener";
-
-type Cmd = {
-  id: string;
-  label: string;
-  /** The Mac way ("⇧⌘N"); shown as Ctrl+Shift+N elsewhere. */
-  key?: string;
-  /** The native menu's accelerator. Left out for keys a text field needs (arrows, ⌘⌫, F2, ↵). */
-  accel?: string;
-  run: () => unknown;
-  enabled?: boolean;
-  checked?: boolean;
-  /** Only on macOS / only on Windows and Linux. */
-  only?: "mac" | "other";
-};
-type System = { system: string; label?: string };
-type Entry = Cmd | System | "-";
-type Menu = { title: string; items: Entry[] };
 
 const sel = () => active.selectedItems().filter((e) => !e.ghost);
 const one = () => (sel().length === 1 ? sel()[0] : null);
@@ -60,14 +47,32 @@ const inText = () => {
 };
 const DOCS = "https://noexplorer.vnappmob.com/docs/";
 
+/** Open with ▸ for the file selected. */
+function openWithHere() {
+  const [p, e] = [active, one()];
+  return e && !e.dir ? () => openWithItems(p, e, () => openPreview(p, e)) : undefined;
+}
+
 /** The menus as they are now (labels and what's available depend on the selection). */
 function menus(): Menu[] {
+  const list = paneMenus();
+  const open = previewMenus();
+  if (!open) return list;
+  // A file is open: these are about it; the app's own menus and Window, Help stay.
+  return [
+    ...list.filter((m) => m.title === "NoExplorer"),
+    ...open,
+    ...list.filter((m) => /^(Window|Help)$/.test(m.title)),
+  ];
+}
+function paneMenus(): Menu[] {
   const s = sel();
   const n = clipCount();
   const u = undoLabel();
   const r = undoLabel(true);
   const writable = !(!active.isRemote && active.atDrives);
   const del = active.isRemote ? "Delete" : IS_WIN ? "Delete" : TRASH_LABEL;
+  const pictures = printableHere();
   const file: Entry[] = [
     { id: "new-window", label: "New window", key: "⌘N", accel: "CmdOrCtrl+N", run: () => newWindow() },
     { id: "new-tab", label: "New tab", run: () => openTab(local.placeOf(local.cwd)), enabled: !active.onRight },
@@ -83,8 +88,9 @@ function menus(): Menu[] {
     { id: "open", label: "Open", key: "⌘↓", run: () => one() && active.activate(one()!), enabled: !!one() },
     {
       id: "open-with",
-      label: "Open with…",
+      label: one() && !one()!.dir ? "Open with" : "Open with…",
       run: () => paneAction(active, "open-with"),
+      sub: openWithHere(),
       enabled: !!one() && !one()!.dir,
     },
     { id: "info", label: "Get info", key: "⌘I", accel: "CmdOrCtrl+I", run: () => showInfo(active) },
@@ -118,6 +124,14 @@ function menus(): Menu[] {
       key: DELETE_NOW_KEY,
       run: () => deleteLocalNow(),
       enabled: !!s.length && writable && !active.isRemote,
+    },
+    "-",
+    {
+      id: "print",
+      label: "Print…",
+      key: "⌘P",
+      run: () => printHere(),
+      enabled: pictures.length > 0,
     },
     "-",
     { id: "reopen-tab", label: "Reopen closed tab", key: "⇧⌘T", accel: "CmdOrCtrl+Shift+T", run: () => reopenTab() },
@@ -159,8 +173,7 @@ function menus(): Menu[] {
             id: "copy",
             label: "Copy",
             key: "⌘C",
-            // An Office document in the preview copies its selected text or cells.
-            run: () => officeCopy() || copyItems(active, false),
+            run: () => copyItems(active, false),
             enabled: !!s.length,
           },
           {
@@ -184,7 +197,7 @@ function menus(): Menu[] {
           id: "select-all",
           label: "Select all",
           key: "⌘A",
-          run: () => officeSelectAll() || paneAction(active, "select-all"),
+          run: () => paneAction(active, "select-all"),
         },
     {
       id: "select-none",
@@ -195,7 +208,13 @@ function menus(): Menu[] {
     },
     "-",
     { id: "copy-path", label: "Copy path", key: "⌥⌘C", accel: "Alt+CmdOrCtrl+C", run: () => copyPath(active) },
-    { id: "filter", label: "Filter", key: "⌘F", accel: "CmdOrCtrl+F", run: () => active.toggleFilter(true) },
+    {
+      id: "filter",
+      label: "Filter",
+      key: "⌘F",
+      accel: "CmdOrCtrl+F",
+      run: () => active.toggleFilter(true),
+    },
   ];
   const view: Entry[] = [
     {
@@ -245,6 +264,7 @@ function menus(): Menu[] {
       run: () => paneAction(local, "hidden"),
       checked: app.showHidden,
     },
+    "-",
     { id: "refresh", label: "Refresh", key: "⌘R", accel: "CmdOrCtrl+R", run: () => active.load(true) },
     ...(IS_MAC ? (["-", { system: "fullscreen" }] as Entry[]) : []),
   ];
@@ -310,22 +330,20 @@ let last = { id: "", at: 0 };
  *  page does, so while typing they do nothing rather than act on the selected files. */
 const NOT_WHILE_TYPING = new Set(["duplicate", "info", "select-none", "paste-move", "copy-path", "new-folder"]);
 export function runCommand(id: string) {
-  if (inText() && NOT_WHILE_TYPING.has(id)) return;
+  if (inText() && NOT_WHILE_TYPING.has(id.split("/")[0])) return;
   const now = performance.now();
   if (last.id === id && now - last.at < 250) return;
   last = { id, at: now };
-  for (const m of menus())
-    for (const e of m.items)
-      if (typeof e === "object" && "id" in e && e.id === id) {
-        if (e.enabled === false) return;
-        return void e.run();
-      }
+  const ed = editingPhoto();
+  if (ed) return id === "undo" || id === "redo" ? ed.undo(id === "redo") : undefined;
+  void runNative(menus(), id);
 }
 
 // ---------- macOS: the native menu ----------
 
 let sent = "";
 let sendTimer = 0;
+let sends = 0;
 /** Last wheel event: the menu waits until scrolling and swipes are over (rebuilding it is main-thread
  *  work in AppKit, and a pause mid-swipe made swipe.ts misread the momentum). */
 let wheelAt = 0;
@@ -334,24 +352,11 @@ if (IS_MAC) window.addEventListener("wheel", () => (wheelAt = performance.now())
 export function refreshMenu() {
   if (!IS_MAC) return;
   clearTimeout(sendTimer);
-  sendTimer = window.setTimeout(() => {
+  const mine = ++sends;
+  sendTimer = window.setTimeout(async () => {
     if (performance.now() - wheelAt < 400) return refreshMenu();
-    const defs = menus().map((m) => ({
-      title: m.title,
-      items: m.items.map((e) =>
-        e === "-"
-          ? { sep: true }
-          : "system" in e
-            ? { system: e.system, label: e.label ?? "" }
-            : {
-                id: e.id,
-                label: e.label,
-                accel: e.accel ?? null,
-                enabled: e.enabled !== false,
-                checked: e.checked ?? null,
-              },
-      ),
-    }));
+    const defs = await nativeMenus(menus());
+    if (mine !== sends) return; // The apps for Open with came after something else was selected.
     const json = JSON.stringify(defs);
     if (json === sent || !document.hasFocus()) return;
     sent = json;
@@ -396,7 +401,14 @@ function itemsOf(m: Menu): MenuItem[] {
     else if ("system" in e) continue;
     else if (e.enabled === false)
       out.push({ label: e.label, badge: e.key && keys(e.key), run: () => {}, disabled: true });
-    else out.push({ label: e.label, badge: e.key && keys(e.key), checked: e.checked, run: () => runCommand(e.id) });
+    else
+      out.push({
+        label: e.label,
+        badge: e.key && keys(e.key),
+        checked: e.checked,
+        run: () => runCommand(e.id),
+        items: e.sub,
+      });
   }
   return out;
 }
@@ -441,12 +453,14 @@ function setupBar() {
   document.addEventListener(
     "keydown",
     (ev) => {
+      if (pv) return void (altAlone = false); // The row over the viewer's bar (menurow.ts).
       altAlone = ev.key === "Alt" && !ev.ctrlKey && !ev.shiftKey && !ev.metaKey;
       if (ev.key === "F10" && !ev.shiftKey) {
         ev.preventDefault();
         drawBar();
         openBar(0);
       } else if (openAt >= 0 && !$("popover").hidden && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+        if (popSubKey(ev)) return;
         ev.preventDefault();
         ev.stopPropagation();
         const n = menus().length;
@@ -474,11 +488,21 @@ export function setupMenubar() {
     for (const t of ["panechange", "focus", "click", "keyup"]) window.addEventListener(t, refreshMenu, true);
     window.addEventListener("focus", () => ((sent = ""), refreshMenu()));
     refreshMenu();
-  } else setupBar();
+  } else {
+    setupMenuRow(() => (pv && !editingPhoto() ? menus() : null));
+    setupBar();
+  }
   // The system's Cut / Copy / Paste (the native menu, or the keys where the page didn't take them):
   // text fields keep them, otherwise they act on files.
   const files = () => !inText() && !document.querySelector("dialog[open]");
-  document.addEventListener("copy", (ev) => files() && (ev.preventDefault(), void copyItems(active, false)));
-  document.addEventListener("cut", (ev) => files() && (ev.preventDefault(), void copyItems(active, true)));
-  document.addEventListener("paste", (ev) => files() && (ev.preventDefault(), void paste(active)));
+  document.addEventListener("copy", (ev) => {
+    if (!files()) return;
+    // A file is open: selected words copy as they are, else it's the document's cells or the file.
+    if (pv && !getSelection()?.isCollapsed) return;
+    ev.preventDefault();
+    if (pv) previewCopy();
+    else void copyItems(active, false);
+  });
+  document.addEventListener("cut", (ev) => files() && (ev.preventDefault(), pv || void copyItems(active, true)));
+  document.addEventListener("paste", (ev) => files() && (ev.preventDefault(), pv || void paste(active)));
 }

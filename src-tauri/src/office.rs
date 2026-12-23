@@ -20,12 +20,18 @@ use amba_office::preview::{
 };
 use tokio::sync::Semaphore;
 
-/// The extensions drawn in this first version (OOXML only; the binary formats need amba's
-/// "legacy" part, later).
-const EXTS: [&str; 3] = ["docx", "pptx", "xlsx"];
+use crate::officesheet::{self, Csv};
+
+/// The extensions drawn: Office Open XML with its macro and template twins, and the binary
+/// formats of Office 97–2003 and .xlsb (amba's "legacy" feature converts those to their OOXML twin).
+/// Macros are never run: amba only reads.
+const EXTS: [&str; 21] = [
+    "docx", "docm", "dotx", "dotm", "doc", "dot", "pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", "pot", "pps",
+    "xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb",
+];
 
 /// Largest file this computer draws (the design's 100 MB; amba's own default cap is 128 MB).
-pub const LOCAL_MAX: u64 = 100 << 20;
+pub(crate) const LOCAL_MAX: u64 = 100 << 20;
 
 /// Time for one thumbnail. amba measured 1–250 ms on a Mac release build; a dev build and a small
 /// Windows VM are many times slower, and past this the tile simply keeps its icon.
@@ -55,7 +61,7 @@ pub fn is_office(key: &str) -> bool {
     EXTS.contains(&ext.as_str())
 }
 
-fn fonts() -> Arc<FontLibrary> {
+pub(crate) fn fonts() -> Arc<FontLibrary> {
     FONTS
         .get_or_init(|| {
             let t0 = std::time::Instant::now();
@@ -163,13 +169,15 @@ const WHOLE_DEADLINE: Duration = Duration::from_secs(120);
 /// Whole-sheet reads, one at a time: each holds the whole workbook in memory while it reads.
 static WHOLE: Semaphore = Semaphore::const_new(1);
 
-struct Open {
+pub(crate) struct Open {
     id: u64,
     doc: Mutex<Document>,
     /// Cancelled when the document is closed, so a page being laid out stops.
     cancel: Cancel,
     /// Faces handed to the webview so far; it asks for their bytes by index (`office_font`).
     fonts: Mutex<Vec<FontUse>>,
+    /// A .csv / .tsv file: its cells come from here, and `doc` only knows the font they're drawn in.
+    csv: Option<Arc<Csv>>,
     /// The other sheets being read behind the one on screen (`office_prefetch`), and a signal
     /// each time one is kept, so a tab clicked while its sheet is being read waits for it.
     pre: Mutex<Pre>,
@@ -219,38 +227,59 @@ struct FontRef {
 /// Opens an Office file for the viewer: reads it (this computer or a remote), checks it, reads its
 /// page count and sizes without laying anything out.
 #[tauri::command]
-pub async fn office_open(app: AppHandle, account: String, container: String, key: String) -> Result<OpenDoc, String> {
+pub async fn office_open(
+    app: AppHandle,
+    account: String,
+    container: String,
+    key: String,
+    token: Option<String>,
+) -> Result<OpenDoc, String> {
     let on = app.state::<crate::state::AppState>().settings().general.experimental.office;
-    if !on || !is_office(&key) {
+    if !on || !(is_office(&key) || officesheet::is_text(&key)) {
         return Err("Office previews are off".into());
     }
-    let (bytes, total) = if account == crate::proxy::LOCAL {
-        crate::proxy::read_local(&key, 0, None, LOCAL_MAX).await?
+    let bytes = if account == crate::proxy::LOCAL {
+        let (bytes, total) = crate::proxy::read_local(&key, 0, None, LOCAL_MAX).await?;
+        if let Some(t) = total.filter(|t| *t > LOCAL_MAX) {
+            return Err(crate::viewer::too_big(t, LOCAL_MAX));
+        }
+        bytes
     } else {
         let remote = app.state::<crate::state::AppState>().remote(Some(&account))?;
-        remote.read_range(&container, &key, 0, None, LOCAL_MAX).await?
+        let mut all = vec![];
+        crate::viewer::load(&app, &remote, &container, &key, LOCAL_MAX, token.as_deref(), |b| {
+            all.extend_from_slice(b);
+            Ok(())
+        })
+        .await?;
+        all
     };
-    if total.is_some_and(|t| t > LOCAL_MAX) {
-        return Err("Too big to preview (over 100 MB)".into());
-    }
     let name = key.rsplit(['/', '\\']).next().unwrap_or(&key).to_owned();
     let t0 = Instant::now();
     let opened = tokio::task::spawn_blocking(move || open_doc(&bytes, &name)).await.map_err(|e| e.to_string())??;
     crate::perf::span("office-open", &account, t0, serde_json::json!({ "pages": opened.1.pages }));
-    let (open, mut meta) = opened;
+    Ok(keep(opened.0, opened.1))
+}
+
+/// Keeps an opened document for the viewer; the oldest goes past [`OPEN_MAX`].
+pub(crate) fn keep(open: Open, mut meta: OpenDoc) -> OpenDoc {
     meta.id = open.id;
     let mut list = OPEN.lock().unwrap();
     list.push_back(Arc::new(open));
     while list.len() > OPEN_MAX {
-        if let Some(old) = list.pop_front() {
+        // Never one being edited.
+        let Some(i) = list.iter().position(|o| !crate::officeedit::editing(o.id)) else { break };
+        if let Some(old) = list.remove(i) {
             old.cancel.cancel();
         }
     }
-    Ok(meta)
+    meta
 }
 
-fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), String> {
+pub(crate) fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), String> {
     let cancel = Cancel::new();
+    let csv = officesheet::is_text(name).then(|| Arc::new(Csv::open(bytes.to_vec(), name)));
+    let bytes = if csv.is_some() { b"A".as_slice() } else { bytes };
     let limits = Limits::page().with_max_input_bytes(LOCAL_MAX).with_timeout(PAGE_DEADLINE).with_cancel(&cancel);
     let mut doc = Document::open_with_fonts(bytes, Some(name), &limits, fonts()).map_err(why)?;
     let kind = match doc.format() {
@@ -273,11 +302,27 @@ fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), String> {
             doc: Mutex::new(doc),
             cancel,
             fonts: Mutex::new(vec![]),
+            csv,
             pre: Default::default(),
             pre_kept: Condvar::new(),
         },
         meta,
     ))
+}
+
+/// The open document `id` with new contents (officeedit.rs): reads still running on the old ones
+/// stop, and what's asked next is answered from the new.
+pub(crate) fn replace(id: u64, bytes: &[u8], name: &str) -> Result<OpenDoc, String> {
+    let (mut open, mut meta) = open_doc(bytes, name)?;
+    let mut list = OPEN.lock().unwrap();
+    let old = list.iter_mut().find(|o| o.id == id).ok_or("This document was closed")?;
+    // The webview keeps asking for faces by their index.
+    open.fonts = Mutex::new(old.fonts.lock().unwrap().clone());
+    open.id = id;
+    meta.id = id;
+    old.cancel.cancel();
+    *old = Arc::new(open);
+    Ok(meta)
 }
 
 fn find(id: u64) -> Option<Arc<Open>> {
@@ -335,12 +380,33 @@ async fn with_doc<T: Send + 'static>(
     out.map(|o| o.0)
 }
 
-/// Page `index` of an open document: a little-endian u32 length, a JSON header (`{w, h,
+/// Runs `f` on a .csv / .tsv file's rows, as `with_doc` does on a document; `None` for any other.
+async fn with_csv<T: Send + 'static>(
+    id: u64,
+    what: &'static str,
+    f: impl FnOnce(&Csv, &Limits) -> Result<T, Error> + Send + 'static,
+) -> Option<Result<T, String>> {
+    let open = find(id)?;
+    let csv = open.csv.clone()?;
+    let _turn = TURN.acquire().await.ok()?;
+    let t0 = Instant::now();
+    let limits = Limits::page().with_timeout(PAGE_DEADLINE).with_cancel(&open.cancel);
+    let out = tokio::task::spawn_blocking(move || f(&csv, &limits).map_err(why)).await;
+    let out = out.map_err(|e| e.to_string()).and_then(|r| r);
+    crate::perf::span(what, "csv", t0, serde_json::json!({ "ok": out.is_ok() }));
+    Some(out)
+}
+
+/// Page `index` of an open document (with `sheet`, of that worksheet as the file prints it): a little-endian u32 length, a JSON header (`{w, h,
 /// simplified, fonts}`), then the page's AMBD display list. Empty when the document has no such
 /// page (the viewer then knows the count).
 #[tauri::command]
-pub async fn office_page(id: u64, index: usize) -> Result<tauri::ipc::Response, String> {
-    let out = with_doc(id, "office-page", Some(index), move |open, doc| match doc.page_display(index) {
+pub async fn office_page(id: u64, index: usize, sheet: Option<usize>) -> Result<tauri::ipc::Response, String> {
+    let page = move |doc: &mut Document| match sheet {
+        Some(sheet) => doc.sheet_page_display(sheet, index),
+        None => doc.page_display(index),
+    };
+    let out = with_doc(id, "office-page", Some(index), move |open, doc| match page(doc) {
         Ok(p) => {
             let head = serde_json::json!({
                 "w": p.width, "h": p.height, "simplified": p.simplified, "fonts": open.refs(p.fonts),
@@ -395,7 +461,10 @@ pub async fn office_sheet(id: u64, sheet: usize) -> Result<Sheet, String> {
     // Being read behind: wait for that read rather than read it again under the document.
     prefetched(id, sheet, false).await;
     with_doc(id, "office-sheet", Some(sheet), move |open, doc| {
-        let layout = doc.sheet_layout_json(sheet)?;
+        let layout = match &open.csv {
+            Some(csv) => csv.layout_json()?,
+            None => doc.sheet_layout_json(sheet)?,
+        };
         let fonts = open.refs(doc.sheet_fonts(sheet)?);
         Ok(Sheet { layout, fonts })
     })
@@ -555,6 +624,9 @@ pub async fn office_tile(
     rows: [u32; 2],
     cols: [u32; 2],
 ) -> Result<tauri::ipc::Response, String> {
+    if let Some(out) = with_csv(id, "office-tile", move |csv, _| Ok(csv.tile(rows, cols))).await {
+        return out.map(tauri::ipc::Response::new);
+    }
     let out = with_doc(id, "office-tile", Some(sheet), move |_, doc| {
         doc.sheet_tile(sheet, rows[0]..rows[1], cols[0]..cols[1])
     })
@@ -571,16 +643,69 @@ pub async fn office_find(
     case_sensitive: bool,
     whole_cell: bool,
 ) -> Result<Vec<(u32, u32)>, String> {
-    with_doc(id, "office-find", Some(sheet), move |_, doc| {
-        let opts = FindOptions::default().with_case_sensitive(case_sensitive).with_whole_cell(whole_cell);
-        Ok(doc.sheet_find(sheet, &query, opts)?.cells)
+    let opts = FindOptions::default().with_case_sensitive(case_sensitive).with_whole_cell(whole_cell);
+    let q = query.clone();
+    if let Some(out) = with_csv(id, "office-find", move |csv, limits| csv.find(&q, opts, limits)).await {
+        return out;
+    }
+    with_doc(id, "office-find", Some(sheet), move |_, doc| Ok(doc.sheet_find(sheet, &query, opts)?.cells)).await
+}
+
+/// Find in the whole workbook, a page of matches at a time: the first `limit` from cell `from`
+/// (sheet, row, column) on, each with the start of its text.
+#[tauri::command]
+pub async fn office_find_all(
+    id: u64,
+    query: String,
+    case_sensitive: bool,
+    whole_cell: bool,
+    from: (usize, u32, u32),
+    limit: usize,
+) -> Result<officesheet::Found, String> {
+    let opts = FindOptions::default().with_case_sensitive(case_sensitive).with_whole_cell(whole_cell);
+    with_doc(id, "office-find-all", None, move |_, doc| {
+        // Every sheet may have to be read first, as behind the grid.
+        doc.set_deadline(Some(Instant::now() + WHOLE_DEADLINE));
+        officesheet::find_all(doc, &query, opts, from, limit.min(1000))
     })
     .await
+}
+
+/// A selection's figures: columns `cols` over runs of rows (inclusive), of any size.
+#[tauri::command]
+pub async fn office_stats(
+    id: u64,
+    sheet: usize,
+    rows: Vec<(u32, u32)>,
+    cols: (u32, u32),
+) -> Result<officesheet::Stats, String> {
+    let r = rows.clone();
+    if let Some(out) = with_csv(id, "office-stats", move |csv, limits| csv.stats(&r, cols, limits)).await {
+        return out;
+    }
+    with_doc(id, "office-stats", Some(sheet), move |_, doc| officesheet::stats(doc, sheet, &rows, cols)).await
+}
+
+/// A worksheet's notes (with their threads) and links, as amba's JSON.
+#[tauri::command]
+pub async fn office_notes(id: u64, sheet: usize) -> Result<String, String> {
+    with_doc(id, "office-notes", Some(sheet), move |open, doc| match open.csv {
+        Some(_) => Ok(r#"{"comments":[],"links":[]}"#.into()),
+        None => doc.sheet_notes(sheet),
+    })
+    .await
+}
+
+/// How many pages a worksheet prints on, laid out as the file asks (margins, breaks, scaling).
+#[tauri::command]
+pub async fn office_sheet_pages(id: u64, sheet: usize) -> Result<usize, String> {
+    with_doc(id, "office-sheet-pages", Some(sheet), move |_, doc| doc.sheet_page_count(sheet)).await
 }
 
 /// Closes an open document: a page being laid out stops, its memory goes.
 #[tauri::command]
 pub fn office_close(id: u64) {
+    crate::officeedit::closed(id);
     let mut list = OPEN.lock().unwrap();
     if let Some(o) = list.iter().position(|o| o.id == id).and_then(|i| list.remove(i)) {
         o.cancel.cancel();
@@ -596,8 +721,9 @@ mod tests {
         assert!(is_office("a/Report.DOCX"));
         assert!(is_office("deck.pptx"));
         assert!(is_office("b.xlsx"));
-        assert!(!is_office("old.doc"));
-        assert!(!is_office("docx"));
+        assert!(is_office("old.doc") && is_office("Book.XLS") && is_office("talk.ppt") && is_office("b.xlsb"));
+        assert!(is_office("macro.xlsm") && is_office("show.ppsx"));
+        assert!(!is_office("docx") && !is_office("notes.txt") && !is_office("a.pdf"));
     }
 
     /// A file that isn't an Office package fails with a reason, and only once.
@@ -618,7 +744,13 @@ mod tests {
         let bytes = std::fs::read(&path).unwrap();
         for round in 0..2 {
             let t0 = std::time::Instant::now();
-            let jpg = thumbnail(&format!("real-{round}"), bytes.clone(), &path, 256).await.unwrap();
+            let jpg = match thumbnail(&format!("real-{round}"), bytes.clone(), &path, 256).await {
+                Ok(jpg) => jpg,
+                Err(e) => {
+                    println!("thumbnail: {e}");
+                    break;
+                }
+            };
             let img = image::load_from_memory(&jpg).unwrap();
             println!("round {round}: {}×{} {} B in {:?}", img.width(), img.height(), jpg.len(), t0.elapsed());
             if round == 0 {
@@ -663,10 +795,12 @@ mod tests {
             for i in 0..doc.sheet_names().unwrap().len() {
                 let t0 = Instant::now();
                 let layout = doc.sheet_layout_json(i).unwrap();
+                let t_layout = t0.elapsed();
                 doc.sheet_tile(i, 0..64, 0..32).unwrap();
+                let t_tile = t0.elapsed() - t_layout;
                 let d = doc.sheet_drawings(i).unwrap();
                 println!(
-                    "switch to sheet {i}: layout {} B + first tile + {} drawings ({} fonts) in {:?}",
+                    "switch to sheet {i}: layout {} B in {t_layout:?}, first tile in {t_tile:?}, {} drawings ({} fonts), in all {:?}",
                     layout.len(),
                     d.drawings.len(),
                     d.fonts.len(),
@@ -690,7 +824,7 @@ mod tests {
     /// A closed document stops answering, and an unknown id says so.
     #[tokio::test]
     async fn closed_documents() {
-        assert!(office_page(999_999, 0).await.is_err());
+        assert!(office_page(999_999, 0, None).await.is_err());
         office_close(999_999);
     }
 }

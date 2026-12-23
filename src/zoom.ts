@@ -1,6 +1,6 @@
 // Pan and zoom for the picture in the preview. Pinch on a trackpad (WebKit's gesture events, or
 // the ⌃-wheel events Chromium-style engines send for it), double-click to zoom in at that spot and
-// back, + − 0 on the keyboard, Z for actual size. While zoomed, two-finger scrolling and dragging
+// back, + − on the keyboard, 0 for actual size, Z to fit, and the slider in the bar below. While zoomed, two-finger scrolling and dragging
 // pan it, and it never leaves a gap at an edge it could fill. The picture keeps its fitted layout;
 // only a transform changes (transform-origin 0 0), so nothing is laid out again per frame.
 
@@ -10,6 +10,9 @@ let img: HTMLImageElement | null = null;
 let s = 1;
 let x = 0;
 let y = 0;
+/** The frame's slider and percentage follow (viewer.ts). */
+let onChange: () => void = () => {};
+export const onZoom = (f: () => void) => void (onChange = f);
 /** Scale when a WebKit pinch started (its `scale` is relative to that). */
 let pinchFrom = 0;
 
@@ -65,18 +68,29 @@ const center = () => {
   return [r.left + r.width / 2, r.top + r.height / 2] as const;
 };
 
-/** + / − / 0 on the keyboard, and the ⋯ menu. */
+/** + / − on the keyboard and the bar below; 0 is the picture's own size (100 %). */
 export function zoomStep(d: 1 | -1 | 0) {
   if (!img) return;
   const [cx, cy] = center();
-  zoomTo(d === 0 ? 1 : s * (d > 0 ? 1.5 : 1 / 1.5), cx, cy, true);
+  zoomTo(d === 0 ? actualScale() : s * (d > 0 ? 1.5 : 1 / 1.5), cx, cy, true);
 }
 
-/** Z: actual size, or back to fit. */
-export function toggleActualZoom() {
-  if (!img) return;
+/** For the bar below: percent of the picture's own pixels, and where between "fit" and the closest. */
+export const zoomState = () =>
+  img ? { pct: (s / actualScale()) * 100, at: Math.log(s) / Math.log(maxScale()), fit: s <= 1.001 } : null;
+/** The slider: 0 is "fit", 1 the closest. */
+export function zoomAt(at: number) {
   const [cx, cy] = center();
-  zoomTo(zoomed() ? 1 : Math.max(2, actualScale()), cx, cy, true);
+  zoomTo(maxScale() ** at, cx, cy);
+}
+/** Percent of its own pixels (the % menu); never smaller than "fit". */
+export function zoomPct(pct: number) {
+  const [cx, cy] = center();
+  zoomTo((pct / 100) * actualScale(), cx, cy, true);
+}
+export function zoomFit() {
+  const [cx, cy] = center();
+  zoomTo(1, cx, cy, true);
 }
 
 /** Keeps the picture over the stage: centred on an axis where it's smaller, no gaps where it's bigger. */
@@ -99,6 +113,7 @@ function paint(smooth: boolean) {
   img.classList.toggle("zoom-anim", smooth);
   img.style.transform = s === 1 ? "" : `translate(${x}px, ${y}px) scale(${s})`;
   body().classList.toggle("zoomed", s > 1);
+  onChange();
 }
 
 /** Wires the stage once (main.ts). */

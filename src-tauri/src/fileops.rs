@@ -27,7 +27,7 @@ pub struct OpResult {
     pub copy: Vec<String>,
 }
 
-fn check_name(name: &str) -> Result<&str, String> {
+pub(crate) fn check_name(name: &str) -> Result<&str, String> {
     let n = name.trim();
     if n.is_empty() || n == "." || n == ".." || n.contains(['/', '\\']) {
         return Err("That name can't be used".into());

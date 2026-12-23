@@ -14,9 +14,15 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | <kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> · <kbd>⌥ ↑</kbd> <kbd>⌥ ↓</kbd> (+ <kbd>Shift</kbd>) | First · last · a page up or down · first · last |
 | Type a name | Jump to the first file whose name starts with what you type (accents and case don't matter; a pause of a second starts over) |
 | Drag from empty space (+ <kbd>⌘</kbd> toggles, <kbd>Shift</kbd> adds) | Select the files a box touches; dragging a name or icon moves files instead |
-| <kbd>Enter</kbd> | Open a folder. Pictures, videos, PDFs: preview (Settings → General → Opening files). Other files: preview on a remote, the default app here |
-| <kbd>⌘ O</kbd> | Open the file in its default app |
-| <kbd>Space</kbd> | Preview. Inside it: <kbd>←</kbd> <kbd>→</kbd> previous / next file, <kbd>F</kbd> (or <kbd>H</kbd>) hide or show the toolbar, <kbd>Z</kbd> actual size, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> fit (pictures; pinch and double-click zoom too, drag to move a zoomed picture). An Office document: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> scroll its pages, <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> zoom and fit width, <kbd>⌘ C</kbd> copy the selected text or cells, <kbd>⇧ ↵</kbd> open it in its own window |
+| <kbd>Enter</kbd> | Open a folder, or a file: in NoExplorer when it can show it, else in the default app (on a remote, the preview). Settings → General → Open in NoExplorer |
+| <kbd>⌘ O</kbd> | Open the file in its default app, or the one you chose for its type |
+| <kbd>Space</kbd> | Preview the file, and back to the list (<kbd>Esc</kbd> too). Inside it: <kbd>←</kbd> <kbd>→</kbd> previous / next file (<kbd>⌥ ←</kbd> <kbd>⌥ →</kbd> in text and PDFs), <kbd>F</kbd> hide or show both bars, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> 100 %, <kbd>Z</kbd> fit (pinch and double-click zoom too, drag to move a zoomed picture) |
+| <kbd>K</kbd> · <kbd>J</kbd> <kbd>L</kbd> · <kbd>M</kbd> | Video and audio: play or pause · 10 seconds back, forward · mute |
+| <kbd>⌘ I</kbd> · <kbd>F6</kbd> · <kbd>⌘ W</kbd> | In the preview: the Info column · go to the next bar · back to the files |
+| <kbd>Alt</kbd> or <kbd>F10</kbd> (Windows, Linux) | The menus while a file is open; <kbd>Alt F</kbd> opens File at once |
+| An Office document | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> scroll its pages, <kbd>⌘ +</kbd> <kbd>⌘ −</kbd> zoom, <kbd>⌘ 0</kbd> 100 %, <kbd>⌘ F</kbd> find (<kbd>⌘ G</kbd> / <kbd>⇧ ⌘ G</kbd> next and previous), <kbd>⌃ G</kbd> go to a cell, page or slide, <kbd>⌥ ←</kbd> <kbd>⌥ →</kbd> previous / next sheet (Windows, Linux: <kbd>Ctrl PgUp</kbd> <kbd>Ctrl PgDn</kbd>), <kbd>⌘ ↵</kbd> slide show (<kbd>⇧ ⌘ ↵</kbd> from the current slide), <kbd>Space</kbd> + drag (or the middle mouse button) pan, <kbd>⇧ ⌘ L</kbd> filter buttons on a sheet's table (<kbd>⌥ ↓</kbd> on a header cell opens its list), <kbd>⌘ C</kbd> copy the selected text or cells |
+| <kbd>⌘</kbd> <kbd>P</kbd> | Print what's open (documents, PDFs, pictures, text), or the selected pictures |
+| <kbd>E</kbd> (Office files: <kbd>F2</kbd>) | Edit what's open. A picture: <kbd>⌘</kbd> <kbd>L</kbd> / <kbd>R</kbd> turn it, <kbd>⌘</kbd> <kbd>S</kbd> saves, <kbd>⌘</kbd> <kbd>Z</kbd> undoes. A text file: <kbd>⌘</kbd> <kbd>F</kbd> finds and replaces, <kbd>⇧ ⌘</kbd> <kbd>S</kbd> saves a copy; Markdown: <kbd>⌘</kbd> <kbd>B</kbd> bold, <kbd>⌘</kbd> <kbd>I</kbd> italic |
 | <kbd>F5</kbd> or <kbd>⌘ ↵</kbd> | Copy the selection to the other pane (upload or download) |
 | <kbd>⌘ ↑</kbd> (macOS) · <kbd>Backspace</kbd> (Windows, Linux) | Up one folder |
 | <kbd>delete</kbd> or <kbd>⌘ ⌫</kbd> (macOS) · <kbd>Delete</kbd> (Windows, Linux) | Remote: delete (asks first). This computer: Move to Trash (asks first) |
@@ -45,7 +51,10 @@ On Windows and Linux, use <kbd>Ctrl</kbd> where this page says <kbd>⌘</kbd> or
 | <kbd>⌥ ⌘ V</kbd> | Move here: paste what you copied as a move |
 | <kbd>⌘ D</kbd> | Duplicate (“name (2).ext”) |
 | <kbd>⌘ I</kbd> (Windows, Linux: also <kbd>Alt ↵</kbd>) | Get info: where, size, dates, permissions |
-| <kbd>⇧ ↵</kbd> | An Office document in a window of its own (Office previews, experimental) |
+| <kbd>⇧ ↵</kbd> | The file in a window of its own |
+| <kbd>F2</kbd> · <kbd>⌘ S</kbd> · <kbd>⇧ ⌘ S</kbd> | While editing an Office file (experimental): change the cell · save · save a copy |
+| <kbd>⌘ ↵</kbd> · <kbd>⌘ B</kbd> <kbd>⌘ I</kbd> <kbd>⌘ U</kbd> · <kbd>⌘ D</kbd> | While editing a document or a deck (experimental): keep the text · bold, italic, underline · duplicate the slide |
+| <kbd>⌥ ↵</kbd> · <kbd>⌘ ↵</kbd> · <kbd>⌘ D</kbd> · <kbd>⌘ R</kbd> · <kbd>⇧ ⌘ V</kbd> | While editing a sheet (experimental): new line in the cell · fill the selection · fill down · fill right · paste values |
 | <kbd>⌥ ⌘ A</kbd> | Select none |
 | <kbd>⌘ Z</kbd> · <kbd>⇧ ⌘ Z</kbd> (Windows, Linux: also <kbd>Ctrl Y</kbd>) | Undo · redo, up to 10 steps: renames, moves, duplicates and Move to Trash (put back) |
 | <kbd>Alt</kbd> or <kbd>F10</kbd> (Windows, Linux) | Open the menu row: File, Edit, View, Go, Window, Help |

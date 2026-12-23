@@ -2,29 +2,18 @@
 
 import { deleteLocalNow, deleteRemote, openItem, paneAction, transfer, trashLocal } from "./actions";
 import { active, closeView, cyclePane, local, remote, remotes, switchTo } from "./panes";
-import {
-  canDocWindow,
-  closePreview,
-  officeScroll,
-  openDocWindow,
-  officeZoom,
-  openPreview,
-  previewStep,
-  pv,
-  pvItem,
-  toggleActual,
-  toggleBar,
-} from "./preview";
+import { canDocWindow, openDocWindow, openPreview, previewKey, pv } from "./preview";
 import { openSettings, splitView } from "./settings";
 import { copyPath, editPath, openPalette } from "./palette";
 import { duplicateItems, redo, renameItem, undo } from "./fileops";
 import { cancelCut, copyItems, paste } from "./clipboard";
 import { showInfo } from "./info";
 import { back, forward } from "./history";
-import { zoomStep } from "./zoom";
 import { navKey, stepTile, toggleDetails } from "./gallery";
-import { $, IS_MAC } from "./util";
+import { IS_MAC } from "./util";
 import type { Pane } from "./pane";
+import { printHere } from "./printhere";
+import { editingPhoto } from "./photoedit";
 
 /** Letters typed in a list jump to the first name that starts with them (design F6). The typed text
  * resets after a second without keys; accents and case don't count ("anh" finds "Ảnh"). */
@@ -70,34 +59,11 @@ import { closesTab, closeTab, cycleTab, nthTab, reopenTab, tabCount } from "./lo
 function onKey(ev: KeyboardEvent) {
   const mod = ev.metaKey || ev.ctrlKey;
   const inInput = ev.target instanceof Element && ev.target.matches("input, select, textarea");
-  if (["settings", "ask", "palette", "compare"].some((id) => $<HTMLDialogElement>(id).open)) return;
-  if (document.querySelector("#conflict[open]")) return;
+  // A question on top has the keys: Esc must not close the preview under it.
+  if (document.querySelector("dialog[open]")) return;
 
-  // Preview open: it owns the keyboard.
-  if (pv) {
-    const item = pvItem();
-    if (ev.key === "Escape" || ev.key === " ") closePreview();
-    // An Office document: ↑ ↓ PgUp PgDn Home End scroll its pages, + − 0 zoom them (officeview.ts).
-    else if (ev.key === "Enter" && ev.shiftKey && !mod && canDocWindow(item))
-      return void (ev.preventDefault(), openDocWindow(pv.pane, item));
-    else if (!mod && officeScroll(ev.key, ev.defaultPrevented)) return void ev.preventDefault();
-    else if ((ev.key === "+" || ev.key === "=") && officeZoom(1)) return void ev.preventDefault();
-    else if (ev.key === "-" && officeZoom(-1)) return void ev.preventDefault();
-    else if (ev.key === "0" && officeZoom(0)) return void ev.preventDefault();
-    else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") previewStep(1);
-    else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") previewStep(-1);
-    else if (ev.key === "F5" || (mod && ev.key === "Enter")) item && transfer(pv.pane, [item]);
-    // F hides the toolbar (H still does); real full screen is the window's green button / ⌃⌘F.
-    else if (!mod && /^[fhFH]$/.test(ev.key)) toggleBar();
-    else if (!mod && (ev.key === "z" || ev.key === "Z")) toggleActual();
-    // Zoom the picture: + − (⌘ or not), 0 back to fit (zoom.ts).
-    else if (ev.key === "+" || ev.key === "=") zoomStep(1);
-    else if (ev.key === "-") zoomStep(-1);
-    else if (ev.key === "0") zoomStep(0);
-    else return;
-    ev.preventDefault();
-    return;
-  }
+  // A file is open: it owns the keyboard (viewkeys.ts).
+  if (pv) return editingPhoto() ? undefined : previewKey(ev);
 
   // ⌃⌘← / ⌃⌘→ expand this computer / the remote, ⌃⌘↓ both side by side (tabs.ts). Ctrl+Alt elsewhere:
   // Windows keeps Win+Ctrl+arrows for its virtual desktops.
@@ -120,6 +86,8 @@ function onKey(ev: KeyboardEvent) {
   if (mod && ev.key === "l") return (ev.preventDefault(), editPath(active));
   // ⌥⌘C copies the folder's path (the path bar has no copy button, DESIGN.md §4.2).
   if (mod && ev.altKey && ev.code === "KeyC" && !inInput) return (ev.preventDefault(), copyPath(active));
+  // Print the selected pictures (design O19).
+  if (mod && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "p") return (ev.preventDefault(), printHere());
   if (mod && ev.key === "f") return (ev.preventDefault(), active.toggleFilter(true));
   // File ops: F2 renames, ⌘Z undoes the last rename / move / duplicate.
   if (!inInput) {

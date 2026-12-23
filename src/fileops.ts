@@ -73,7 +73,7 @@ export function copyName(name: string, dir: boolean, taken: Set<string>) {
 const BAD_CHARS = /[/\\:*?"<>|\u0000-\u001f]/;
 
 /** Why `name` can't be used in `p`'s folder for `e`, or "". */
-function nameProblem(p: Pane, e: Item, name: string) {
+export function nameProblem(p: Pane, e: Item, name: string) {
   if (!name) return "A name is needed";
   if (name === "." || name === "..") return "That name can't be used";
   if (BAD_CHARS.test(name)) return 'Names can’t contain / \\ : * ? " < > |';
@@ -150,6 +150,26 @@ export async function renameItem(p: Pane, e: Item) {
   if (next) {
     const n = p.view.find((x) => x.key === next.key);
     if (n) void renameItem(p, n);
+  }
+}
+
+/** Renames `e` from the viewer's bar; the key it has now, or null. A remote one gets it once the
+ *  server is done (its folder then lists it). */
+export async function renameTo(p: Pane, e: Item, name: string): Promise<string | null> {
+  if (!(await extensionOk(e, name))) return null;
+  if (p.isRemote) {
+    const to = siblingKey(e.key, name, e.dir);
+    await runRemote(p, "rename", [[e.key, to]]);
+    return to;
+  }
+  try {
+    const to = await invoke<string>("rename_local", { path: e.key, name });
+    push({ side: "local", kind: "rename", pairs: [[e.key, to]] });
+    await p.load(true);
+    return to;
+  } catch (err) {
+    fail(err);
+    return null;
   }
 }
 

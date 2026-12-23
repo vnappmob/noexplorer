@@ -12,7 +12,7 @@
 
 import { invoke } from "./ipc";
 import { openPreview } from "./preview";
-import { fileIcon, kindOf, localSrc } from "./files";
+import { fileIconHtml, kindOf, localSrc } from "./files";
 import { icon } from "./icons";
 import { openMenu, type MenuItem } from "./popover";
 import { emptyStage, lookAt, navKey, needLook, renderTile } from "./gallerynav";
@@ -114,7 +114,7 @@ function setupStage(p: Pane) {
   // A sideways swipe over the picture: it follows the fingers to the previous / next one (as in the
   // preview, the files setting); with reduced motion the swipe just steps.
   bindSwipe(p.stage!, {
-    on: () => app.settings.general.swipe_files && p.isGallery && !p.galleryFolders && !!p.view.length,
+    on: () => app.settings.general.swipe_viewer && p.isGallery && !p.galleryFolders && !!p.view.length,
     can: (d) => at(p) + d >= 0 && at(p) + d < p.view.length,
     go: (d) => p.selectIndex(at(p) + d),
     follow: {
@@ -343,7 +343,7 @@ function picHtml(p: Pane, i: number) {
     undefined;
   return thumb
     ? `<img src="${esc(thumb)}" alt="" draggable="false" />${k === "video" ? `<button type="button" class="stage-play" title="Play" aria-label="Play">${icon("play")}</button>` : ""}`
-    : `<span class="stage-ico">${icon(fileIcon(e.name) || "doc")}</span>`;
+    : `<span class="stage-ico">${fileIconHtml(e.name)}</span>`;
 }
 
 /** ▶ on a video in the stage: it plays right there, in its slide (it used to need the preview). A
@@ -405,6 +405,12 @@ function trackOf(p: Pane): Track {
 function dropTrack(p: Pane) {
   tracks.get(p)?.t.drop();
   tracks.delete(p);
+}
+
+/** A picture was saved over: the big picture is read again. */
+export function dropStage(p: Pane) {
+  dropTrack(p);
+  if (p.isGallery) void draw(p);
 }
 
 async function draw(p: Pane) {

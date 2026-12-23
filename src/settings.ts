@@ -11,7 +11,18 @@ import { invoke } from "./ipc";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { appearance, setGuides, setTextSize, setTheme, setUnits, type Guides, type Theme } from "./appearance";
+import { fileIconHtml } from "./files";
+import {
+  appearance,
+  setFileIcons,
+  setGuides,
+  setTextSize,
+  setTheme,
+  setUnits,
+  type FileIcons,
+  type Guides,
+  type Theme,
+} from "./appearance";
 import {
   addView,
   forgetPlace,
@@ -44,8 +55,9 @@ import { activeProfile, app, DEVICE_PREFIX, exp, isDevice, isSample, profileOf, 
 import { icon } from "./icons";
 import { accountColor, accountColorVars, providerIcon, swatchesHtml } from "./colors";
 import { openMenu, type MenuItem } from "./popover";
-import type { BucketInfo, Experimental, General, IPhoneDevice, Profile, Settings } from "./types";
+import type { BucketInfo, Experimental, General, IPhoneDevice, OpenInApp, Profile, Settings } from "./types";
 import { renderExperimental } from "./experimental";
+import { appName, setChoice } from "./opening";
 import { accountWindow } from "./windows";
 import { requestSizes, stopSizes } from "./sizes";
 import { checkForUpdates } from "./updater";
@@ -712,11 +724,11 @@ async function syncGeneralControls() {
   box("remote_sizes").checked = g.remote_sizes;
   drawRemoteSizesCost();
   box("speed_limit").value = g.speed_limit_kbps ? String(g.speed_limit_kbps) : "";
-  box("open_image").checked = g.open_in_app.image;
-  box("open_video").checked = g.open_in_app.video;
-  box("open_pdf").checked = g.open_in_app.pdf;
+  for (const k of OPEN_KINDS) box(`open_${k}`).checked = g.open_in_app?.[k] !== false;
+  $("open-office-row").hidden = !exp("office");
+  drawOpenTypes();
   box("swipe_folders").checked = g.swipe_folders;
-  box("swipe_files").checked = g.swipe_files;
+  box("swipe_viewer").checked = g.swipe_viewer;
   box("keep_in_dock").checked = g.keep_in_dock;
   box("move_originals").value = g.move_originals === "keep" ? "keep" : "trash";
   // Windows calls it the Recycle Bin.
@@ -748,10 +760,10 @@ async function onGeneralChange(ev: Event) {
       auto_sizes: box("auto_sizes").checked,
       remote_sizes: box("remote_sizes").checked,
       speed_limit_kbps: Math.max(0, Math.floor(Number(box("speed_limit").value) || 0)),
-      open_in_app: { image: box("open_image").checked, video: box("open_video").checked, pdf: box("open_pdf").checked },
+      open_in_app: Object.fromEntries(OPEN_KINDS.map((k) => [k, box(`open_${k}`).checked])) as unknown as OpenInApp,
       thumb_cache_mb: Number(box("thumb_cache").value) || 512,
       swipe_folders: box("swipe_folders").checked,
-      swipe_files: box("swipe_files").checked,
+      swipe_viewer: box("swipe_viewer").checked,
       keep_in_dock: box("keep_in_dock").checked,
       move_originals: box("move_originals").value === "keep" ? "keep" : "trash",
       jump_menu: {
@@ -771,6 +783,19 @@ async function onGeneralChange(ev: Event) {
     fail(e);
     syncGeneralControls();
   }
+}
+
+const OPEN_KINDS = ["image", "video", "audio", "pdf", "text", "archive", "office"] as const;
+
+/** File types with an app of their own (Open with… → Always open), each with a × to forget it. */
+function drawOpenTypes() {
+  const list = Object.entries(app.settings.general.open_with ?? {});
+  $("open-types").innerHTML = list
+    .map(
+      ([t, c]) =>
+        `<span class="open-type">.${esc(t)}<i>${esc(appName(c))}</i><button type="button" class="x" data-type="${esc(t)}" title="Forget this choice" aria-label="Forget the choice for .${esc(t)} files">${icon("x")}</button></span>`,
+    )
+    .join("");
 }
 
 /** "Uses 120 MB · 4,812 pictures" under Thumbnail cache. */
@@ -810,6 +835,7 @@ function syncAppearanceControls() {
   check("size", appearance.size);
   check("units", appearance.units);
   check("guides", appearance.guides);
+  check("file-icons", appearance.fileIcons);
 }
 
 // ---------- account + bucket pickers (each remote view's header) ----------
@@ -887,7 +913,7 @@ export function openProfileMenu(v: Pane, anchor: HTMLElement = v.tab!) {
       iconStyle: accountColorVars(p),
       checked: p.id === v.account,
       run: () => p.id !== v.account && setViewAccount(v, p.id),
-      side: { icon: "window", title: "Open in new window (⌘↵)", run: () => accountWindow(p.id) },
+      side: { icon: "windowPlus", title: "Open in new window (⌘↵)", run: () => accountWindow(p.id) },
     });
   }
   const favs = favoritesMenuItems("remote", (f) => openFavorite(f, v));
@@ -1125,6 +1151,7 @@ export function setupSettings() {
     const was = JSON.stringify(app.settings.general.experimental);
     app.settings = ev.payload;
     remotes.forEach((v) => renderPickers(v));
+    if (dialog().open) drawOpenTypes();
     if (JSON.stringify(ev.payload.general.experimental) !== was) {
       if (dialog().open) renderExperimental();
       window.dispatchEvent(new Event("experimental"));
@@ -1180,6 +1207,10 @@ export function setupSettings() {
   });
   $("settings-close").onclick = () => dialog().close();
   generalForm().addEventListener("change", onGeneralChange);
+  $("open-types").addEventListener("click", async (ev) => {
+    const type = (ev.target as HTMLElement).closest<HTMLElement>("[data-type]")?.dataset.type;
+    if (type && (await setChoice(type, null))) drawOpenTypes();
+  });
   $("clear-thumbs").onclick = () =>
     invoke("clear_thumb_cache")
       .then(() => (drawThumbCache(), toast("Thumbnails cleared")))
@@ -1205,6 +1236,10 @@ export function setupSettings() {
   $("ap-units").addEventListener("change", (ev) =>
     setUnits((ev.target as HTMLInputElement).value as "system" | "decimal" | "binary"),
   );
+  $("ap-icons").addEventListener("change", (ev) => setFileIcons((ev.target as HTMLInputElement).value as FileIcons));
+  document.querySelector(".ft-sample")!.innerHTML = ["a.docx", "a.xlsx", "a.pptx", "a.pdf", "a.js"]
+    .map(fileIconHtml)
+    .join("");
   $("ap-guides").addEventListener("change", (ev) => setGuides((ev.target as HTMLInputElement).value as Guides));
 
   $("btn-settings").onclick = () => openSettings();

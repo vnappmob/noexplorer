@@ -164,6 +164,7 @@ pub fn is_text_like(key: &str) -> bool {
         ext.as_str(),
         "txt"
             | "md"
+            | "markdown"
             | "log"
             | "json"
             | "yaml"

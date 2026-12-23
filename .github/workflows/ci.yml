@@ -32,7 +32,7 @@ jobs:
       - name: Tauri system deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libheif1
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       # tauri::generate_context!() embeds ../dist, so the frontend must be built first.
@@ -44,6 +44,11 @@ jobs:
       - run: cargo fmt --check
         working-directory: src-tauri
       - run: cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - name: No HEVC decoder in what we release (ADR-084)
+        run: |
+          tree=$(cargo tree --locked --target all -e normal)
+          if grep heifer-hevc <<< "$tree"; then exit 1; fi
         working-directory: src-tauri
       - name: Start local S3 (SeaweedFS)
         # The release's own binary (pinned, checked against its published md5), run by the same
@@ -60,6 +65,8 @@ jobs:
           NOEXPLORER_TEST_ENDPOINT: http://localhost:8333
           NOEXPLORER_TEST_KEY: devkey
           NOEXPLORER_TEST_SECRET: devsecret123
+          # libheif is installed above: HEIC must really be read (heicsys.rs).
+          NOEXPLORER_TEST_HEIC: 1
 
   build:
     name: Build check (${{ matrix.os }})

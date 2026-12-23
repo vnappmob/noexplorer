@@ -3,6 +3,7 @@
 // in the optional search box filters the items.
 
 import { icon } from "./icons";
+import { hasSub, hoverSub, openSub, setSub, subKey } from "./submenu";
 import { $, esc, keys } from "./util";
 
 export type MenuItem =
@@ -37,6 +38,8 @@ export type MenuItem =
       /** Shown dimmed and does nothing (the menu bar's items that can't run now, menubar.ts). */
       disabled?: boolean;
       run: () => unknown;
+      /** Rows of its own, beside it (submenu.ts); `run` isn't used then. */
+      items?: () => MenuItem[] | Promise<MenuItem[]>;
       /** A second action as a small button at the row's end (shown on hover, or always with `always`;
        *  ⌘↵ from the keyboard). */
       side?: { icon: string; title: string; run: () => unknown; always?: boolean };
@@ -98,6 +101,21 @@ export function openMenu(
   }
 }
 
+/** A menu at a point (a right-click): `open` gets an element there to hang it from. */
+export function menuPoint(x: number, y: number, open: (at: HTMLElement) => void) {
+  closeMenu();
+  let at = document.getElementById("menu-point");
+  if (!at) {
+    at = document.createElement("i");
+    at.id = "menu-point";
+    at.style.cssText = "position:fixed;width:0;height:0;pointer-events:none";
+    document.body.append(at);
+  }
+  at.style.left = `${x}px`;
+  at.style.top = `${y - 6}px`;
+  open(at);
+}
+
 /** A modal <dialog> sits in the top layer, above anything outside it whatever its z-index: a menu
  *  opened from inside one has to live in that dialog to show above it (back in <body> otherwise). */
 function hostIn(anchor: HTMLElement) {
@@ -148,6 +166,10 @@ function render(filter: string) {
         return `<div class="mi${m.checked ? " checked" : ""}${m.disabled ? " disabled" : ""}${m.side ? " has-side" : ""}${m.side?.always ? " side-always" : ""}" role="menuitem"${m.disabled ? ' aria-disabled="true"' : ""} data-i="${items.indexOf(m)}" data-s="${i}"${m.title ? ` title="${esc(m.title)}"` : ""}>${ico}<span class="mi-text"><span>${esc(m.label)}</span>${sub}${meter}</span>${badge}${check}${side}</div>`;
       })
       .join("") || `<div class="mh">No matches</div>`;
+  for (const r of rows()) {
+    const m = items[+r.dataset.i!];
+    if (isRunnable(m) && m.items && !m.disabled) setSub(r, m.items, closeMenu);
+  }
   paintHl();
 }
 
@@ -159,6 +181,9 @@ function paintHl(scroll = true) {
   rows().forEach((r, i) => r.classList.toggle("hl", i === hl));
   if (scroll) rows()[hl]?.scrollIntoView({ block: "nearest" });
 }
+
+/** For menu bars, which use ← → themselves: a row with a menu of its own takes them first. */
+export const popSubKey = (ev: KeyboardEvent) => !pop().hidden && subKey(ev, rows()[hl]);
 
 function choose(el: HTMLElement | undefined, side = false) {
   const m = el ? items[+el.dataset.i!] : undefined;
@@ -172,7 +197,9 @@ export function setupPopover() {
   pop().addEventListener("click", (ev) => {
     const t = ev.target as HTMLElement;
     if (t.closest(".mi-slider")) return; // the slider changes as it moves; the menu stays open
-    choose(t.closest<HTMLElement>(".mi") ?? undefined, !!t.closest(".mi-side"));
+    const row = t.closest<HTMLElement>(".mi") ?? undefined;
+    if (row && hasSub(row)) return (ev.stopPropagation(), void openSub(row));
+    choose(row, !!t.closest(".mi-side"));
   });
   pop().addEventListener("input", (ev) => {
     const t = ev.target as HTMLInputElement;
@@ -190,7 +217,10 @@ export function setupPopover() {
   // The pointer moves the keyboard highlight too: one gray row, never two.
   pop().addEventListener("mousemove", (ev) => {
     const i = rows().indexOf((ev.target as HTMLElement).closest<HTMLElement>(".mi")!);
-    if (i !== hl) ((hl = i), paintHl(false));
+    if (i === hl) return;
+    hl = i;
+    paintHl(false);
+    if (i >= 0) hoverSub(rows()[i]);
   });
   pop().addEventListener("mouseleave", () => hl >= 0 && ((hl = -1), paintHl(false)));
   document.addEventListener("mousedown", (ev) => {
@@ -201,7 +231,7 @@ export function setupPopover() {
   document.addEventListener(
     "keydown",
     (ev) => {
-      if (pop().hidden) return;
+      if (pop().hidden || subKey(ev, rows()[hl])) return;
       const n = rows().length;
       if (ev.key === "Escape") closeMenu();
       else if (ev.key === "ArrowDown") hl = n ? (hl + 1) % n : -1;

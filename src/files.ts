@@ -1,10 +1,20 @@
 // File-type detection used for icons and the preview.
 
+import { icon } from "./icons";
 import { exp } from "./state";
+import type { Item } from "./types";
 
 /** URL of a local file for <img>/<video> (proxy.rs, the same nxr:// scheme remote previews use). */
-export const localSrc = (path: string) =>
-  `${navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost"}/~local/f/${encodeURIComponent(path)}`;
+const NXR = navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost";
+export const localSrc = (path: string) => `${NXR}/~local/f/${encodeURIComponent(path)}`;
+/** Any file's nxr:// link, which the page may read (CORS); its size and date keep an older copy from being shown. */
+export const docUrl = (f: {
+  account: string;
+  container: string;
+  key: string;
+  size: number;
+  modified?: number | null;
+}) => `${NXR}/${[f.account, f.container, f.key].map(encodeURIComponent).join("/")}?${f.size}-${f.modified ?? 0}`;
 
 /** A drive's icon: a card for removable ones, a server for network shares, a disk otherwise. */
 export const driveIcon = (d: { kind: string }) =>
@@ -45,6 +55,7 @@ export const KIND: Record<string, string[]> = {
   text: [
     "txt",
     "md",
+    "markdown",
     "log",
     "json",
     "yaml",
@@ -99,11 +110,39 @@ export function kindOf(name: string) {
 
 /** Camera RAW files (media.rs `RAW`): no preview in the page, but a thumbnail from the JPEG the
  *  camera stored inside (design F12). */
-const RAW = ["dng", "cr2", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "pef", "srw", "erf", "3fr", "iiq"];
+const RAW = ["dng", "cr2", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "pef", "srw", "raf", "erf", "3fr", "iiq"];
 
-/** Office files with a thumbnail of their first page (office.rs, design O1; OOXML only for now). */
-const OFFICE_THUMB = ["docx", "pptx", "xlsx"];
+export const isRaw = (name: string) => RAW.includes(ext(name));
+/** Pictures this system's web view can't show itself: pictures.rs decodes them (`decodedUrl`). WebKit on
+ *  macOS reads HEIC and TIFF; nobody's web view reads RAW, whose stored preview is shown. */
+export const needsDecoder = (name: string) =>
+  isRaw(name) || (!navigator.userAgent.includes("Mac") && /^(heic|heif|tiff?)$/.test(ext(name)));
+/** What the viewer shows a file as: like `kindOf`, with RAW files as pictures. */
+export const viewKind = (name: string) => (isRaw(name) ? "image" : kindOf(name));
+export const isMarkdown = (name: string) => ["md", "markdown"].includes(ext(name));
+/** Any picture as a JPEG or PNG the web view reads (pictures.rs). */
+export const decodedUrl = (f: Parameters<typeof docUrl>[0]) => docUrl(f).replace(`${NXR}/`, `${NXR}/~img/`);
+
+/** Office files amba reads (office.rs `EXTS`): OOXML, its macro / template twins, Office 97–2003. */
+const OFFICE_THUMB = [
+  ...["docx", "docm", "dotx", "dotm", "doc", "dot"],
+  ...["pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", "pot", "pps"],
+  ...["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb"],
+];
 export const isOfficeDoc = (name: string) => OFFICE_THUMB.includes(ext(name));
+/** Text files read as a sheet (officesheet.rs); their thumbnails stay icons. */
+export const isCsv = (name: string) => ["csv", "tsv"].includes(ext(name));
+/** The largest file office.rs reads (`LOCAL_MAX`): a bigger .csv shows its first part as text. */
+const OFFICE_MAX = 100 * 1024 * 1024;
+/** Which Office app's file this is, by name (its badge, frame.ts); "" for anything else. */
+export const readsAsOfficeName = (name: string): "word" | "slides" | "sheet" | "" =>
+  !isOfficeDoc(name) ? "" : /^(doc|dot)/.test(ext(name)) ? "word" : /^p/.test(ext(name)) ? "slides" : "sheet";
+/** A file the Office viewer opens, while Office previews are on. */
+export const readsAsOffice = (e: { name: string; size: number }) =>
+  exp("office") && (isOfficeDoc(e.name) || (isCsv(e.name) && e.size <= OFFICE_MAX));
+
+/** Read in the Office viewer's frame: an Office document, or a PDF (pdf.ts). */
+export const readsAsDoc = (e: { name: string; size: number }) => readsAsOffice(e) || kindOf(e.name) === "pdf";
 
 /** What a grid tile's thumbnail is made from: like `kindOf`, with RAW files as pictures, and Office
  *  documents as pictures while Settings → Experimental → Office previews is on (thumbs.ts then
@@ -135,13 +174,17 @@ for (const [icon, list] of Object.entries({
   fModel: "stl obj fbx glb gltf usdz blend 3mf step stp",
   fDisk: "dmg iso img vhd vhdx vmdk",
   fApp: "pkg mpkg exe msi app apk ipa deb rpm appimage",
-  key: "pem key p12 pfx cer crt der asc gpg",
+  // .key is Keynote here, the likelier one on a desktop; certificates have the rest.
+  key: "pem p12 pfx cer crt der asc gpg",
   link: "url webloc lnk desktop",
+  // Known by their icon only: nothing here plays or shows them as they are.
+  film: "avi mkv wmv flv mpg mpeg 3gp mts",
+  image: RAW.join(" "),
 }))
   for (const e of list.split(" ")) TYPE_ICON[e] = icon;
 
 /** The icon for a file in lists, grid tiles and the preview's note: its type's, else its kind's. */
-export const fileIcon = (name: string) => TYPE_ICON[ext(name)] ?? KIND_ICON[kindOf(name)];
+const fileIcon = (name: string) => TYPE_ICON[ext(name)] ?? KIND_ICON[kindOf(name)];
 
 /** The app icon (icons.ts) for each kind: lists, grid tiles and the preview's "no preview" note. */
 export const KIND_ICON: Record<string, string> = {
@@ -153,3 +196,48 @@ export const KIND_ICON: Record<string, string> = {
   archive: "archive",
   other: "doc",
 };
+
+/** Which color an icon has (F14, styles.css `.ft-*`): by group; what isn't here stays gray, so do all of them
+ *  with Settings → Appearance → File icons: One color. */
+const TYPE_HUE: Record<string, string> = {
+  ...{ fDoc: "blue", fSheet: "green", fSlides: "orange", fPdf: "red" },
+  ...{ fCode: "violet", fData: "violet", image: "teal", fDesign: "teal", fModel: "teal" },
+  ...{ film: "pink", music: "pink", archive: "amber", fBook: "amber" },
+};
+/** A file's icon as markup, in its type's color. */
+export const fileIconHtml = (name: string) => {
+  const i = fileIcon(name);
+  return TYPE_HUE[i] ? icon(i).replace('class="i"', `class="i ft-${TYPE_HUE[i]}"`) : icon(i);
+};
+
+/** Text files larger than this can only be read (textedit.rs has the same). */
+export const TEXT_EDIT_MAX = 5 * 1024 * 1024;
+/** A text file the viewer shows as text (a .csv is a sheet while Office previews are on). */
+export const canEditText = (e: Item) =>
+  !e.dir && !e.ghost && kindOf(e.name) === "text" && !readsAsDoc(e) && e.size <= TEXT_EDIT_MAX;
+
+/** The language a text's colors come from (textlang.ts); "" for none. */
+const LANG: Record<string, string> = {
+  json: "json",
+  yml: "yaml",
+  yaml: "yaml",
+  js: "js",
+  mjs: "js",
+  cjs: "js",
+  jsx: "js",
+  ts: "ts",
+  tsx: "tsx",
+  html: "html",
+  htm: "html",
+  css: "css",
+  py: "py",
+  sql: "sql",
+  xml: "xml",
+  sh: "sh",
+  bash: "sh",
+  zsh: "sh",
+  toml: "toml",
+  md: "md",
+  markdown: "md",
+};
+export const langOf = (name: string) => LANG[ext(name)] ?? "";

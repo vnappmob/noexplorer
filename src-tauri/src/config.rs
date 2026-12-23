@@ -110,13 +110,20 @@ pub struct General {
     pub speed_limit_kbps: u64,
     /// Which file kinds a double-click / Enter opens in the app's own preview (else the OS default app).
     pub open_in_app: OpenInApp,
+    /// File types with a choice of their own (extension → "here", "system" or an app's path on macOS),
+    /// which wins over `open_in_app` (opening.ts).
+    pub open_with: std::collections::BTreeMap<String, String>,
     /// Disk room for grid thumbnails, in MB (thumbs.rs; the least recently used go first).
     pub thumb_cache_mb: u64,
     /// Two-finger swipe in a pane: right goes up a level (Back), left goes back down (Forward).
     /// Off by default: a sideways scroll that turns into navigation surprises people.
     pub swipe_folders: bool,
-    /// Two-finger swipe in the preview: previous / next file. Off by default.
-    pub swipe_files: bool,
+    /// Two-finger swipe over a picture or video: previous / next file. On by default on macOS, where
+    /// people know it from Photos and Preview (design X3).
+    pub swipe_viewer: bool,
+    /// Its name up to 0.5.19, when it was off by default: only a stored "on" was somebody's choice.
+    #[serde(skip_serializing)]
+    pub swipe_files: Option<bool>,
     /// macOS: the Dock icon stays (with its dot and its menu) while every window is hidden to the
     /// tray. Off: hidden to the tray, the app is menu-bar-only (no Dock icon, no app switcher entry).
     pub keep_in_dock: bool,
@@ -175,11 +182,18 @@ pub struct OpenInApp {
     pub image: bool,
     pub video: bool,
     pub pdf: bool,
+    pub audio: bool,
+    /// Text, code and Markdown.
+    pub text: bool,
+    /// Archives the viewer lists (archive.rs).
+    pub archive: bool,
+    /// Office files, while `experimental.office` is on.
+    pub office: bool,
 }
 
 impl Default for OpenInApp {
     fn default() -> Self {
-        Self { image: true, video: true, pdf: true }
+        Self { image: true, video: true, pdf: true, audio: true, text: true, archive: true, office: true }
     }
 }
 
@@ -193,9 +207,11 @@ impl Default for General {
             experimental: Experimental::default(),
             speed_limit_kbps: 0,
             open_in_app: OpenInApp::default(),
+            open_with: Default::default(),
             thumb_cache_mb: crate::thumbs::DEFAULT_CACHE_MB,
             swipe_folders: false,
-            swipe_files: false,
+            swipe_viewer: cfg!(target_os = "macos"),
+            swipe_files: None,
             keep_in_dock: true,
             jump_menu: JumpMenu::default(),
             move_originals: "trash".into(),
@@ -219,6 +235,8 @@ pub struct Experimental {
     pub sync: bool,
     /// Office previews (office.rs, amba-office): thumbnails and previews of .docx / .pptx / .xlsx.
     pub office: bool,
+    /// Editing Office files in document windows (officeedit.rs), while `office` is on.
+    pub office_edit: bool,
 }
 
 /// Everything in `config.json`. Mirrors `Settings` in `src/types.ts`.
@@ -293,7 +311,10 @@ pub fn parse_settings(bytes: &[u8]) -> Option<Settings> {
         list.retain(|p| p.get("kind").and_then(|k| k.as_str()) != Some("box"));
     }
     if v.get("profiles").is_some() {
-        return serde_json::from_value(v).ok();
+        let mut s: Settings = serde_json::from_value(v).ok()?;
+        let g = &mut s.general;
+        g.swipe_viewer |= g.swipe_files.take() == Some(true);
+        return Some(s);
     }
     // v1 → v2 migration.
     let download_dir = v.get("download_dir").and_then(|d| d.as_str()).unwrap_or_default().to_string();
@@ -555,6 +576,26 @@ mod tests {
 
     fn mem(ok: bool) -> MemStore {
         MemStore { ok, map: RefCell::new(HashMap::new()) }
+    }
+
+    #[test]
+    fn swiping_between_files_keeps_a_choice_and_ignores_the_old_default() {
+        let read = |g: &str| {
+            parse_settings(format!(r#"{{"profiles":[],"general":{{{g}}}}}"#).as_bytes()).unwrap().general.swipe_viewer
+        };
+        assert!(read(r#""swipe_files":true"#));
+        assert_eq!(read(r#""swipe_files":false"#), cfg!(target_os = "macos"));
+        assert!(!read(r#""swipe_viewer":false"#));
+    }
+
+    /// Settings saved before audio, text, archives and Office had a switch: those are on, the rest is kept.
+    #[test]
+    fn opening_files_gains_kinds() {
+        let g = parse_settings(br#"{"profiles":[],"general":{"open_in_app":{"image":false,"video":true,"pdf":true}}}"#)
+            .unwrap()
+            .general;
+        assert!(!g.open_in_app.image && g.open_in_app.text && g.open_in_app.archive && g.open_in_app.audio);
+        assert!(g.open_in_app.office && g.open_with.is_empty());
     }
 
     #[test]

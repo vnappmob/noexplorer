@@ -8,7 +8,9 @@
 //!
 //! Local files come through here too (`nxr://localhost/~local/f/<path>`, built in `files.ts`),
 //! instead of Tauri's asset protocol: that one answers from a worker thread, see [`respond`].
-//! Grid thumbnails are `nxr://localhost/~thumb/…` (thumbs.rs).
+//! Grid thumbnails are `nxr://localhost/~thumb/…` (thumbs.rs), and pictures the webview may not know
+//! (HEIC, TIFF, AVIF, camera RAW) are `nxr://localhost/~img/<account|~local>/<container>/<key>?<size>-<modified>`:
+//! the whole picture as a JPEG, or a PNG when it has transparency.
 
 use std::sync::Mutex;
 
@@ -93,9 +95,13 @@ pub async fn handle(app: AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> 
     }
     let t = std::time::Instant::now();
     let r = serve(&app, &req).await;
-    let what = if req.uri().path().starts_with("/~thumb/") { "nxr_thumb" } else { "nxr_file" };
-    let account =
-        req.uri().path().trim_start_matches('/').split('/').nth(usize::from(what == "nxr_thumb")).unwrap_or("");
+    let path = req.uri().path();
+    let what = match path {
+        p if p.starts_with("/~thumb/") => "nxr_thumb",
+        p if p.starts_with("/~img/") => "nxr_img",
+        _ => "nxr_file",
+    };
+    let account = path.trim_start_matches('/').split('/').nth(usize::from(what != "nxr_file")).unwrap_or("");
     let account = percent_decode_str(account).decode_utf8_lossy();
     crate::perf::span(
         what,
@@ -107,6 +113,8 @@ pub async fn handle(app: AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> 
         Ok(r) => r,
         Err(e) => Response::builder()
             .status(StatusCode::BAD_GATEWAY)
+            // The page may read why (fetch() hides the body of an answer without this).
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
             .body(e.into_bytes())
             .unwrap(),
@@ -128,6 +136,22 @@ async fn serve(app: &AppHandle, req: &Request<Vec<u8>>) -> Result<Response<Vec<u
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .body(b.to_vec())
             .map_err(|e| e.to_string());
+    }
+    if let Some(rest) = path.strip_prefix("~img/") {
+        let mut parts = rest.splitn(3, '/');
+        let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
+        let stamp = req.uri().query().unwrap_or("");
+        let b = crate::thumbs::full(app, &account, &container, &key, stamp).await?;
+        let mut res = Response::builder()
+            .header(header::CONTENT_TYPE, crate::thumbs::mime(&b))
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "X-Picture");
+        if crate::media::is_raw(&key) {
+            // Not the RAW developed: what the camera stored in it, often smaller than the photo.
+            res = res.header("X-Picture", "stored-preview");
+        }
+        return res.body(b.to_vec()).map_err(|e| e.to_string());
     }
     let mut parts = path.splitn(3, '/');
     let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
