@@ -42,7 +42,7 @@ export type DocInit = {
   name: string;
   size: number;
   modified?: number | null;
-  /** The Office viewer opens it (Office previews are on, and it's a file it reads). */
+  /** The Office viewer opens it (files.ts `readsAsOffice`). */
   office?: boolean;
   /** Editing Office files is switched on; `editNow`: Edit was pressed elsewhere. */
   edit?: boolean;

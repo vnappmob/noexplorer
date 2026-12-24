@@ -36,7 +36,7 @@
     const pv = document.getElementById("preview");
     if (pv && !pv.hidden) {
       const media = document.getElementById("pv-body");
-      const meta = document.getElementById("pv-meta").textContent.match(/(\d+) of (\d+)/);
+      const meta = document.querySelector("#preview .vf-of")?.textContent.match(/(\d+) of (\d+)/);
       const name = document.getElementById("pv-title").textContent;
       const all = slides(media, ".pv-slide");
       return {

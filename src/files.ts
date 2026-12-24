@@ -1,7 +1,7 @@
 // File-type detection used for icons and the preview.
 
 import { icon } from "./icons";
-import { exp } from "./state";
+import { app } from "./state";
 import type { Item } from "./types";
 
 /** URL of a local file for <img>/<video> (proxy.rs, the same nxr:// scheme remote previews use). */
@@ -124,31 +124,28 @@ export const isMarkdown = (name: string) => ["md", "markdown"].includes(ext(name
 export const decodedUrl = (f: Parameters<typeof docUrl>[0]) => docUrl(f).replace(`${NXR}/`, `${NXR}/~img/`);
 
 /** Office files amba reads (office.rs `EXTS`): OOXML, its macro / template twins, Office 97–2003. */
-const OFFICE_THUMB = [
+const OFFICE = [
   ...["docx", "docm", "dotx", "dotm", "doc", "dot"],
   ...["pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", "pot", "pps"],
   ...["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb"],
 ];
-export const isOfficeDoc = (name: string) => OFFICE_THUMB.includes(ext(name));
-/** Text files read as a sheet (officesheet.rs); their thumbnails stay icons. */
+export const isOfficeDoc = (name: string) => OFFICE.includes(ext(name));
+/** Text files read as a sheet (officesheet.rs). */
 export const isCsv = (name: string) => ["csv", "tsv"].includes(ext(name));
 /** The largest file office.rs reads (`LOCAL_MAX`): a bigger .csv shows its first part as text. */
 const OFFICE_MAX = 100 * 1024 * 1024;
 /** Which Office app's file this is, by name (its badge, frame.ts); "" for anything else. */
 export const readsAsOfficeName = (name: string): "word" | "slides" | "sheet" | "" =>
   !isOfficeDoc(name) ? "" : /^(doc|dot)/.test(ext(name)) ? "word" : /^p/.test(ext(name)) ? "slides" : "sheet";
-/** A file the Office viewer opens, while Office previews are on. */
+/** A file the Office viewer opens (a .csv unless Settings → Office files shows them as text). */
 export const readsAsOffice = (e: { name: string; size: number }) =>
-  exp("office") && (isOfficeDoc(e.name) || (isCsv(e.name) && e.size <= OFFICE_MAX));
+  isOfficeDoc(e.name) || (isCsv(e.name) && e.size <= OFFICE_MAX && app.settings.general.csv_as_sheet !== false);
 
 /** Read in the Office viewer's frame: an Office document, or a PDF (pdf.ts). */
 export const readsAsDoc = (e: { name: string; size: number }) => readsAsOffice(e) || kindOf(e.name) === "pdf";
 
-/** What a grid tile's thumbnail is made from: like `kindOf`, with RAW files as pictures, and Office
- *  documents as pictures while Settings → Experimental → Office previews is on (thumbs.ts then
- *  checks the switch for each side and the remote size cap). */
-export const thumbKind = (name: string) =>
-  RAW.includes(ext(name)) || (isOfficeDoc(name) && exp("office")) ? "image" : kindOf(name);
+/** What a grid tile's thumbnail is made from: like `kindOf`, with RAW files as pictures. */
+export const thumbKind = (name: string) => (RAW.includes(ext(name)) ? "image" : kindOf(name));
 
 /** A picture or a video: what the gallery shows (design ref K12, 2026-12-08). */
 export const isMedia = (e: { dir: boolean; name: string }) => {
@@ -212,7 +209,7 @@ export const fileIconHtml = (name: string) => {
 
 /** Text files larger than this can only be read (textedit.rs has the same). */
 export const TEXT_EDIT_MAX = 5 * 1024 * 1024;
-/** A text file the viewer shows as text (a .csv is a sheet while Office previews are on). */
+/** A text file the viewer shows as text (a .csv is a sheet unless Settings says otherwise). */
 export const canEditText = (e: Item) =>
   !e.dir && !e.ghost && kindOf(e.name) === "text" && !readsAsDoc(e) && e.size <= TEXT_EDIT_MAX;
 

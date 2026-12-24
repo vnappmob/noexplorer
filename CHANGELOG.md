@@ -5,6 +5,25 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+### Changed
+- Word, Excel and PowerPoint files open in NoExplorer, and can be edited, without turning anything on: they're no
+  longer experimental. Settings → Office files has the switches. Saving still asks where the old file goes.
+- Settings has more pages: Browsing, Opening files, Office files and Transfers have moved out of General. ⌘K opens
+  each one ("Settings: Transfers").
+
+### Added
+- .csv and .tsv files open as a sheet with filters, sums and find. To edit them as text, turn off Settings →
+  Office files → Show .csv and .tsv files as a sheet.
+
+### Removed
+- Thumbnails of Office files in the grid, and their two switches: these files show their icon again.
+
+### Fixed
+- Swiping or dragging to the next picture slides it with your fingers also when the system's animations are
+  off (Windows: Animation effects), instead of jumping there at the end.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

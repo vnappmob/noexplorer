@@ -1,11 +1,8 @@
-//! Office previews (experimental, design O, ADR-078): thumbnails of .docx / .pptx / .xlsx drawn by
+//! Reading Office files (design O, ADR-078): Word, Excel and PowerPoint files read with
 //! amba-office's `preview` module. Pure Rust, no network, processes, file writes or threads of its
 //! own; it reads the bytes we hand it. The system's fonts are loaded once, the first time a document
-//! is drawn (not at launch), and shared by every document.
-//!
-//! Each file gets a deadline and the work runs at most two files at a time, so a slow machine keeps
-//! showing icons longer instead of stalling. A file that failed (encrypted, broken, too slow) isn't
-//! tried again until it changes: the thumbnail id carries its size and modified time.
+//! is opened (not at launch), and shared by every document. The grid shows an icon for these files:
+//! their thumbnails were dropped (maintainer, 2026-12-24).
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,13 +13,13 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use amba_office::preview::{
-    Cancel, Document, Error, FindOptions, FontLibrary, FontUse, Format, Limits, PrefetchQueue, Prioritized, Thumbnail,
+    Cancel, Document, Error, FindOptions, FontLibrary, FontUse, Format, Limits, PrefetchQueue, Prioritized,
 };
 use tokio::sync::Semaphore;
 
 use crate::officesheet::{self, Csv};
 
-/// The extensions drawn: Office Open XML with its macro and template twins, and the binary
+/// The extensions read: Office Open XML with its macro and template twins, and the binary
 /// formats of Office 97–2003 and .xlsb (amba's "legacy" feature converts those to their OOXML twin).
 /// Macros are never run: amba only reads.
 const EXTS: [&str; 21] = [
@@ -30,12 +27,8 @@ const EXTS: [&str; 21] = [
     "xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb",
 ];
 
-/// Largest file this computer draws (the design's 100 MB; amba's own default cap is 128 MB).
+/// Largest file read (the design's 100 MB; amba's own default cap is 128 MB).
 pub(crate) const LOCAL_MAX: u64 = 100 << 20;
-
-/// Time for one thumbnail. amba measured 1–250 ms on a Mac release build; a dev build and a small
-/// Windows VM are many times slower, and past this the tile simply keeps its icon.
-const DEADLINE: Duration = Duration::from_secs(6);
 
 /// System families that stand in when a document's font is missing: macOS, Windows, Linux.
 const SANS: &[&str] =
@@ -52,10 +45,7 @@ const TWINS: [(&str, &[&str]); 5] = [
 /// Files drawn at once: layout and rasterizing are CPU-heavy and a 5 MB sheet can take a while.
 static TURN: Semaphore = Semaphore::const_new(2);
 static FONTS: OnceLock<Arc<FontLibrary>> = OnceLock::new();
-/// Thumbnail ids that failed, so they aren't retried while their file stays the same.
-static FAILED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
-
-/// True for a file this version draws, by its name.
+/// True for a file this version reads, by its name.
 pub fn is_office(key: &str) -> bool {
     let ext = key.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     EXTS.contains(&ext.as_str())
@@ -81,65 +71,6 @@ pub(crate) fn fonts() -> Arc<FontLibrary> {
             Arc::new(lib)
         })
         .clone()
-}
-
-/// Whether `id` failed before (and so stays an icon).
-pub fn failed(id: &str) -> bool {
-    FAILED.lock().unwrap().contains(id)
-}
-
-fn remember_failed(id: &str) {
-    let mut f = FAILED.lock().unwrap();
-    // Ids are 64 hex chars; a few thousand is well under a MB.
-    if f.len() >= 4096 {
-        f.clear();
-    }
-    f.insert(id.to_owned());
-}
-
-/// A JPEG thumbnail of `bytes` whose long side is at most `size`, or why not.
-pub async fn thumbnail(id: &str, bytes: Vec<u8>, name: &str, size: u32) -> Result<Vec<u8>, String> {
-    if failed(id) {
-        return Err("No thumbnail for this file".into());
-    }
-    let _turn = TURN.acquire().await.map_err(|e| e.to_string())?;
-    let name = name.to_owned();
-    let r =
-        tokio::task::spawn_blocking(move || draw(&bytes, &name, size)).await.map_err(|e| e.to_string()).and_then(|r| r);
-    if r.is_err() {
-        remember_failed(id);
-    }
-    r
-}
-
-fn draw(bytes: &[u8], name: &str, size: u32) -> Result<Vec<u8>, String> {
-    // The deadline starts here, after waiting for a turn, so a queue doesn't eat it.
-    let limits = Limits::default().with_max_input_bytes(LOCAL_MAX).with_timeout(DEADLINE);
-    let mut doc = Document::open_with_fonts(bytes, Some(name), &limits, fonts()).map_err(why)?;
-    let t = doc.thumbnail(size).map_err(why)?;
-    jpeg(t, size, 80)
-}
-
-/// `t` on white as a JPEG whose long side is at most `size`.
-fn jpeg(t: Thumbnail, size: u32, quality: u8) -> Result<Vec<u8>, String> {
-    let img = image::RgbaImage::from_raw(t.width, t.height, t.rgba).ok_or("Bad thumbnail size")?;
-    // amba draws pages on white; an embedded thumbnail may be a PNG with transparency.
-    let mut rgb = image::RgbImage::new(img.width(), img.height());
-    for (d, s) in rgb.pixels_mut().zip(img.pixels()) {
-        let a = u16::from(s[3]);
-        let mix = |c: u8| ((u16::from(c) * a + 255 * (255 - a)) / 255) as u8;
-        *d = image::Rgb([mix(s[0]), mix(s[1]), mix(s[2])]);
-    }
-    let rgb = if rgb.width() > size || rgb.height() > size {
-        image::DynamicImage::ImageRgb8(rgb).thumbnail(size, size).into_rgb8()
-    } else {
-        rgb
-    };
-    let mut out = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
-        .encode_image(&rgb)
-        .map_err(|e| e.to_string())?;
-    Ok(out)
 }
 
 fn why(e: Error) -> String {
@@ -234,9 +165,8 @@ pub async fn office_open(
     key: String,
     token: Option<String>,
 ) -> Result<OpenDoc, String> {
-    let on = app.state::<crate::state::AppState>().settings().general.experimental.office;
-    if !on || !(is_office(&key) || officesheet::is_text(&key)) {
-        return Err("Office previews are off".into());
+    if !(is_office(&key) || officesheet::is_text(&key)) {
+        return Err("Not a format NoExplorer can draw".into());
     }
     let bytes = if account == crate::proxy::LOCAL {
         let (bytes, total) = crate::proxy::read_local(&key, 0, None, LOCAL_MAX).await?;
@@ -726,37 +656,18 @@ mod tests {
         assert!(!is_office("docx") && !is_office("notes.txt") && !is_office("a.pdf"));
     }
 
-    /// A file that isn't an Office package fails with a reason, and only once.
-    #[tokio::test]
-    async fn broken_files_fail_once() {
-        let id = "test-broken";
-        let r = thumbnail(id, b"PK\x03\x04 not really a zip".to_vec(), "x.docx", 256).await;
-        assert!(r.is_err());
-        assert!(failed(id));
-        assert_eq!(thumbnail(id, vec![], "x.docx", 256).await.unwrap_err(), "No thumbnail for this file");
+    /// A file that isn't an Office package fails with a reason.
+    #[test]
+    fn broken_files_fail() {
+        assert!(open_doc(b"PK\x03\x04 not really a zip", "x.docx").is_err());
     }
 
-    /// Draws a real document: `NOEXPLORER_OFFICE_FILE=path cargo test office_real -- --ignored --nocapture`.
+    /// Reads a real document: `NOEXPLORER_OFFICE_FILE=path cargo test office_real -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]
     async fn office_real() {
         let path = std::env::var("NOEXPLORER_OFFICE_FILE").expect("NOEXPLORER_OFFICE_FILE");
         let bytes = std::fs::read(&path).unwrap();
-        for round in 0..2 {
-            let t0 = std::time::Instant::now();
-            let jpg = match thumbnail(&format!("real-{round}"), bytes.clone(), &path, 256).await {
-                Ok(jpg) => jpg,
-                Err(e) => {
-                    println!("thumbnail: {e}");
-                    break;
-                }
-            };
-            let img = image::load_from_memory(&jpg).unwrap();
-            println!("round {round}: {}×{} {} B in {:?}", img.width(), img.height(), jpg.len(), t0.elapsed());
-            if round == 0 {
-                std::fs::write(std::env::temp_dir().join("office-thumb.jpg"), &jpg).unwrap();
-            }
-        }
         // The viewer: open, then pages until there are no more (at most 6).
         let t0 = std::time::Instant::now();
         let (open, meta) = open_doc(&bytes, &path).unwrap();

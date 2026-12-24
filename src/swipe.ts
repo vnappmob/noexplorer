@@ -21,8 +21,9 @@
 // it's past 30 % of the width or they were still moving that way (a flick). Momentum never moves it.
 // Wheel events and the IPC stream came apart in time: momentum from the last swipe mixed into the next
 // one, and swiping during a slide caught it wrong (maintainer, 2026-12-12). Elsewhere (Windows,
-// Linux) the end is a pause in the wheel events and the momentum counts as travel. With reduced motion
-// it steps like the others.
+// Linux) nothing says when the fingers leave: the end is a pause in the wheel events, or their momentum
+// nearly gone; the momentum counts as travel, and it steps past the same travel as the arrow (`STEP`). It follows with
+// reduced motion too: the fingers move the picture, it isn't an animation (track.ts `letGo`).
 
 import { icon } from "./icons";
 import { listenHere } from "./util";
@@ -83,6 +84,8 @@ let arrow: HTMLElement | null = null;
 let following = false;
 /** Recent deltas of a following swipe, for its speed when let go. */
 let trail: { t: number; dx: number }[] = [];
+/** …and its biggest delta: small ones after it are momentum running out, not a slow start. */
+let peak = 0;
 
 /* ---------- macOS: the trackpad's own stream (scrollphase.rs) ---------- */
 
@@ -191,17 +194,23 @@ function speed() {
 }
 
 /** A following swipe is over: step or go back, then forget it. */
-function settle(cancel = false) {
+function settle() {
   const z = zone!;
   const f = z.o.follow!;
   const d: Dir = acc < 0 ? -1 : 1;
   const v = speed();
-  const flick = Math.abs(v) > FLICK_V && Math.sign(v) === -d && Math.abs(acc) > 12;
-  if (!cancel && z.o.can(d) && (Math.abs(acc) >= f.width() * FOLLOW_SHARE || flick)) f.commit(d, Math.abs(v));
+  // Turned back at the end: it isn't wanted any more.
+  const back = trail.length > 0 && Math.sign(trail[trail.length - 1].dx) === -d;
+  // No faster than the slide can stop: close to its place, more speed carried it past and back.
+  const w = f.width();
+  const most = (w - Math.abs(acc)) * 0.016;
+  if (!back && z.o.can(d) && Math.abs(acc) >= farEnough(w)) f.commit(d, Math.min(Math.abs(v), most));
   else f.release();
   done = true;
-  reset();
 }
+
+/** Travel that steps, by wheel events: a third of a small picture, never more than an arrow swipe needs. */
+const farEnough = (w: number) => Math.min(w * FOLLOW_SHARE, STEP);
 
 export function bindSwipe(el: HTMLElement, o: SwipeOpts) {
   zones.push({ el, o });
@@ -220,9 +229,10 @@ function zoneAt(x: number, y: number) {
 }
 
 function reset() {
-  if (zone && !done && following) return settle();
+  if (zone && !done && following) settle();
   following = false;
   trail = [];
+  peak = 0;
   zone = null;
   acc = 0;
   done = false;
@@ -244,7 +254,8 @@ function onWheel(ev: WheelEvent) {
   if (native && spent === touches && gap < 600) return;
   spent = -1;
   if (done) {
-    if (gap > PAUSE || (low <= FADED && ax >= AGAIN)) reset();
+    // The last crumbs of a following swipe's momentum come far apart; they never catch the sliding picture.
+    if ((gap > PAUSE && !(following && ax <= FADED)) || (low <= FADED && ax >= AGAIN)) reset();
     else {
       low = Math.min(low, ax);
       return;
@@ -258,7 +269,7 @@ function onWheel(ev: WheelEvent) {
     // On macOS a follow zone reads the trackpad's own stream instead (onScroll).
     if (native && z.o.follow) return;
     zone = z;
-    following = !!z.o.follow && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    following = !!z.o.follow;
   }
   acc += dx;
   const d: Dir = acc < 0 ? -1 : 1;
@@ -269,8 +280,16 @@ function onWheel(ev: WheelEvent) {
     trail.push({ t: now, dx });
     if (trail.length > 8) trail.shift();
     f.move(-acc, zone.o.can(d));
+    peak = Math.max(peak, ax);
+    const far = Math.abs(acc) >= farEnough(w) && Math.sign(dx) === d;
+    // Over before the events are: the picture is all the way there, or only fading momentum is left.
+    if (far && zone.o.can(d) && (Math.abs(acc) >= w || (peak >= AGAIN && ax <= FADED))) {
+      settle();
+      low = ax;
+      return;
+    }
     clearTimeout(quiet);
-    quiet = window.setTimeout(reset, QUIET_FOLLOW);
+    quiet = window.setTimeout(reset, far ? QUIET : QUIET_FOLLOW);
     return;
   }
   if (!zone.o.can(d)) return draw(0, d);

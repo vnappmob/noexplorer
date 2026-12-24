@@ -1,6 +1,7 @@
 # Office preview: requirements for `amba-office`
 
-Status: **requirements, not integrated.** Written 2026-12-15 for the `amba-office` architect.
+Status: **history.** The viewer reads with amba-office (ADR-078); grid thumbnails shipped in 0.5.19 and were
+dropped on 2026-12-24. Written 2026-12-15 for the `amba-office` architect.
 NoExplorer integrates only after the gates in §7 pass, behind Settings → Experimental first.
 
 **amba-office's answer (2026-12-15):** a minimal 0.4.0 around 24–26 December covers P0:

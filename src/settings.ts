@@ -73,7 +73,19 @@ let editing = "";
 
 // ---------- dialog ----------
 
-export type Tab = "accounts" | "general" | "appearance" | "about";
+/** The pages, as in the sidebar (index.html); ⌘K lists them too. */
+export const PAGES = {
+  accounts: ["Accounts", "cloud"],
+  general: ["General", "sliders"],
+  appearance: ["Appearance", "sun"],
+  browsing: ["Browsing", "folder"],
+  opening: ["Opening files", "eye"],
+  office: ["Office files", "fSheet"],
+  transfers: ["Transfers", "swap"],
+  experimental: ["Experimental", "flask"],
+  about: ["About", "info"],
+} as const;
+export type Tab = keyof typeof PAGES;
 
 export function openSettings(tab: Tab = "accounts", profileId?: string) {
   showTab(tab);
@@ -90,7 +102,7 @@ function showTab(tab: string) {
     .querySelectorAll<HTMLElement>("section.tab")
     .forEach((s) => (s.hidden = s.dataset.tab !== tab));
   if (tab === "appearance") syncAppearanceControls();
-  if (tab === "general") syncGeneralControls();
+  if (generalForm().querySelector(`[data-tab="${tab}"]`)) void syncGeneralControls();
   if (tab === "experimental") renderExperimental();
   if (tab === "about") getVersion().then((v) => ($("about-version").textContent = v));
 }
@@ -711,7 +723,7 @@ async function deleteAccount() {
   }
 }
 
-// ---------- general tab ----------
+// ---------- the pages of #general-form: general, browsing, opening, office, transfers ----------
 
 const generalForm = () => $<HTMLFormElement>("general-form");
 const box = (name: string) => generalForm().elements.namedItem(name) as HTMLInputElement;
@@ -725,7 +737,8 @@ async function syncGeneralControls() {
   drawRemoteSizesCost();
   box("speed_limit").value = g.speed_limit_kbps ? String(g.speed_limit_kbps) : "";
   for (const k of OPEN_KINDS) box(`open_${k}`).checked = g.open_in_app?.[k] !== false;
-  $("open-office-row").hidden = !exp("office");
+  box("edit_office").checked = g.edit_office !== false;
+  box("csv_as_sheet").checked = g.csv_as_sheet !== false;
   drawOpenTypes();
   box("swipe_folders").checked = g.swipe_folders;
   box("swipe_viewer").checked = g.swipe_viewer;
@@ -766,6 +779,8 @@ async function onGeneralChange(ev: Event) {
       swipe_viewer: box("swipe_viewer").checked,
       keep_in_dock: box("keep_in_dock").checked,
       move_originals: box("move_originals").value === "keep" ? "keep" : "trash",
+      edit_office: box("edit_office").checked,
+      csv_as_sheet: box("csv_as_sheet").checked,
       jump_menu: {
         windows: box("jump_windows").checked,
         folders: box("jump_folders").checked,
@@ -1229,8 +1244,8 @@ export function setupSettings() {
     if (url) openUrl(url).catch(fail);
   });
   dialog()
-    .querySelectorAll<HTMLElement>(".tabs [data-tab]")
-    .forEach((b) => (b.onclick = () => showTab(b.dataset.tab!)));
+    .querySelectorAll<HTMLElement>(".tabs [data-tab], [data-goto]")
+    .forEach((b) => (b.onclick = () => showTab(b.dataset.tab ?? b.dataset.goto!)));
   $("ap-theme").addEventListener("change", (ev) => setTheme((ev.target as HTMLInputElement).value as Theme));
   $("ap-size").addEventListener("change", (ev) => setTextSize((ev.target as HTMLInputElement).value));
   $("ap-units").addEventListener("change", (ev) =>

@@ -1,4 +1,4 @@
-//! Editing Office documents (design O15, ADR-079, experimental): the part that must never lose a
+//! Editing Office documents (design O15, ADR-079): the part that must never lose a
 //! file. A document opened by office.rs gets an edit session: its bytes in memory, changed only
 //! through amba-office (edit, then its gate compares the result with the original plus what was
 //! asked, and refuses anything else), with undo and redo.
@@ -933,9 +933,8 @@ pub async fn office_edit_start(
 }
 
 async fn begin(state: &AppState, id: u64, at: Place, old_format: bool) -> Result<Started, String> {
-    let on = state.settings().general.experimental;
-    if !on.office || !on.office_edit {
-        return Err("Editing Office files is off".into());
+    if !state.settings().general.edit_office {
+        return Err("Editing Office files is off (Settings → Office files)".into());
     }
     let sessions: Vec<Shared> = EDITS.lock().unwrap().values().cloned().collect();
     if editing(id) || sessions.iter().any(|s| s.lock().unwrap().at == at) {
@@ -1815,7 +1814,7 @@ pub(crate) mod tests {
         let d = Dir::new();
         let _ = STORE.set(d.store());
         let state = AppState::default();
-        let mut set = Settings {
+        let set = Settings {
             profiles: vec![Profile {
                 id: "dav".into(),
                 kind: ProviderKind::Webdav,
@@ -1826,8 +1825,6 @@ pub(crate) mod tests {
             }],
             ..Default::default()
         };
-        set.general.experimental.office = true;
-        set.general.experimental.office_edit = true;
         state.set_settings(set);
         let r = state.remote(Some("dav")).unwrap();
         let dir = format!("edit-{}/", uuid::Uuid::new_v4().simple());

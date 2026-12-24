@@ -91,7 +91,7 @@ impl Default for Profile {
     }
 }
 
-/// App behavior (Settings → General). Mirrors `General` in `src/types.ts`.
+/// App behavior: every page of Settings but Accounts and Appearance. Mirrors `General` in `src/types.ts`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct General {
@@ -132,26 +132,10 @@ pub struct General {
     /// Moving to another drive copies, checks the sizes, then: "trash" moves the originals to the
     /// Trash (default), "keep" leaves them (design F2, Q15). Never deleted for good.
     pub move_originals: String,
-    /// Office thumbnails in the grid, apart for this computer and remotes (design O1). Used only
-    /// while `experimental.office` is on.
-    pub office_thumbs: OfficeThumbs,
-}
-
-/// Which Office files get a thumbnail. Remote ones are off by default: a document's first page is
-/// stored with the rest of the zip, so each tile downloads the whole file (data, billed requests).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default)]
-pub struct OfficeThumbs {
-    pub local: bool,
-    pub remote: bool,
-    /// Largest remote file that gets one, in MB (5 / 20 / 50).
-    pub remote_max_mb: u64,
-}
-
-impl Default for OfficeThumbs {
-    fn default() -> Self {
-        Self { local: true, remote: false, remote_max_mb: 20 }
-    }
+    /// Office files opened here have an Edit button (officeedit.rs). Nothing is written until the user saves.
+    pub edit_office: bool,
+    /// .csv / .tsv open as a sheet; off: as text, which can be edited.
+    pub csv_as_sheet: bool,
 }
 
 /// The parts of the Dock / tray menus (jumpmenu.rs). Recent folders are off by default: they show
@@ -187,7 +171,7 @@ pub struct OpenInApp {
     pub text: bool,
     /// Archives the viewer lists (archive.rs).
     pub archive: bool,
-    /// Office files, while `experimental.office` is on.
+    /// Word, Excel and PowerPoint files (Settings → Office files).
     pub office: bool,
 }
 
@@ -215,7 +199,8 @@ impl Default for General {
             keep_in_dock: true,
             jump_menu: JumpMenu::default(),
             move_originals: "trash".into(),
-            office_thumbs: OfficeThumbs::default(),
+            edit_office: true,
+            csv_as_sheet: true,
         }
     }
 }
@@ -233,10 +218,6 @@ pub struct Experimental {
     pub iphone: bool,
     /// Two-way sync pairs with triggers: folder changes, every N minutes, daily times (sync.rs).
     pub sync: bool,
-    /// Office previews (office.rs, amba-office): thumbnails and previews of .docx / .pptx / .xlsx.
-    pub office: bool,
-    /// Editing Office files in document windows (officeedit.rs), while `office` is on.
-    pub office_edit: bool,
 }
 
 /// Everything in `config.json`. Mirrors `Settings` in `src/types.ts`.
@@ -614,6 +595,15 @@ mod tests {
         let mut again = parse_settings(json.as_bytes()).unwrap();
         load_secrets(&mut again, &store);
         assert_eq!(again.profiles[0].secret_key, "S");
+    }
+
+    /// Up to 0.6.0 Office files had switches among the experiments and for thumbnails: they're gone, the
+    /// rest still loads, and reading and editing are on.
+    #[test]
+    fn dropped_settings_are_ignored() {
+        let json = r#"{"profiles":[],"general":{"office_thumbs":{"local":true,"remote":true,"remote_max_mb":5},"experimental":{"office":false,"office_edit":false,"sync":true}}}"#;
+        let g = parse_settings(json.as_bytes()).unwrap().general;
+        assert!(g.experimental.sync && g.edit_office && g.csv_as_sheet && g.open_in_app.office);
     }
 
     #[test]

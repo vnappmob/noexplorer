@@ -10,7 +10,7 @@ import { nameProblem, renameTo, undo } from "./fileops";
 import { bindBars, bindFull, renameField } from "./frame";
 import { dropStage } from "./gallery";
 import { refreshMenu } from "./menubar";
-import { canEdit, type EditState } from "./officeedit";
+import { mayEdit, type EditState } from "./officeedit";
 import { closeDoc, type OpenDoc } from "./officeview";
 import type { OfficeChrome, OfficeCommand } from "./officeui";
 import type { Pane } from "./pane";
@@ -21,7 +21,6 @@ import { editingPhoto, editPhoto } from "./photoedit";
 import { canEditPhoto, type Saved } from "./photosave";
 import { menuPoint, openMenu } from "./popover";
 import { printHere } from "./printhere";
-import { exp } from "./state";
 import { syncAction } from "./sync";
 import { coverUrl, fullId, fullUrl, fullUrls, loadPicture, posterUrl, postersLoaded } from "./thumbs";
 import { canShare } from "./actions";
@@ -282,7 +281,7 @@ async function showOffice(p: Pane, e: Item, slide: HTMLElement) {
         command: runAct,
         tapSpace: () => office?.chrome.isEditing || void leavePreview(),
         edit:
-          exp("office_edit") && !doc.pdf
+          mayEdit(e.name) && !doc.pdf
             ? {
                 where: { account: officeWhere(p)[0], container: officeWhere(p)[1], key: e.key },
                 changed: (s) => ((changed = s), refreshMenu()),
@@ -520,7 +519,7 @@ export async function openDocWindow(p: Pane, e: Item, editNow = false) {
   if (p.isRemote) Object.assign(init.doc, { accountName: p.profile()?.name });
   Object.assign(init.doc, {
     office: readsAsOffice(e),
-    edit: exp("office_edit") && readsAsOffice(e) && canEdit(e.name),
+    edit: readsAsOffice(e) && mayEdit(e.name),
     editNow,
   });
   if (pv && !(await leavePreview())) return;

@@ -29,7 +29,7 @@ export type Profile = {
   color?: string;
 };
 
-/** `config::General` — Settings → General. */
+/** `config::General` — every page of Settings but Accounts and Appearance. */
 export type General = {
   run_in_background: boolean;
   check_updates: boolean;
@@ -53,13 +53,13 @@ export type General = {
   keep_in_dock: boolean;
   /** Moving to another drive: the originals go to the Trash ("trash", default) or stay ("keep"). */
   move_originals: "trash" | "keep";
+  /** Office files have an Edit button (officeedit.ts). */
+  edit_office: boolean;
+  /** .csv / .tsv open as a sheet; off: as text, which can be edited. */
+  csv_as_sheet: boolean;
   /** What the Dock icon's menu and the tray menu list (jumpmenu.rs). */
   jump_menu: JumpMenu;
-  /** Office thumbnails in the grid (design O1), while `experimental.office` is on. */
-  office_thumbs: OfficeThumbs;
 };
-/** `config::OfficeThumbs`: this computer's (on by default) and remotes' (off; each one downloads the file). */
-export type OfficeThumbs = { local: boolean; remote: boolean; remote_max_mb: number };
 /** `config::JumpMenu`: parts of the Dock / tray menus (recent folders off by default). */
 export type JumpMenu = { windows: boolean; folders: boolean; recent: boolean };
 /** Settings → Experimental (all off by default). Mirrors `Experimental` in config.rs. */
@@ -68,10 +68,6 @@ export type Experimental = {
   bucket_policy: boolean;
   iphone: boolean;
   sync: boolean;
-  /** Office previews: thumbnails of .docx / .pptx / .xlsx (office.rs, amba-office). */
-  office: boolean;
-  /** Editing Office files in document windows (officeedit.rs), while `office` is on. */
-  office_edit: boolean;
 };
 
 /** `config::Settings` — everything in config.json. */
@@ -410,7 +406,7 @@ export type SyncCheck = {
 /** `sync::Status`: a pair's detail view. */
 export type SyncStatus = { files: number; issues: SyncIssue[]; runs: SyncRun[]; check: SyncCheck | null };
 
-/** Settings → General → Opening files (config.rs `OpenInApp`). */
+/** Settings → Opening files (config.rs `OpenInApp`). */
 export interface OpenInApp {
   image: boolean;
   video: boolean;

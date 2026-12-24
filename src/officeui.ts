@@ -64,7 +64,7 @@ export type ChromeOpts = {
   info: (close: () => void) => HTMLElement;
   /** Space pressed and let go without panning (officemove.ts): the preview closes, a window pages. */
   tapSpace: (shift: boolean) => void;
-  /** Editing is switched on (Settings → Experimental): which file, who hears about its state, and
+  /** Editing is switched on (Settings → Office files): which file, who hears about its state, and
    *  `done`: editing is over, read the file again. */
   edit?: { where: Where; changed: (s: EditState) => void; done: () => void };
   /** The document can't be shown at all. */

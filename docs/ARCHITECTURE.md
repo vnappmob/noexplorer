@@ -63,8 +63,8 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `trash.rs` | Move to Trash | `trash_local`: NSFileManager (macOS), SHFileOperationW (Windows), freedesktop spec (Linux) (ADR-023); `restore_trashed` puts items back for undo (ADR-075) |
 | `clipboard.rs` | System file clipboard | `clip_files_set` / `clip_files_get`: NSPasteboard file URLs (macOS), CF_HDROP + Preferred DropEffect (Windows), nothing on Linux (ADR-074) |
 | `officesheet.rs` | Workbooks for the Office viewer beyond the cells on screen | .csv / .tsv read straight from their text (number style and day / month order told from the first 500 rows), a selection's figures, find through every sheet; no app state |
-| `officeedit.rs` | Editing Office files (design O15, ADR-079, experimental) | One session per open document: whole-file undo steps, amba's edit + gate, recovery copies, the checked save on this computer and remotes, old versions; `stale` counts formulas that keep an old value |
-| `office.rs` | Office previews (design O, ADR-078, experimental) | amba-office `preview`: system fonts loaded once on first use, a deadline per file, two at a time, failures remembered per file version; thumbnails for thumbs.rs; the viewer's open documents (`office_open` / `office_page` / `office_close`, at most six, cancelled on close) |
+| `officeedit.rs` | Editing Office files (design O15, ADR-079) | One session per open document: whole-file undo steps, amba's edit + gate, recovery copies, the checked save on this computer and remotes, old versions; `stale` counts formulas that keep an old value |
+| `office.rs` | Reading Office files (design O, ADR-078, ADR-089) | amba-office `preview`: system fonts loaded once on first use, a deadline per file, two at a time; the viewer's open documents (`office_open` / `office_page` / `office_close`, at most six, cancelled on close) |
 | `media.rs` | Photo / video details, stored previews (F12, ADR-077) | `media_info`: EXIF via `kamadak-exif`, MP4 / QuickTime boxes by hand, from a ranged read of the file's start; `embedded_preview` for thumbs.rs |
 | `openwith.rs` | Get info, Open with | `local_info`, `open_with_apps`, `open_with_apps_for` (NSWorkspace on macOS), `open_with` |
 | `appmenu.rs` | macOS menu bar | `set_app_menu` builds the native menu from the UI's command list (menubar.ts); clicks come back as a `"menu"` event to the window that sent it |
@@ -93,7 +93,7 @@ means the active account (ADR-025).
 | `delete_profile` | `id` | `Settings` | config | Also deletes its keychain entry. If it was active, the first remaining account becomes active |
 | `set_active_profile` | `id` | `Settings` | config | Switches the remote pane's account. Running jobs keep their own client |
 | `reorder_profiles` | `ids` | `Settings` | Accounts in the order dragged in Settings → Accounts; ids not named keep their order after |
-| `save_general` | `general` | `Settings` | config | Settings → General (`run_in_background`, `check_updates`, `auto_sizes`) |
+| `save_general` | `general` | `Settings` | config | Everything in Settings but accounts and appearance (`config::General`) |
 | `autostart_enabled` | – | `bool` | autostart | Is "Launch at login" registered with the OS |
 | `set_autostart` | `enabled` | – | autostart | macOS: LaunchAgent **with `AssociatedBundleIdentifiers`**; Windows: Run key; Linux: `.desktop` autostart. Starts with `--hidden` |
 | `list_buckets` | – | `BucketInfo[] {name, region}` | config | Buckets of the active account. `region` comes from AWS ListBuckets (null elsewhere) and is shown as a badge in the bucket menu |
@@ -186,7 +186,7 @@ means the active account (ADR-025).
 | `reveal` | `path` | – | local | Shows the item in Finder, Explorer or the Linux file manager |
 | `perf_push` | `lines: object[]` | – | perf | Appends the UI's measurements to perf.jsonl (dev builds, or a release started with `NOEXPLORER_PERF=1`; otherwise a no-op) |
 | `perf_on` | – | `bool` | perf | Whether the performance log is on (the page can't read the variable) |
-| `thumb_cache_info` | – | `[bytes, files]` | thumbs | What the grid thumbnail cache holds on disk (Settings → General) |
+| `thumb_cache_info` | – | `[bytes, files]` | thumbs | What the grid thumbnail cache holds on disk (Settings → Browsing) |
 | `clear_thumb_cache` | – | – | thumbs | Empties the thumbnail caches (memory and disk) |
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
@@ -354,7 +354,7 @@ form means "keep the saved one".
 
 **Folder sizes**
 Local pane (ADR-022): after every listing, `paneHooks.listed` → `sizes.ts::requestSizes` →
-`folder_sizes(path, dirs, auto: true)` (when Settings → General → auto sizes is on). Known
+`folder_sizes(path, dirs, auto: true)` (when Settings → Browsing → auto sizes is on). Known
 totals come back at once. The rest stream as `"dir-sizes"` into the rows (`Item.calc`,
 `Item.partial` → a tooltip) and the path-bar total. The storage bar under the pane
 (`footer.disk`, `sizes.ts::drawDisk`) shows the folder's total against its disk from

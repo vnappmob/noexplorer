@@ -1,4 +1,4 @@
-// Editing an Office document (design O15, ADR-079, experimental): the state of its edit session in
+// Editing an Office document (design O15, ADR-079): the state of its edit session in
 // officeedit.rs, and every question that keeps a file safe: what an old .xls becomes, where the old
 // file goes when it's saved over (asked at a file's first save, then kept until it's closed, Q35; asked
 // again when the file changed meanwhile), a copy's name, closing with unsaved changes, and the
@@ -8,6 +8,7 @@
 import { ext } from "./files";
 import { icon } from "./icons";
 import { invoke } from "./ipc";
+import { app } from "./state";
 import type { FileRule } from "./officefilter";
 import type { Bounds, OpenDoc } from "./officeview";
 import { esc, fmtDate, fmtSize, IS_MAC, toast } from "./util";
@@ -208,6 +209,8 @@ const say = (e: unknown) => String(e).replace(/^Error: /, "");
  *  and PowerPoint formats become new files. */
 export const canEdit = (name: string) =>
   ["xlsx", "xlsm", "xls", "docx", "docm", "doc", "pptx", "pptm", "ppt"].includes(ext(name));
+/** …and Settings → Office files lets them be. Asked when a file opens: one being edited stays so. */
+export const mayEdit = (name: string) => app.settings.general.edit_office !== false && canEdit(name);
 
 export class Editing {
   state: EditState | null = null;

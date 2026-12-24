@@ -3,7 +3,7 @@
 //! scrolling back doesn't download anything again. Served by `proxy.rs` as
 //! `nxr://localhost/~thumb/<account | ~local>/<container>/<key>?<size>-<modified>`.
 //!
-//! Two least-recently-used caches: memory ([`MEM_CAP`]) and disk (Settings → General, 512 MB by
+//! Two least-recently-used caches: memory ([`MEM_CAP`]) and disk (Settings → Browsing, 512 MB by
 //! default, in the OS cache folder under `thumbs/`, which the OS may also clear). Reading a
 //! thumbnail from disk marks it used, so the disk cache rolls: what you look at stays, folders you
 //! haven't opened in a while make room. Requests for one thumbnail while it's being made wait for
@@ -39,7 +39,7 @@ const SERVER_THUMB_MAX: usize = 96 << 10;
 const QUALITY: u8 = 80;
 const MEM_CAP: usize = 16 << 20;
 pub const DEFAULT_CACHE_MB: u64 = 512;
-/// Disk cache size in bytes (Settings → General).
+/// Disk cache size in bytes (Settings → Browsing).
 static DISK_CAP: AtomicU64 = AtomicU64::new(DEFAULT_CACHE_MB << 20);
 /// Trimming goes this far below the cap, so not every new thumbnail triggers a trim.
 const TRIM_TO: f64 = 0.85;
@@ -170,10 +170,6 @@ async fn make_new(
     if let Some(b) = MEM.lock().unwrap().get(id) {
         return Ok(b);
     }
-    let office = crate::office::is_office(key);
-    if office {
-        office_allowed(app, account, size)?;
-    }
     if account != crate::proxy::LOCAL {
         // OneDrive and Nextcloud make thumbnails themselves: a few KB instead of the original.
         let _turn = NET.acquire().await.map_err(|e| e.to_string())?;
@@ -192,9 +188,6 @@ async fn make_new(
             crate::perf::span("thumb", account, t0, serde_json::json!({ "from": "server", "out": b.len() }));
             return Ok(MEM.lock().unwrap().put(id.to_owned(), Arc::new(b)));
         }
-    }
-    if office {
-        return office_thumb(app, account, container, key, size, id, file, t0).await;
     }
     if is_video(key) {
         return video_thumb(app, account, container, key, id, file, t0, SIZE).await;
@@ -264,72 +257,6 @@ async fn make_new(
         account,
         t0,
         serde_json::json!({ "from": "made", "read_ms": got, "bytes": src_len, "out": thumb.len() }),
-    );
-    Ok(MEM.lock().unwrap().put(id.to_owned(), Arc::new(thumb)))
-}
-
-/// Office thumbnails follow Settings (design O1): the Experimental switch, then one switch for this
-/// computer and one, with a size cap, for remotes. The grid asks only when they're on; this is the
-/// backstop.
-fn office_allowed(app: &AppHandle, account: &str, size: u64) -> Result<u64, String> {
-    let g = app.state::<AppState>().settings().general;
-    let o = g.office_thumbs;
-    let (on, max) = if account == crate::proxy::LOCAL {
-        (o.local, crate::office::LOCAL_MAX)
-    } else {
-        (o.remote, o.remote_max_mb.clamp(1, 100) << 20)
-    };
-    if !g.experimental.office || !on {
-        return Err("Office thumbnails are off".into());
-    }
-    if size > max {
-        return Err("Too big for a thumbnail".into());
-    }
-    Ok(max)
-}
-
-/// A Word / PowerPoint / Excel file's first page (office.rs). OOXML is a zip whose table of
-/// contents is at the end, so the whole file is read.
-#[allow(clippy::too_many_arguments)]
-async fn office_thumb(
-    app: &AppHandle,
-    account: &str,
-    container: &str,
-    key: &str,
-    size: u64,
-    id: &str,
-    file: Option<PathBuf>,
-    t0: std::time::Instant,
-) -> Result<Arc<Vec<u8>>, String> {
-    if crate::office::failed(id) {
-        return Err("No thumbnail for this file".into());
-    }
-    let max = office_allowed(app, account, size)?;
-    let mb = u32::try_from(size.div_ceil(1 << 20)).unwrap_or(ORIGINALS_MB).clamp(1, ORIGINALS_MB);
-    let _memory = ORIGINALS.acquire_many(mb).await.map_err(|e| e.to_string())?;
-    let src = if account == crate::proxy::LOCAL {
-        let (b, total) = crate::proxy::read_local(key, 0, None, max).await?;
-        too_big(total, max)?;
-        b
-    } else {
-        let _turn = NET.acquire().await.map_err(|e| e.to_string())?;
-        let remote = app.state::<AppState>().remote(Some(account))?;
-        let (b, total) = remote.read_range(container, key, 0, None, max).await?;
-        too_big(total, max)?;
-        b
-    };
-    let got = t0.elapsed().as_secs_f64() * 1000.0;
-    let src_len = src.len();
-    let name = key.rsplit(['/', '\\']).next().unwrap_or(key).to_owned();
-    let thumb = crate::office::thumbnail(id, src, &name, SIZE).await?;
-    if let Some(f) = file {
-        save(&f, &thumb);
-    }
-    crate::perf::span(
-        "thumb",
-        account,
-        t0,
-        serde_json::json!({ "from": "office", "read_ms": got, "bytes": src_len, "out": thumb.len() }),
     );
     Ok(MEM.lock().unwrap().put(id.to_owned(), Arc::new(thumb)))
 }
@@ -474,7 +401,7 @@ mod avframe {
     }
 }
 
-/// Settings → General: the disk cache's size. A smaller one is trimmed at the next save.
+/// Settings → Browsing: the disk cache's size. A smaller one is trimmed at the next save.
 pub fn set_cache_mb(mb: u64) {
     DISK_CAP.store(mb.clamp(64, 16 << 10) << 20, Ordering::Relaxed);
 }
@@ -494,7 +421,7 @@ pub async fn thumb_cache_info() -> (u64, u64) {
     .unwrap_or((0, 0))
 }
 
-/// Settings → General → Clear: empties both caches (thumbnails are made again when shown).
+/// Settings → Browsing → Clear: empties both caches (thumbnails are made again when shown).
 #[tauri::command]
 pub async fn clear_thumb_cache() -> Result<(), String> {
     *MEM.lock().unwrap() = Lru::new(MEM_CAP);

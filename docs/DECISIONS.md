@@ -2170,6 +2170,11 @@ previews off or above 100 MB it opens as text as before. Printing "the file's ow
 a plain table when a filter is on, since those pages don't know the view's filter; the system prints one
 paper size, so landscape sheets among portrait ones are turned.
 
+**Update 2026-12-24 (no thumbnails).** The maintainer found the thumbnails of no use: a page at 256 px
+can't be read, and each one cost a whole file (a download, on a remote). The grid shows Office files as
+icons again, `general.office_thumbs` and its switches are gone (old settings files still load), and
+office.rs only serves the viewer.
+
 ## ADR-079: Editing Office files and saving over them
 
 **Status:** accepted 2026-12-22 (design O15, Q26–Q29), experimental (`office_edit`, off by default).
@@ -2414,3 +2419,28 @@ methods (Vietnamese was tested by the maintainer), and a save that never damages
 
 **Consequences.** About 620 KB more on disk (216 KB compressed), none of it loaded at launch. No autosave, no code
 completion. Files over 5 MB and those on an iPhone or iPad are read only.
+
+<a id="adr-089"></a>
+
+## ADR-089: Office files are standard; Settings has a page per subject
+
+Accepted · 2026-12-24
+
+**Context.** Reading ([ADR-078](#adr-078)) and editing ([ADR-079](#adr-079)) Office files were experiments. The maintainer
+asked for both as regular features with settings, and for Settings to be split up: General had grown to eight groups.
+
+**Decision.**
+- `experimental.office` and `experimental.office_edit` are gone. Office files are read like every other kind the viewer
+  shows (`open_in_app.office` decides what a double-click does), and `general.edit_office` (on) gives them an Edit button.
+  An old "off" is not carried over: it was the default, so it says nothing about what somebody wanted.
+- `general.csv_as_sheet` (on). A sheet made from a .csv can only be read, while 0.6.0 edits a .csv as text when Office
+  previews are off. With Office always there, that needed a switch of its own.
+- Pages, in the sidebar's three groups: Accounts · General (app, Dock and tray, updates), Appearance, Browsing (folder
+  sizes, gestures, thumbnails), Opening files, Office files, Transfers · Experimental, About. ⌘K lists them
+  ("Settings: Transfers").
+- The pages between General and Transfers share one form (`#general-form`), since every change saves all of
+  `config::General`. A new setting goes on the page of its subject, or gets a new page; General is for the app itself.
+
+**Consequences.** Everyone gets an Edit button on Office files. What guards their files is ADR-079, unchanged: nothing is
+written before Save, the first save asks where the old file goes, and it's always kept. Neither feature has run on real
+Windows hardware or on Linux yet.

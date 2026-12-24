@@ -23,7 +23,6 @@ import { canEdit, showVersions } from "./officeedit";
 import type { Pane } from "./pane";
 import { whereIs } from "./photos";
 import { canEditPhoto, canReplace } from "./photosave";
-import { exp } from "./state";
 import type { Item } from "./types";
 import { fail, toast } from "./util";
 import { familyOf, type FileActs } from "./viewcmds";
@@ -51,7 +50,7 @@ export function fileActs(p: Pane, e: Item, h: Hooks, editing: boolean): FileActs
   if (e.ghost) return acts;
   if (!p.isRemote) run.reveal = () => invoke("reveal", { path: e.key }).catch(fail);
   if (canShare()) run.share = () => shareItems(p, [e]);
-  if (canEditPhoto(e) ? canReplace(e) : canEditText(e) || (exp("office_edit") && canEdit(e.name)))
+  if (canEditPhoto(e) ? canReplace(e) : canEditText(e) || canEdit(e.name))
     run.versions = () => showVersions(whereIs(p, e), e.name);
   // The file under an unsaved document stays where it is, with its name.
   if (editing) {

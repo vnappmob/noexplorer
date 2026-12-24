@@ -52,7 +52,7 @@ the same answer for every name that's taken.
 ## Moving to another disk
 
 Moving to another disk copies first, checks every file arrived whole, then moves the originals to the
-Trash, so a cable pulled half way loses nothing. **Settings → General → Moving to another disk** can keep
+Trash, so a cable pulled half way loses nothing. **Settings → Transfers → Move to another drive** can keep
 the originals instead.
 
 Folders keep their structure. Six files move at a time, and big files go up in parallel parts.
@@ -65,7 +65,7 @@ Close the window and NoExplorer keeps going from the menu bar (macOS) or system 
 
 ## Pause, resume and speed limit
 
-Each running transfer has a pause button in the transfer list (and **Pause all** at its top). Failed files retry on their own when the network drops. If NoExplorer is closed (or crashes) in the middle of a transfer, the transfer list opens with **Resume** the next time you open it: files already transferred are skipped, unfinished downloads continue where they stopped, and big S3 uploads continue from the parts already on the server. To cap the bandwidth, set a speed limit in **Settings → General**.
+Each running transfer has a pause button in the transfer list (and **Pause all** at its top). Failed files retry on their own when the network drops. If NoExplorer is closed (or crashes) in the middle of a transfer, the transfer list opens with **Resume** the next time you open it: files already transferred are skipped, unfinished downloads continue where they stopped, and big S3 uploads continue from the parts already on the server. To cap the bandwidth, set a speed limit in **Settings → Transfers**.
 
 ## Rename, move and duplicate
 
@@ -90,7 +90,7 @@ and frame rate, codec, bit rate and audio. With several files selected it adds t
 To choose what a double-click does for one file type, pick **Always open .md files with** at the end of that
 menu, or **Opens with** in Get info: NoExplorer, the default app or, on macOS, any app that opens that type. It
 applies to every file of the type, here and on remotes, and only inside NoExplorer: Finder and File Explorer keep
-their own setting. Settings → General → Open in NoExplorer lists these choices, with × to forget one.
+their own setting. Settings → Opening files lists these choices, with × to forget one.
 
 ## Your local files are safe
 

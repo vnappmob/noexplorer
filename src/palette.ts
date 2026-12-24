@@ -46,6 +46,8 @@ import {
   canCreateBuckets,
   newBucket,
   openSettings,
+  PAGES,
+  type Tab,
   selectBucket,
   splitView,
   switchProfile,
@@ -218,6 +220,7 @@ function build(): Entry[] {
       run: () => openFavorite(f),
     });
   cmd("Settings", "sliders", () => openSettings(), "⌘,");
+  for (const [tab, [name, ic]] of Object.entries(PAGES)) cmd(`Settings: ${name}`, ic, () => openSettings(tab as Tab));
   cmd("Add account (S3, Nextcloud, WebDAV)", "plus", addAccount);
   cmd("Check for updates", "update", () => checkForUpdates(true));
   const t = appearance.theme;

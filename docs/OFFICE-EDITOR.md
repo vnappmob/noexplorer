@@ -151,4 +151,4 @@ Wave 3 comes before any editing UI, because saving is where a user can lose work
 
 - Our own UI, no Vue, no extensions. No upload, no Office app needed.
 - Macros never run. External links and data connections aren't followed.
-- Office stays experimental; editing gets its own switch, off by default.
+- Standard since 2026-12-24 (ADR-089): Settings → Office files, on by default.

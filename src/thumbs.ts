@@ -19,8 +19,8 @@
 
 import { invoke } from "./ipc";
 import { mark } from "./perf";
-import { decodedUrl, docUrl, isOfficeDoc, localSrc, needsDecoder, thumbKind } from "./files";
-import { app, SAMPLE_ID } from "./state";
+import { decodedUrl, docUrl, localSrc, needsDecoder, thumbKind } from "./files";
+import { SAMPLE_ID } from "./state";
 import { guessProvider } from "./providers";
 import type { Pane } from "./pane";
 import type { Item } from "./types";
@@ -68,7 +68,6 @@ async function srcFor(p: Pane, key: string): Promise<string> {
 function thumbUrl(p: Pane, e: Item, kind: "image" | "video"): string | null {
   if (kind === "video" && !VIDEO_THUMBS) return null;
   if (p.isRemote && !p.account) return null;
-  if (isOfficeDoc(e.name) && !officeWanted(p, e)) return null;
   const [acct, container] = p.isRemote ? [p.account, p.bucket] : ["~local", "f"];
   const q = encodeURIComponent;
   return `${NXR}/~thumb/${q(acct)}/${q(container)}/${q(e.key)}?${e.size}-${e.modified ?? 0}`;
@@ -228,17 +227,6 @@ function pump() {
 const laneOf = (p: Pane, kind: "image" | "video" = "image") =>
   kind === "video" ? `v:${p.isRemote ? p.account : "~local"}` : p.isRemote ? `r:${p.account}` : "local";
 
-/** Office thumbnails follow their own switches (design O1): this computer's up to 100 MB; a
- *  remote's only when turned on, up to the chosen size, since each one downloads the whole file. */
-function officeWanted(p: Pane, e: Item): boolean {
-  const o = app.settings.general.office_thumbs;
-  if (!o) return false;
-  return p.isRemote ? o.remote && e.size <= o.remote_max_mb * 2 ** 20 : o.local && e.size <= 100 * 2 ** 20;
-}
-
-/** Remote Office files are made only for tiles on screen: never prefetched or warmed. */
-const onScreenOnly = (p: Pane, e: Item) => p.isRemote && isOfficeDoc(e.name);
-
 /** Fills the drawn tiles' thumbnails (called after every grid draw). */
 export function fillThumbs(p: Pane) {
   gridPanes.add(p);
@@ -338,7 +326,7 @@ function prefetch(p: Pane) {
     if (i >= first && i <= last) continue;
     const e = view[i];
     const kind = e.dir ? null : thumbKind(e.name);
-    if ((kind !== "image" && kind !== "video") || onScreenOnly(p, e)) continue;
+    if (kind !== "image" && kind !== "video") continue;
     const url = thumbUrl(p, e, kind);
     if (!url || prefetched.has(url)) continue;
     prefetched.add(url);
@@ -381,7 +369,7 @@ function warm(p: Pane, items: Item[], alive: () => boolean, limit: number): numb
   for (const e of items) {
     if (n >= limit) break;
     const kind = e.dir ? null : thumbKind(e.name);
-    if ((kind !== "image" && kind !== "video") || onScreenOnly(p, e)) continue;
+    if (kind !== "image" && kind !== "video") continue;
     const url = thumbUrl(p, e, kind);
     if (!url || prefetched.has(url)) continue;
     prefetched.add(url);

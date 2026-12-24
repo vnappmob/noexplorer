@@ -60,7 +60,7 @@ import {
   setupSettings,
 } from "./settings";
 import { offerRecovered } from "./officeedit";
-import { app, exp } from "./state";
+import { app } from "./state";
 import { maybeWelcome, setupTour } from "./tour";
 import { setupUpdater } from "./updater";
 import { applyInit, isMain, restoreWindows, setupWindows } from "./windows";
@@ -364,7 +364,7 @@ async function main() {
   if (isMain) {
     setupUpdater();
     checkInterrupted();
-    if (exp("office")) void offerRecovered();
+    void offerRecovered();
   }
   local.list.focus();
   mark("boot", { ms: performance.now() });

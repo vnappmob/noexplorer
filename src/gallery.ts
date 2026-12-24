@@ -112,7 +112,7 @@ function setupStage(p: Pane) {
     return g;
   };
   // A sideways swipe over the picture: it follows the fingers to the previous / next one (as in the
-  // preview, the files setting); with reduced motion the swipe just steps.
+  // preview, the files setting).
   bindSwipe(p.stage!, {
     on: () => app.settings.general.swipe_viewer && p.isGallery && !p.galleryFolders && !!p.view.length,
     can: (d) => at(p) + d >= 0 && at(p) + d < p.view.length,

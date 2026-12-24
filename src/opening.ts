@@ -1,5 +1,5 @@
 // What a double-click or ↵ on a file does (ADR-085): a kind the viewer shows opens in NoExplorer unless
-// Settings → General → Opening files sends that kind to the default app, and one file type can have an
+// Settings → Opening files sends that kind to the default app, and one file type can have an
 // app of its own ("Always open .md files with", as in Finder's Get info): `general.open_with`, by
 // extension. Nothing here may import the panes: windows with one file use it too (docwin.ts).
 
@@ -17,7 +17,7 @@ export const SYSTEM = "system";
 export type App = { name: string; path: string; default: boolean };
 type File = { name: string; size: number };
 
-/** Its switch in Settings → General → Opening files; null: a kind the viewer doesn't show. */
+/** Its switch in Settings → Opening files; null: a kind the viewer doesn't show. */
 export function groupOf(e: File): keyof OpenInApp | null {
   if (readsAsOffice(e)) return "office";
   if (isArchive(e.name)) return "archive";

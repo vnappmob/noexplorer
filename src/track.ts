@@ -102,9 +102,11 @@ export class Track {
     }
   }
 
-  /** The spring, one rAF tick at a time, until it's there. */
-  run() {
-    if (reduced()) {
+  /** The spring, one rAF tick at a time, until it's there. With reduced motion ← → and clicks go there
+   *  at once; a slide the fingers started (`hand`) is still finished: cut short, a swipe looked broken
+   *  (Windows with Animation effects off, common in virtual machines; maintainer, 2026-12-24). */
+  run(hand = false) {
+    if (reduced() && !hand) {
       this.pos = this.target;
       this.v = 0;
       return this.place();
@@ -185,7 +187,7 @@ export class Track {
     this.target = i;
     this.v = d ? d * Math.min(6, (v * 1000) / w) : 0;
     if (i !== this.host.at()) this.host.choose(i);
-    this.run();
+    this.run(true);
   }
 
   /** There's an item `d` from the chosen one. */
@@ -240,7 +242,7 @@ export function bindDrag(el: HTMLElement, track: () => Track | null, ok: (t: HTM
     if (dt > 0) vx = 0.7 * ((ev.clientX - lastX) / dt) + 0.3 * vx;
     lastX = ev.clientX;
     lastT = ev.timeStamp;
-    if (!reduced()) track()?.follow(dx);
+    track()?.follow(dx);
   });
   const end = (ev: PointerEvent) => {
     if (!start || ev.pointerId !== start.id) return;
@@ -256,7 +258,6 @@ export function bindDrag(el: HTMLElement, track: () => Track | null, ok: (t: HTM
     // A throw: still moving the same way when let go (px per ms), and some way along.
     const thrown = ev.timeStamp - lastT < 80 && Math.abs(vx) > 0.45 && Math.sign(vx) === Math.sign(dx);
     const step = t.can(d) && (Math.abs(dx) >= w * 0.3 || (thrown && Math.abs(dx) > 24));
-    if (reduced()) return step ? t.host.choose(t.host.at() + d) : undefined;
     t.letGo(step ? d : 0, step && thrown ? Math.abs(vx) : 0);
   };
   el.addEventListener("pointerup", end);

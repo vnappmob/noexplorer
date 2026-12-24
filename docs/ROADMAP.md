@@ -45,8 +45,8 @@ third-party desktop apps.
 
 **Done in 0.6.0:** one viewer for every file (ADR-082), pictures decoded here (ADR-083), PDFs with pdf.js (ADR-080),
 printing, a picture editor (ADR-081), text and Markdown editing (ADR-088), RAR and locked archives (ADR-086, ADR-087),
-Open with per type (ADR-085), editing Office files (ADR-079, experimental). Next for them: real runs on Windows and
-Linux, then graduating Office previews out of Experimental.
+Open with per type (ADR-085), editing Office files (ADR-079). Next for them: real runs on Windows and
+Linux. Reading and editing Office files are standard since 2026-12-24 (ADR-089).
 
 ## Tier 1: daily-driver parity
 

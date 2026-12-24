@@ -58,10 +58,12 @@ Nextcloud) over Wi-Fi.
   (iCloud, OneDrive, Google Drive…) get a ☁ and are never scanned.
 - **One viewer for every file** (Space or a double-click): pictures (TIFF, AVIF, WebP, camera RAW previews, and
   HEIC with your system's decoder), video, audio, text and code in color, Markdown, PDFs with find and an
-  outline, and what's inside an archive. Print them, or keep one in a window of its own. Any kind or file
+  outline, **Word, Excel and PowerPoint** files (.doc / .xls / .ppt too, with filters, find and slide shows),
+  and what's inside an archive. Print them, or keep one in a window of its own. Any kind or file
   type can go to another app instead.
-- **Edit** pictures (crop, turn, straighten, resize, color) and text or Markdown files (source and page side
-  by side). The old file is always kept.
+- **Edit** pictures (crop, turn, straighten, resize, color), text or Markdown files (source and page side
+  by side), and Excel, Word and PowerPoint files (cells and formulas; text, slides and pictures). The old file
+  is always kept.
 - **Search** every folder below the current one (↵ in the filter box): words, `*`/`?` wildcards and
   `ext:pdf`, ~5× faster than `find`.
 - **Rename, move, duplicate** (F2, drag onto a folder) with ⌘Z undo; **zip and unzip** (.zip,
@@ -105,9 +107,7 @@ Nextcloud) over Wi-Fi.
 ### Experimental
 
 Newer features ship in **Settings → Experimental**, off until you turn them on
-([docs](https://noexplorer.vnappmob.com/docs/experimental/)): Sync folders (above), **Office files** (read Word,
-Excel and PowerPoint files, .doc / .xls / .ppt too, with filters, find, slide shows and print; a second switch
-edits them), **iPhone and
+([docs](https://noexplorer.vnappmob.com/docs/experimental/)): Sync folders (above), **iPhone and
 iPad** by cable (the media area, apps' shared files, and every app's files from a backup),
 **bucket access policies** (private or public read, or your own policy JSON), and **self-signed
 HTTPS** (trust a NAS's own certificate after comparing its fingerprint).
@@ -166,7 +166,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `Home` `End` `PgUp` `PgDn` · `⌥↑` `⌥↓` (+`Shift`) | First · last · a page up or down · first · last |
 | Type a name | Jump to the first file starting with it (accents and case ignored) |
 | Drag from empty space (+`⌘/Ctrl` toggles, `Shift` adds) | Select the files a box touches (dragging a name or icon moves files) |
-| `Enter` | Open a folder, or a file: in NoExplorer when it can show it, else in the default app (on a remote, the preview). Settings → General → Open in NoExplorer |
+| `Enter` | Open a folder, or a file: in NoExplorer when it can show it, else in the default app (on a remote, the preview). Settings → Opening files |
 | `⌘/Ctrl + O` | Open the file in its default app, or the one you chose for its type |
 | `Space` | Preview the file, and back to the list (`Esc` too). Inside it: `←` `→` previous / next file, `⌥←` `⌥→` from any kind, `F` hides or shows both bars, `+` `-` zoom, `0` 100 %, `Z` fit; pinch and double-click zoom too |
 | `⌘P` · `⌘I` · `F6` | Print what's open, or the selected pictures · Info column · next bar |
@@ -197,9 +197,9 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 | `⌘C` · `⌘X` · `⌘V` · `⌥⌘V` | Copy · cut · paste · move here (also with Finder / File Explorer on this computer's files) |
 | `⌘D` · `⌘I` (Windows, Linux: also `Alt+Enter`) · `⌥⌘A` | Duplicate · Get info · select none |
 | `⇧Enter` | The file in a window of its own |
-| `F2` · `⌘S` · `⇧⌘S` | While editing an Office file (experimental): change the cell · save · save a copy |
-| `⌘Enter` · `⌘B` `⌘I` `⌘U` · `⌘D` | While editing a document or a deck (experimental): keep the text · bold, italic, underline · duplicate the slide |
-| `⌥Enter` · `⌘Enter` · `⌘D` · `⌘R` · `⇧⌘V` | While editing a sheet (experimental): new line in the cell · fill the selection · fill down · fill right · paste values |
+| `F2` · `⌘S` · `⇧⌘S` | While editing an Office file: change the cell · save · save a copy |
+| `⌘Enter` · `⌘B` `⌘I` `⌘U` · `⌘D` | While editing a document or a deck: keep the text · bold, italic, underline · duplicate the slide |
+| `⌥Enter` · `⌘Enter` · `⌘D` · `⌘R` · `⇧⌘V` | While editing a sheet: new line in the cell · fill the selection · fill down · fill right · paste values |
 | `⌘Z` · `⇧⌘Z` (Windows, Linux: also `Ctrl+Y`) | Undo · redo the last 10 renames, moves, duplicates and Trash moves |
 | `↑` `↓` · `Enter` · `Esc` (in a menu) | Move through the right-click and account menus · choose · close (`⌘↵` on an account: open it in a new window) |
 | `↑` `↓` · `→` `←` · `Enter` (in a folder tree) | Move · unfold or go in, fold or go to the parent · open the folder (type a name to jump to it; `⇧F10` opens its menu) |
@@ -214,7 +214,7 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
   (a copy within one S3 account runs on the server).
 - HEIC pictures on Windows and Linux need the system's decoder (HEVC is patented, so NoExplorer doesn't
   bring one). RAR archives can be read, not made.
-- Office files: experimental. Fonts come from your system, so a page can look different from Office.
+- Office files: fonts come from your system, so a page can look different from Office.
 
 See the [roadmap](docs/ROADMAP.md) for what's next.
 
