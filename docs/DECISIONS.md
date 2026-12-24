@@ -2486,3 +2486,32 @@ needs, it can still stop once. With a made-up 40 Mbps, 60 s, 294 MB file after t
 25 s before), and on a 90 Mbps line that drops to 8 for 6 s of every 20, no stall, against 7 stalls and 30 s for one
 connection. Up to 160 MB of memory while a big video is open, and closing one early can
 waste up to 112 MB of download, which some S3 providers bill.
+
+<a id="adr-091"></a>
+
+## ADR-091: A .csv is edited as text in a table, not as a small workbook
+
+Accepted · 2026-12-24
+
+**Context.** .csv and .tsv files opened as a sheet but could only be edited as plain text, with the setting off.
+Spreadsheet apps edit them by turning them into a workbook and back, which loses leading zeros, rewrites dates and
+numbers, and turns text starting with `=` into a formula.
+
+**Decision.**
+- The Excel editing frame is reused (`Act`, undo, recovery copy and the checked save of ADR-079); `officecsv.rs` turns each
+  act into the file's new bytes with amba's `DelimitedDoc`, which keeps the bytes of every record nobody touched.
+- What's typed or pasted is what's written. Numbers and dates are only read to sort and to go on with a series, which
+  is written the way the cells beside it are.
+- What the file can't keep isn't offered: looks, merges, sheets, filters. Column widths and freezes belong to the window.
+  Filters are off while editing, so no change lands in a row out of sight.
+- A sort always takes whole records.
+- The separator is told once, when the file opens, and kept while it's edited: it's guessed from the first line, so an
+  edit there could split the table differently under the user's hands. If other apps would now guess another one, a note
+  says so.
+- Each change is read back before it counts (rows, the cells written, the encoding). A character the encoding lacks is
+  refused. A file that wouldn't come back byte for byte, a workbook under a .csv name or one with zero bytes can only be
+  viewed.
+
+**Consequences.** Changing one cell in a 14 MB, 300,000-line file takes about 0.02 s in a debug build, sorting it about 3 s.
+Every undo step holds the whole file, within ADR-079's memory limit. A .csv that used `;` with commas in its first line is still
+guessed wrong when it opens, as before.

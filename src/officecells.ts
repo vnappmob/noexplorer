@@ -97,6 +97,8 @@ export class Cells {
     private edit: Editing,
     /** The active cell's text and look were read, or typing began or ended. */
     private onInfo: (i: CellInfo | null, typing: boolean) => void,
+    /** A .csv: what's typed is text, whatever it starts with, and there are no looks (ADR-091). */
+    private plain = false,
   ) {
     const grid = view().grid!.element.parentElement!;
     this.box.className = "ox-ced idle";
@@ -116,7 +118,8 @@ export class Cells {
 
     const session = {
       editing: () => (this.s ? { row: this.s.row, col: this.s.col } : null),
-      draft: () => this.s?.draft ?? "",
+      // In a text file "=" starts no formula: no hints, no pointing.
+      draft: () => (this.plain ? "" : (this.s?.draft ?? "")),
       setDraft: (d: string) => this.setDraft(d),
       mode: () => this.s?.mode ?? "enter",
       setMode: (m: "enter" | "edit") => void (this.s && (this.s.mode = m)),
@@ -315,7 +318,7 @@ export class Cells {
     if (!this.s) return;
     this.s.draft = d;
     this.fields(d);
-    this.point.draftChanged(d);
+    if (!this.plain) this.point.draftChanged(d);
     this.hints.matchesChanged();
     this.draw();
   }
@@ -329,7 +332,7 @@ export class Cells {
     this.s.draft = text;
     this.s.loading = false;
     (f === this.field ? this.bar : this.field).value = text;
-    this.point.draftChanged(text);
+    if (!this.plain) this.point.draftChanged(text);
     this.hints.matchesChanged();
     this.caretMoved();
     this.draw();
@@ -369,7 +372,7 @@ export class Cells {
   async commit(area?: Bounds): Promise<boolean> {
     const s = this.end();
     if (!s) return true;
-    const text = s.draft.startsWith("=") ? closeFormula(s.draft) : s.draft;
+    const text = s.draft.startsWith("=") && !this.plain ? closeFormula(s.draft) : s.draft;
     if (text === s.was && !area) return true;
     const mark = { row: s.row, col: s.col, sheet: s.sheet, text };
     this.sent.push(mark);
@@ -504,7 +507,8 @@ export class Cells {
 
   private toggle(k: "b" | "i" | "u") {
     const name = ({ b: "bold", i: "italic", u: "underline" } as const)[k];
-    void this.style({ [name]: !this.info?.format[name] });
+    if (this.plain) return toast("A .csv or .tsv file only holds text: it can't keep this", true);
+    void this.style({ [name]: !this.info?.format?.[name] });
   }
 
   /* ---------- what the format bar and the menus do too ---------- */
@@ -634,7 +638,8 @@ export class Cells {
       if (r && cut) this.copied = null;
     } else {
       if (what === "formats") return void ((this.keepCopy = false), toast("Copy cells of this workbook first", true));
-      const b = blockFromClipboard(what === "values" ? null : html, text, navigator.language);
+      // A text file takes the text as it is, zeros and all.
+      const b = blockFromClipboard(what === "values" || this.plain ? null : html, text, navigator.language, this.plain);
       if (!b) return void ((this.keepCopy = false), toast("There's nothing to paste", true));
       h = b.rows;
       w = b.cols;
@@ -663,6 +668,11 @@ export class Cells {
     const w = this.view().where()!;
     return { x: (e.clientX - w.box.left) / w.z, y: (e.clientY - w.box.top) / w.z };
   }
+  /** The column or row edge there; a text file's rows are all one height. */
+  private edge(w: NonNullable<ReturnType<OfficeView["where"]>>, x: number, y: number) {
+    const e = boundaryAt(w.geo, w.v, x, y);
+    return this.plain && e?.axis === "row" ? null : e;
+  }
   /** This press is ours: the grid doesn't see it. */
   private pressed = false;
 
@@ -684,7 +694,7 @@ export class Cells {
       return;
     }
     const { x, y } = this.at(ev);
-    const edge = boundaryAt(w.geo, w.v, x, y);
+    const edge = this.edge(w, x, y);
     if (edge) {
       ev.preventDefault();
       this.pressed = true;
@@ -708,7 +718,7 @@ export class Cells {
     }
     if (ev.buttons || !(ev.target instanceof Element) || !this.host.contains(ev.target)) return;
     const { x, y } = this.at(ev);
-    const edge = ev.target.closest(".ox-ced, .ox-fillh") ? null : boundaryAt(w.geo, w.v, x, y);
+    const edge = ev.target.closest(".ox-ced, .ox-fillh") ? null : this.edge(w, x, y);
     if (edge?.axis !== this.hoverAt?.axis || !edge !== !this.hoverAt) {
       this.hoverAt = edge;
       this.host.classList.toggle("size-col", edge?.axis === "col");
@@ -799,7 +809,7 @@ export class Cells {
       return;
     }
     const { x, y } = this.at(ev);
-    const edge = boundaryAt(w.geo, w.v, x, y);
+    const edge = this.edge(w, x, y);
     if (edge) return void this.autofit(edge.axis, resizeTargets(edge.axis, edge.index, b, w.geo));
     if (w.geo.hit(x, y, w.v).area === "cell" && !this.s) this.open("cell");
   }
@@ -812,6 +822,7 @@ export class Cells {
   }
   /** Column widths (characters) or row heights (points; null fits the text). 0 hides. */
   sizes(axis: "col" | "row", all: number[], size: number | null) {
+    if (this.plain) return this.view().setWidths(new Map(all.map((i) => [i, Math.max(2, size ?? 0)])));
     const of = Object.fromEntries(all.map((i) => [axis === "col" ? colName(i) : String(i + 1), size]));
     void this.edit.apply([
       axis === "col"
@@ -824,6 +835,7 @@ export class Cells {
     const px = await this.view().fitCols(all);
     const mdw = this.view().where()?.geo.mdw;
     if (!px.size) return;
+    if (this.plain) return this.view().setWidths(new Map([...px].map(([c, w]) => [c, storedColWidth(w, mdw)])));
     const cols = Object.fromEntries([...px].map(([c, w]) => [colName(c), storedColWidth(w, mdw)]));
     void this.edit.apply([{ op: "set_col_width", sheet: this.sheet, cols }]);
   }
@@ -847,7 +859,7 @@ export class Cells {
     for (const x of this.sent)
       if (x.sheet === shown)
         for (const b of geo.boxes(geo.expand({ firstRow: x.row, lastRow: x.row, firstCol: x.col, lastCol: x.col }), vs))
-          mark("ox-sent", b, "", x.text.startsWith("=") ? "…" : x.text);
+          mark("ox-sent", b, "", x.text.startsWith("=") && !this.plain ? "…" : x.text);
     const from = this.painter ?? this.copied;
     if (from?.sheet === shown) for (const b of geo.boxes(from.from, vs)) mark("ox-ants", b);
     for (const b of fillPreviewBoxes(geo, vs, this.fill?.to)) mark("ox-fillto", b);
@@ -884,7 +896,7 @@ export class Cells {
     }
     if (s)
       this.ink.innerHTML =
-        (s.draft.startsWith("=")
+        (s.draft.startsWith("=") && !this.plain
           ? colorRuns(s.draft)
               .map((r) => (r.color ? `<span style="color:${esc(r.color)}">${esc(r.text)}</span>` : esc(r.text)))
               .join("")

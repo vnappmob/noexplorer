@@ -32,8 +32,10 @@ pub struct Csv {
 }
 
 impl Csv {
-    pub fn open(bytes: Vec<u8>, name: &str) -> Csv {
+    /// `delimiter`: the one it's split at; none tells it from the first line.
+    pub fn open(bytes: Vec<u8>, name: &str, delimiter: Option<char>) -> Csv {
         let opts = ViewOptions::named(name);
+        let opts = delimiter.map_or(opts.clone(), |d| opts.with_delimiter(d));
         let plain = DelimitedView::open(bytes, &opts);
         let typing = typing_of(&plain);
         // Opened again from its decoded text only to switch the typing on: the view has no setter.
@@ -44,6 +46,10 @@ impl Csv {
         );
         let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
         Csv { view, name: stem.to_owned() }
+    }
+
+    pub fn view(&self) -> &DelimitedView {
+        &self.view
     }
 
     /// The layout as `Document::sheet_layout_json` writes a worksheet's.
@@ -242,7 +248,7 @@ mod tests {
     use super::*;
 
     fn csv(text: &str, name: &str) -> Csv {
-        Csv::open(text.as_bytes().to_vec(), name)
+        Csv::open(text.as_bytes().to_vec(), name, None)
     }
     fn sum(c: &Csv, col: u32) -> Stats {
         c.stats(&[(1, 1_000_000)], (col, col), &Limits::page()).unwrap()

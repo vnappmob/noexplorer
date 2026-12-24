@@ -55,7 +55,7 @@ export type General = {
   move_originals: "trash" | "keep";
   /** Office files have an Edit button (officeedit.ts). */
   edit_office: boolean;
-  /** .csv / .tsv open as a sheet; off: as text, which can be edited. */
+  /** .csv / .tsv open as a sheet; off: as text. Both can be edited. */
   csv_as_sheet: boolean;
   /** What the Dock icon's menu and the tray menu list (jumpmenu.rs). */
   jump_menu: JumpMenu;

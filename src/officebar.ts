@@ -95,6 +95,16 @@ export const formatBar = () => `<div class="ox-fmt" data-bar data-g="home" role=
   <button type="button" class="ox-pick" data-a="freeze" title="Freeze rows and columns"${drop}>${icon("freeze")}<span>Freeze</span>${icon("chevDown")}</button></div>
 </div>`;
 
+/** A text file's row (ADR-091): only what the file can keep, so nothing to choose between. */
+export const csvBar = () => `<div class="ox-fmt open" data-bar role="toolbar" aria-label="Tools" hidden>
+  <div data-group="data">
+  <button type="button" class="ox-pick" data-f="rows" title="Insert or delete rows"${drop}><span>Rows</span>${icon("chevDown")}</button>
+  <button type="button" class="ox-pick" data-f="cols" title="Insert or delete columns"${drop}><span>Columns</span>${icon("chevDown")}</button>${SEP}
+  <button type="button" class="ox-pick" data-f="sort-az" title="Sort smallest to largest">${icon("sortAz")}<span>Sort A to Z</span></button>
+  <button type="button" class="ox-pick" data-f="sort-za" title="Sort largest to smallest">${icon("sortZa")}<span>Sort Z to A</span></button>${SEP}
+  <button type="button" class="ox-pick" data-a="freeze" title="Freeze rows and columns, in this window only"${drop}>${icon("freeze")}<span>Freeze</span>${icon("chevDown")}</button></div>
+</div>`;
+
 /** Office's colors under a button of the format bar; `none`: the row that takes the color away. */
 export function openPalette(
   host: HTMLElement,
@@ -150,6 +160,8 @@ export class SheetTools {
     private cells: Cells,
     /** The workbook's sheets, hidden ones too. */
     private tabs: () => Tab[],
+    /** A .csv or .tsv: one sheet, no looks, nothing hidden. */
+    private plain = false,
   ) {
     const signal = this.off.signal;
     const bar = this.bar;
@@ -168,7 +180,7 @@ export class SheetTools {
     );
     // More buttons than room: the wheel moves along them.
     bar.addEventListener("wheel", (ev) => ((bar.scrollLeft += ev.deltaY + ev.deltaX), ev.preventDefault()), { signal });
-    this.wireTabs(signal);
+    if (!plain) this.wireTabs(signal);
   }
 
   private get bar() {
@@ -185,6 +197,7 @@ export class SheetTools {
   /** The active cell's look, on the buttons. */
   show(f: CellFormat | null) {
     this.f = f;
+    if (this.plain) return;
     const at = (n: string) => this.bar.querySelector<HTMLElement>(`[data-f="${n}"]`)!;
     const text = (n: string, t: string) => (at(n).querySelector("span")!.textContent = t);
     const on = (n: string, v: boolean) => (
@@ -340,6 +353,7 @@ export class SheetTools {
     const a = this.area;
     const geo = this.view().where()?.geo;
     if (!a || !geo) return;
+    if (this.plain && what === "hide") return;
     const rows = this.rowItems(a);
     const cols = this.colItems(a);
     const at = { insert: 0, delete: 2, hide: 5 }[what];
@@ -357,7 +371,7 @@ export class SheetTools {
     const go = (op: object) => void this.edit.apply([{ sheet, ...op }]);
     const geo = this.view().where()?.geo;
     const hidden = this.hidden("rows", a.firstRow, a.lastRow);
-    return [
+    const items: MenuItem[] = [
       { label: `Insert ${what} above`, run: () => go({ op: "insert_rows", before: a.firstRow + 1, count: n }) },
       { label: `Insert ${what} below`, run: () => go({ op: "insert_rows", before: a.lastRow + 2, count: n }) },
       {
@@ -383,6 +397,7 @@ export class SheetTools {
           ]
         : []),
     ];
+    return this.plain ? items.slice(0, 3) : items;
   }
 
   private colItems(a: Bounds): MenuItem[] {
@@ -390,10 +405,14 @@ export class SheetTools {
     const n = a.lastCol - a.firstCol + 1;
     const what = n > 1 ? `${n.toLocaleString()} columns` : "column";
     const all = Array.from({ length: n }, (_, i) => a.firstCol + i);
-    const go = (op: object) => void this.edit.apply([{ sheet, ...op }]);
+    const go = (op: object) => {
+      // Widths chosen here belong to the columns as they were.
+      if (this.plain) this.view().setWidths(null);
+      void this.edit.apply([{ sheet, ...op }]);
+    };
     const geo = this.view().where()?.geo;
     const usual = geo ? storedColWidth(geo.cols.defaultSize, geo.mdw) : 8.43;
-    return [
+    const items: MenuItem[] = [
       { label: `Insert ${what} left`, run: () => go({ op: "insert_cols", before: colName(a.firstCol), count: n }) },
       { label: `Insert ${what} right`, run: () => go({ op: "insert_cols", before: colName(a.lastCol + 1), count: n }) },
       {
@@ -419,6 +438,7 @@ export class SheetTools {
           ]
         : []),
     ];
+    return this.plain ? items.slice(0, 5) : items;
   }
   private hidden(axis: "rows" | "cols", from: number, to: number) {
     const x = this.view().where()?.geo[axis];
@@ -438,6 +458,19 @@ export class SheetTools {
     if (where !== "cell") return [...clip, { sep: true }, ...(where === "row" ? this.rowItems(a) : this.colItems(a))];
     const [above, , delRow] = this.rowItems(a);
     const [left, , delCol] = this.colItems(a);
+    if (this.plain)
+      return [
+        ...clip,
+        { sep: true },
+        above,
+        left,
+        delRow,
+        delCol,
+        { sep: true },
+        { label: "Clear contents", badge: IS_MAC ? "⌫" : "Del", run: () => this.cells.clear("values") },
+        { sep: true },
+        ...this.sortItems(),
+      ];
     return [
       ...clip,
       {

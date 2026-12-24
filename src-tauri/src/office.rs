@@ -186,7 +186,8 @@ pub async fn office_open(
     };
     let name = key.rsplit(['/', '\\']).next().unwrap_or(&key).to_owned();
     let t0 = Instant::now();
-    let opened = tokio::task::spawn_blocking(move || open_doc(&bytes, &name)).await.map_err(|e| e.to_string())??;
+    let opened =
+        tokio::task::spawn_blocking(move || open_doc(&bytes, &name, None)).await.map_err(|e| e.to_string())??;
     crate::perf::span("office-open", &account, t0, serde_json::json!({ "pages": opened.1.pages }));
     Ok(keep(opened.0, opened.1))
 }
@@ -206,9 +207,10 @@ pub(crate) fn keep(open: Open, mut meta: OpenDoc) -> OpenDoc {
     meta
 }
 
-pub(crate) fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), String> {
+/// `split`: what a .csv being edited is split at (its first line may say something else by now).
+pub(crate) fn open_doc(bytes: &[u8], name: &str, split: Option<char>) -> Result<(Open, OpenDoc), String> {
     let cancel = Cancel::new();
-    let csv = officesheet::is_text(name).then(|| Arc::new(Csv::open(bytes.to_vec(), name)));
+    let csv = officesheet::is_text(name).then(|| Arc::new(Csv::open(bytes.to_vec(), name, split)));
     let bytes = if csv.is_some() { b"A".as_slice() } else { bytes };
     let limits = Limits::page().with_max_input_bytes(LOCAL_MAX).with_timeout(PAGE_DEADLINE).with_cancel(&cancel);
     let mut doc = Document::open_with_fonts(bytes, Some(name), &limits, fonts()).map_err(why)?;
@@ -243,7 +245,8 @@ pub(crate) fn open_doc(bytes: &[u8], name: &str) -> Result<(Open, OpenDoc), Stri
 /// The open document `id` with new contents (officeedit.rs): reads still running on the old ones
 /// stop, and what's asked next is answered from the new.
 pub(crate) fn replace(id: u64, bytes: &[u8], name: &str) -> Result<OpenDoc, String> {
-    let (mut open, mut meta) = open_doc(bytes, name)?;
+    let split = csv(id).map(|c| c.view().delimiter());
+    let (mut open, mut meta) = open_doc(bytes, name, split)?;
     let mut list = OPEN.lock().unwrap();
     let old = list.iter_mut().find(|o| o.id == id).ok_or("This document was closed")?;
     // The webview keeps asking for faces by their index.
@@ -253,6 +256,11 @@ pub(crate) fn replace(id: u64, bytes: &[u8], name: &str) -> Result<OpenDoc, Stri
     old.cancel.cancel();
     *old = Arc::new(open);
     Ok(meta)
+}
+
+/// The open .csv / .tsv file `id`.
+pub(crate) fn csv(id: u64) -> Option<Arc<Csv>> {
+    find(id)?.csv.clone()
 }
 
 fn find(id: u64) -> Option<Arc<Open>> {
@@ -382,7 +390,7 @@ pub async fn office_font(id: u64, index: usize) -> Result<tauri::ipc::Response, 
 /// first screen is quick; `office_sheet_full` reads the rest.
 #[derive(Serialize)]
 pub struct Sheet {
-    layout: String,
+    pub(crate) layout: String,
     fonts: Vec<FontRef>,
 }
 
@@ -406,8 +414,8 @@ pub async fn office_sheet(id: u64, sheet: usize) -> Result<Sheet, String> {
 /// with the exact layout. One sheet at a time across documents: it reads the whole file.
 #[tauri::command]
 pub async fn office_sheet_full(id: u64, sheet: usize) -> Result<Sheet, String> {
-    // Next in the prefetch (or being read): that read brings the whole sheet.
-    if prefetched(id, sheet, true).await {
+    // Next in the prefetch (or being read): that read brings the whole sheet. A .csv is whole already.
+    if prefetched(id, sheet, true).await || csv(id).is_some() {
         return office_sheet(id, sheet).await;
     }
     let open = find(id).ok_or("This document was closed")?;
@@ -659,7 +667,7 @@ mod tests {
     /// A file that isn't an Office package fails with a reason.
     #[test]
     fn broken_files_fail() {
-        assert!(open_doc(b"PK\x03\x04 not really a zip", "x.docx").is_err());
+        assert!(open_doc(b"PK\x03\x04 not really a zip", "x.docx", None).is_err());
     }
 
     /// Reads a real document: `NOEXPLORER_OFFICE_FILE=path cargo test office_real -- --ignored --nocapture`.
@@ -670,7 +678,7 @@ mod tests {
         let bytes = std::fs::read(&path).unwrap();
         // The viewer: open, then pages until there are no more (at most 6).
         let t0 = std::time::Instant::now();
-        let (open, meta) = open_doc(&bytes, &path).unwrap();
+        let (open, meta) = open_doc(&bytes, &path, None).unwrap();
         println!(
             "open: {} pages {:?} exact {} {}×{} pt in {:?}",
             meta.kind,

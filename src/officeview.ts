@@ -228,6 +228,23 @@ export type ViewerHooks = {
 };
 
 /** One open document on screen: pages, or a workbook's grid. */
+/** The columns' runs with the widths of `own` in them. */
+function sizeCols(cols: SheetLayoutJson["cols"], own: Map<number, number>) {
+  const out: SheetLayoutJson["cols"] = [];
+  const chosen = [...own].sort((a, b) => a[0] - b[0]);
+  for (const r of cols) {
+    let from = r.first;
+    for (const [c] of chosen) {
+      if (c < from || c > r.last) continue;
+      if (c > from) out.push({ ...r, first: from, last: c - 1 });
+      from = c + 1;
+    }
+    if (from <= r.last) out.push({ ...r, first: from });
+  }
+  for (const [c, size] of chosen) out.push({ first: c, last: c, size, hidden: false });
+  return out.sort((a, b) => a.first - b.first);
+}
+
 export class OfficeView {
   /** The element the viewer lives in. */
   readonly root: HTMLDivElement;
@@ -244,6 +261,8 @@ export class OfficeView {
   private filterSets = new Map<number, SheetFilter[]>();
   private cuts = new Map<number, { runs: Run[]; shown: number; total: number }>();
   private freezes = new Map<number, FrozenSplit>();
+  /** Column widths (characters) chosen here for a text file, which can't keep them (ADR-091). */
+  private widths = new Map<number, number>();
   private columns = new Map<string, Promise<Column>>();
   private file: FileEdits | null = null;
   private rev = 0;
@@ -550,6 +569,7 @@ export class OfficeView {
       ...l,
       frozen: frozen ? (frozen.rows || frozen.cols ? { ...frozen } : null) : l.frozen,
       rows: runs?.length ? hideRows(l.rows, runs) : l.rows,
+      cols: this.widths.size ? sizeCols(l.cols, this.widths) : l.cols,
     };
   }
   private measure() {
@@ -564,6 +584,13 @@ export class OfficeView {
     if (!this.layout || !this.grid) return;
     this.grid.updateLayout(this.measure(), { refetch: false });
     this.report();
+  }
+
+  /** A text file's columns, in this view only; null: every one back to its own width. */
+  setWidths(cols: Map<number, number> | null) {
+    if (cols) for (const [c, w] of cols) this.widths.set(c, w);
+    else this.widths.clear();
+    this.relayout();
   }
 
   /** Shows sheet `i` (a tab, ⌥⌘← / ⌥⌘→, Go to `Sheet!A1`). */

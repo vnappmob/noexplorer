@@ -72,7 +72,7 @@ Each wave can be released by itself.
 - Find in the whole workbook (`workbook_find`), with a list of results.
 - Stats of any size of selection (`sheet_stats`) instead of our 48-tile limit.
 - Print sheets from amba's own pages (`sheet_page_display`): the file's page setup, and charts, which are left out today.
-- .csv and .tsv. .ods once amba's `Document` reads it.
+- .csv and .tsv (edited too since 2026-12-24, ADR-091). .ods once amba's `Document` reads it.
 
 ### Wave 3 · Safe saving (O15)
 

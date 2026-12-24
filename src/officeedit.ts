@@ -60,7 +60,7 @@ export type CellFormat = {
   merged: unknown;
 };
 /** `officecells::CellInfo`: what an editor of a cell starts from, and its look. */
-export type CellInfo = { input: string; format: CellFormat };
+export type CellInfo = { input: string; /** null in a text file. */ format: CellFormat | null };
 
 export type What = "all" | "values" | "formats";
 export type CellStyle = Record<string, unknown>;
@@ -205,10 +205,10 @@ const LOCKED = /being used by another process|sharing violation|os error (32|33)
 export const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const say = (e: unknown) => String(e).replace(/^Error: /, "");
 
-/** Files that can be changed: cells (O16), a document's paragraphs and slides (O17). The old Word
+/** Files that can be changed: cells (O16; a .csv's too, ADR-091), a document's paragraphs and slides (O17). The old Word
  *  and PowerPoint formats become new files. */
 export const canEdit = (name: string) =>
-  ["xlsx", "xlsm", "xls", "docx", "docm", "doc", "pptx", "pptm", "ppt"].includes(ext(name));
+  ["xlsx", "xlsm", "xls", "csv", "tsv", "docx", "docm", "doc", "pptx", "pptm", "ppt"].includes(ext(name));
 /** …and Settings → Office files lets them be. Asked when a file opens: one being edited stays so. */
 export const mayEdit = (name: string) => app.settings.general.edit_office !== false && canEdit(name);
 

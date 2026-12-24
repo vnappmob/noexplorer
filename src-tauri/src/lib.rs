@@ -45,6 +45,7 @@ mod media;
 mod oauth;
 mod office;
 mod officecells;
+mod officecsv;
 mod officeedit;
 mod officeformula;
 mod officesheet;

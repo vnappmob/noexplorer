@@ -135,7 +135,7 @@ pub struct General {
     pub move_originals: String,
     /// Office files opened here have an Edit button (officeedit.rs). Nothing is written until the user saves.
     pub edit_office: bool,
-    /// .csv / .tsv open as a sheet; off: as text, which can be edited.
+    /// .csv / .tsv open as a sheet; off: as text. Both can be edited.
     pub csv_as_sheet: bool,
 }
 

@@ -146,7 +146,7 @@ fn paste_from_another_app() {
     ] });
     let b = done(&book(), act);
     assert_eq!((at(&b, "D1"), at(&b, "D2"), at(&b, "E2")), ("Name".into(), "'01".into(), "=D1&1".into()));
-    assert!(info(&b, "D1").format.bold && !info(&b, "D2").format.bold);
+    assert!(info(&b, "D1").format.unwrap().bold && !info(&b, "D2").format.unwrap().bold);
     let wb = ViewWorkbook::from_bytes(b).unwrap();
     assert_eq!(wb.sheet("Data").unwrap().merges().len(), 1);
 }
@@ -162,19 +162,19 @@ fn fill_continues_a_series() {
 #[test]
 fn formats_borders_and_numbers() {
     let b = done(&book(), json!({ "do": "style", "sheet": "Data", "area": area("A1:A2"), "style": { "bold": true } }));
-    assert!(info(&b, "A2").format.bold);
+    assert!(info(&b, "A2").format.unwrap().bold);
     let b = done(&b, json!({ "do": "border", "sheet": "Data", "area": area("A1:B2"), "preset": "outside" }));
-    assert!(info(&b, "A2").format.bold, "borders leave the rest of the format");
+    assert!(info(&b, "A2").format.unwrap().bold, "borders leave the rest of the format");
     let step = |b: &[u8], s: &str| {
         done(b, json!({ "do": "number", "sheet": "Data", "area": area("A1"), "row": 0, "col": 0, "step": s }))
     };
     let b = step(&b, "more");
-    assert_eq!(info(&b, "A1").format.num_format, "0.0");
+    assert_eq!(info(&b, "A1").format.unwrap().num_format, "0.0");
     let b = step(&b, "fewer");
-    assert_eq!(info(&b, "A1").format.num_format, "0");
+    assert_eq!(info(&b, "A1").format.unwrap().num_format, "0");
     // The painter: the format alone.
     let b = done(&b, paste("C5", "A1", false, "formats"));
-    assert!(info(&b, "C5").format.bold && at(&b, "C5").is_empty());
+    assert!(info(&b, "C5").format.unwrap().bold && at(&b, "C5").is_empty());
 }
 
 #[test]

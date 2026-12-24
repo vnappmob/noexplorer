@@ -15,7 +15,7 @@ the Office 97–2003 formats (.doc, .xls, .ppt). .csv and .tsv files open as a s
 text exactly as written.
 
 **Settings → Office files** has the switches, all on: **Open Office files in NoExplorer** (off: a double-click opens them
-in your default app), **Show .csv and .tsv files as a sheet** (off: as text, which you can edit) and **Edit Office files**.
+in your default app), **Show .csv and .tsv files as a sheet** (off: as plain text; both can be edited) and **Edit Office files**.
 
 **Space** (or a double-click; **⌘O** still opens the default app) reads the whole document, framed
 the way Office frames it:
@@ -89,6 +89,18 @@ edited where it is, and **Save** takes the button's place. In a workbook the too
   fit. **Sort**, **Filter** and **Freeze** are saved in the file.
 - **Sheets.** **+** adds one; right-click a tab to rename, copy, move, color, hide or delete it. A sheet that
   holds a table can't be copied yet.
+
+### .csv and .tsv
+
+A .csv or .tsv file is edited in the same grid. It holds text and nothing else, so what you type is what's written:
+`007` keeps its zeros, `1.50` its last digit, and `=A1+B1` stays text instead of becoming a formula.
+
+- Type, paste, cut, clear, undo, drag the corner to go on with a series, and find and replace, as in a workbook.
+- **Rows** and **Columns** insert and delete. **Sort** always moves whole rows, and leaves the header on top.
+- The encoding, the separator (comma, semicolon or tab) and the line ends stay as they were, and lines you didn't
+  touch aren't rewritten. A character the file's old encoding doesn't have is refused, not turned into `?`.
+- Colors, bold, merged cells and more sheets aren't there, because the file can't keep them. Filters work while
+  you're only viewing. Column widths and frozen rows are for this window only.
 
 ### Word and PowerPoint
 

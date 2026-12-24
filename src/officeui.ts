@@ -20,7 +20,7 @@ import { FilterLayer } from "./officefilterui";
 import { PageText, textBar } from "./officepages";
 import { canEdit, Editing, editKey, type EditState, type Tab, type Where } from "./officeedit";
 import { Cells } from "./officecells";
-import { formatBar, SheetTools } from "./officebar";
+import { csvBar, formatBar, SheetTools } from "./officebar";
 import type { Outline, Pdf } from "./pdfview";
 import { FindAll } from "./officefindall";
 import { followLink, NoteLayer } from "./officenotes";
@@ -222,6 +222,11 @@ export class OfficeChrome {
     return !!this.opts.edit && canEdit(this.opts.name);
   }
 
+  /** A .csv or .tsv: text in cells and nothing else (ADR-091). */
+  private get csv() {
+    return isCsv(this.opts.name);
+  }
+
   private markup() {
     const k = this.kind;
     const o = this.opts;
@@ -248,7 +253,7 @@ export class OfficeChrome {
       <span class="vf-chip ox-simple" title="Drawn by NoExplorer, not by Office: fonts and layout can differ" hidden>Simplified</span>
       ${this.canEdit ? `<span class="ox-stale" hidden>${icon("alert")}<span></span></span>` : ""}
       ${
-        this.canEdit && k === "sheet"
+        this.canEdit && k === "sheet" && !this.csv
           ? `<div class="ox-groups" hidden>${segHtml(
               "Tools",
               GROUPS.map(([id, text]) => ({ id: `g-${id}`, text })),
@@ -333,7 +338,7 @@ export class OfficeChrome {
       k === "slides" && this.canEdit
         ? `<div class="ox-notes" hidden><textarea rows="2" placeholder="Click to add speaker notes" aria-label="Speaker notes"></textarea></div>`
         : "";
-    return `${top}${this.canEdit ? (k === "sheet" ? formatBar() : textBar(k === "slides" ? "slides" : "word")) : ""}${cellbar}<div class="ox-main">${thumbs}<div class="ox-doc"></div>${sorter}${find}</div>${notes}
+    return `${top}${this.canEdit ? (k === "sheet" ? (this.csv ? csvBar() : formatBar()) : textBar(k === "slides" ? "slides" : "word")) : ""}${cellbar}<div class="ox-main">${thumbs}<div class="ox-doc"></div>${sorter}${find}</div>${notes}
       <div class="vf-foot ox-foot" data-bar role="toolbar" aria-label="View"><span class="ox-saved" role="status" hidden></span>${foot}${zoomHtml()}</div>`;
   }
 
@@ -493,7 +498,11 @@ export class OfficeChrome {
       to = near?.t.name ?? names[at];
     }
     this.sheets = sheets;
-    if (!this.cells) {
+    if (!this.cells && this.csv) {
+      // A text file keeps neither. The freeze can stay in this window; rows out of sight can't, or an
+      // edit could change what nobody sees.
+      if (this.st?.filterOn) toast("The filter is off while you edit: every row shows");
+    } else if (!this.cells) {
       // Editing just began: filters and freezes go into the file from here on.
       const own = v.editFile({
         filters: (sheet) => invoke("office_edit_filters", { id: this.doc.id, sheet }),
@@ -529,6 +538,7 @@ export class OfficeChrome {
         if (a && !typing && document.activeElement !== nb) nb.value = a1(a.row, a.col);
         this.tools?.show(i?.format ?? null);
       },
+      this.csv,
     );
     this.tools = new SheetTools(
       this.el,
@@ -536,6 +546,7 @@ export class OfficeChrome {
       this.editing,
       this.cells,
       () => this.sheets,
+      this.csv,
     );
     const tools = this.tools;
     this.cells.line = (what) => tools.line(what);
@@ -610,7 +621,7 @@ export class OfficeChrome {
     if (first) {
       document.querySelector(".vf-hint")?.remove();
       this.drawInfo();
-      if (this.kind === "sheet") this.q(".ox-groups").hidden = false;
+      if (this.kind === "sheet" && !this.csv) this.q(".ox-groups").hidden = false;
       const f = this.q('.vf-tools [data-a="find"]');
       f.title = `Find and replace (${MOD}F)`;
       f.setAttribute("aria-label", "Find and replace");
@@ -633,7 +644,7 @@ export class OfficeChrome {
     if (this.kind !== "sheet") return;
     this.q(".ox-formula").hidden = true;
     this.q(".ox-fedit").hidden = false;
-    this.q('[data-a="addsheet"]').hidden = false;
+    this.q('[data-a="addsheet"]').hidden = this.csv;
   }
 
   /** Edit can be pressed. */
@@ -827,6 +838,8 @@ export class OfficeChrome {
         return v.zoomStep(0);
       case "filter":
         if (this.kind !== "sheet") return;
+        if (this.csv && this.isEditing)
+          return toast("Filters work while you're only viewing a .csv or .tsv file", true);
         this.filter?.close();
         return void v.toggleFilter().then(
           (why) => why && toast(why, true),
@@ -1081,7 +1094,7 @@ export class OfficeChrome {
         (v.kind === "number" ? String(v.value) : v.kind === "bool" ? (v.value ? "TRUE" : "FALSE") : (c.text ?? ""));
       if (v.kind === "text") text = v.value;
       // A text file has no other value than what it says.
-      if (isCsv(this.opts.name)) text = c.text ?? "";
+      if (this.csv) text = c.text ?? "";
     }
     f.textContent = text;
     f.title = text;
@@ -1543,7 +1556,7 @@ export class OfficeChrome {
       return;
     }
     const how = await printDialog("sheet", this.st?.bounds ?? null, {
-      csv: isCsv(this.opts.name),
+      csv: this.csv,
       filtered: !!this.st?.filtered,
     });
     if (how?.asFile) return printFilePages(this.view, how.what === "workbook");

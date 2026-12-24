@@ -20,7 +20,7 @@ use std::io::Read;
 /// Cells one paste, fill or clear writes at most (amba's own limits are near it).
 const MAX_CELLS: usize = 50_000;
 /// Cells one Replace All changes at most.
-const MAX_REPLACED: usize = 50_000;
+pub const MAX_REPLACED: usize = 50_000;
 
 /// 0-based, bounds included. Mirrors `Bounds` in officeview.ts.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -36,14 +36,14 @@ impl Area {
     fn a1(&self) -> String {
         CellRange::from(*self).to_a1()
     }
-    fn cells(&self) -> usize {
+    pub fn cells(&self) -> usize {
         (self.last_row - self.first_row + 1) as usize * (self.last_col - self.first_col + 1) as usize
     }
     fn has(&self, row: u32, col: u32) -> bool {
         (self.first_row..=self.last_row).contains(&row) && (self.first_col..=self.last_col).contains(&col)
     }
     /// Whole rows or whole columns: amba takes them as they are.
-    fn whole(&self) -> bool {
+    pub fn whole(&self) -> bool {
         (self.first_row == 0 && self.last_row >= 1_048_575) || (self.first_col == 0 && self.last_col >= 16_383)
     }
     fn meets(&self, o: &Area) -> bool {
@@ -75,7 +75,7 @@ impl From<sort::Rect> for Area {
 /// A cell from another app: what typing it would be, and its look.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Pasted {
-    value: String,
+    pub value: String,
     /// amba's `style` object.
     #[serde(default)]
     style: Option<Map<String, Value>>,
@@ -378,7 +378,7 @@ fn rects(cells: &[(u32, u32)]) -> Vec<Area> {
     out
 }
 
-fn too_big(n: usize) -> Result<(), String> {
+pub fn too_big(n: usize) -> Result<(), String> {
     if n > MAX_CELLS { Err(format!("That's over {MAX_CELLS} cells: do it in smaller parts")) } else { Ok(()) }
 }
 
@@ -1053,7 +1053,7 @@ impl Book<'_> {
                 }
             },
         };
-        Ok(CellInfo { input, format })
+        Ok(CellInfo { input, format: Some(format) })
     }
 }
 
@@ -1122,7 +1122,8 @@ impl FileFilter {
 pub struct CellInfo {
     /// What an editor of the cell starts from.
     pub input: String,
-    pub format: CellFormat,
+    /// None in a text file.
+    pub format: Option<CellFormat>,
 }
 
 /// A sheet's tab. Mirrors `Tab` in officeedit.ts.

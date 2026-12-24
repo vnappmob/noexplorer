@@ -5,6 +5,13 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-24
+
+### Added
+- Edit .csv and .tsv files as a table: type, paste many cells, fill, insert and delete rows and columns, sort, find and
+  replace, undo. What you type is written as it is (`007` and `=A1+B1` stay text), the file keeps its encoding,
+  separator and line ends, and lines you didn't touch aren't rewritten. The old file is kept, as with Excel files.
+
 ## [0.6.3] - 2026-12-24
 
 ### Changed

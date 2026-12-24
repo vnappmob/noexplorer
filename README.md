@@ -62,7 +62,7 @@ Nextcloud) over Wi-Fi.
   and what's inside an archive. Print them, or keep one in a window of its own. Any kind or file
   type can go to another app instead.
 - **Edit** pictures (crop, turn, straighten, resize, color), text or Markdown files (source and page side
-  by side), and Excel, Word and PowerPoint files (cells and formulas; text, slides and pictures). The old file
+  by side), Excel, Word and PowerPoint files (cells and formulas; text, slides and pictures), and .csv / .tsv as a table. The old file
   is always kept.
 - **Search** every folder below the current one (↵ in the filter box): words, `*`/`?` wildcards and
   `ext:pdf`, ~5× faster than `find`.

@@ -16,6 +16,7 @@
 
 use crate::office::{self, OpenDoc};
 use crate::officecells::{self, Act, Area, Book, Tab};
+use crate::officecsv::{self, Table};
 use crate::officetext::{self, Mark, Paper, Places, Reading, Spot, TextAct};
 use crate::provider::Remote;
 use crate::state::AppState;
@@ -50,6 +51,8 @@ enum Engine {
     Xls,
     Docx,
     Pptx,
+    /// .csv and .tsv: officecsv.rs gives the new bytes itself.
+    Csv,
 }
 
 pub(crate) fn ext(name: &str) -> String {
@@ -73,6 +76,10 @@ fn start(name: &str, bytes: Vec<u8>, keep_old_format: bool) -> Result<Start, Str
         "docx" | "docm" => plain(Engine::Docx),
         "pptx" | "pptm" => plain(Engine::Pptx),
         "xls" if keep_old_format => plain(Engine::Xls),
+        "csv" | "tsv" => {
+            officecsv::check(&bytes, name)?;
+            return Ok(Start { bytes, ..plain(Engine::Csv) });
+        }
         "xls" => {
             let c = amba::xls::convert(&bytes).map_err(|e| e.to_string())?;
             let mut notes = vec![];
@@ -148,6 +155,7 @@ fn edit(engine: Engine, input: &[u8], ops: &Value) -> Result<(Vec<u8>, String), 
         Err(format!("This change was refused to protect the file: {}", r.problems.first().map_or("", String::as_str)))
     };
     match engine {
+        Engine::Csv => Err("Not a workbook".into()),
         Engine::Xlsx => {
             use amba::xlsx::{cell_patch, ops as xops};
             let ops = xops::parse_ops(ops)?;
@@ -305,7 +313,35 @@ impl Session {
     }
 
     fn sheets(&mut self) -> Result<Vec<Tab>, String> {
+        if self.engine == Engine::Csv {
+            let name = split_name(&self.name).0.to_owned();
+            return Ok(vec![Tab { name, hidden: false, color: None }]);
+        }
         Ok(self.book()?.map(|b| b.tabs.clone()).unwrap_or_default())
+    }
+
+    /// A .csv file as a table, for `f`; None for anything else.
+    fn table<T>(&self, id: u64, f: impl FnOnce(Table) -> Result<T, String>) -> Option<Result<T, String>> {
+        if self.engine != Engine::Csv {
+            return None;
+        }
+        let Some(csv) = office::csv(id) else { return Some(Err("This document was closed".into())) };
+        Some(f(Table { now: &self.now, view: csv.view(), name: &self.name }))
+    }
+
+    /// Takes what officecsv.rs made of an act as one step of undo.
+    fn wrote(&mut self, id: u64, done: officecsv::Done) -> Result<Changed, String> {
+        let doc = match done.bytes {
+            Some(b) => {
+                // It must open again before it counts.
+                let doc = office::replace(id, &b, &self.name)?;
+                self.push(Arc::new(b), done.what);
+                self.recover(store()?);
+                Some(doc)
+            }
+            None => None,
+        };
+        Ok(Changed { note: done.note, count: done.count, ..self.changed(doc)? })
     }
 
     /// One step of undo: `ops` through amba and its gate. An error leaves the document as it was.
@@ -1014,6 +1050,9 @@ impl Session {
 #[tauri::command]
 pub async fn office_edit_apply(id: u64, ops: Value) -> Result<Changed, String> {
     with(id, move |s| {
+        if let Some(done) = s.table(id, |t| t.lines(&ops)) {
+            return s.wrote(id, done?);
+        }
         let doc = s.run(id, &ops)?;
         s.changed(Some(doc))
     })
@@ -1025,6 +1064,10 @@ pub async fn office_edit_apply(id: u64, ops: Value) -> Result<Changed, String> {
 #[tauri::command]
 pub async fn office_edit_act(id: u64, act: Act, dmy: bool) -> Result<Changed, String> {
     with(id, move |s| {
+        if s.engine == Engine::Csv {
+            let done = s.table(id, |t| t.act(act)).ok_or("Not a workbook")??;
+            return s.wrote(id, done);
+        }
         let b = s.book()?.ok_or("Not a workbook")?;
         let plan = Book { wb: &b.wb, tables: &b.tables, dmy }.plan(act)?;
         drop(b);
@@ -1081,6 +1124,9 @@ pub async fn office_edit_cell(
     dmy: bool,
 ) -> Result<officecells::CellInfo, String> {
     with(id, move |s| {
+        if let Some(input) = s.table(id, |t| Ok(t.at(row, col))) {
+            return Ok(officecells::CellInfo { input: input?, format: None });
+        }
         let b = s.book()?.ok_or("Not a workbook")?;
         Book { wb: &b.wb, tables: &b.tables, dmy }.at(&sheet, row, col)
     })
@@ -1101,6 +1147,9 @@ pub async fn office_edit_filters(id: u64, sheet: String) -> Result<Vec<officecel
 #[tauri::command]
 pub async fn office_edit_block(id: u64, sheet: String, area: Area) -> Result<(Area, bool), String> {
     with(id, move |s| {
+        if let Some(block) = s.table(id, |t| t.block(area)) {
+            return block;
+        }
         let b = s.book()?.ok_or("Not a workbook")?;
         Book { wb: &b.wb, tables: &b.tables, dmy: false }.block(&sheet, area)
     })
@@ -1584,7 +1633,7 @@ pub(crate) mod tests {
         // An encrypted package is a compound file under an .xlsx name.
         let locked = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".to_vec();
         assert!(start("a.xlsx", locked, false).err().unwrap().contains("password"));
-        for n in ["a.csv", "a.ods", "a.xlsb", "a"] {
+        for n in ["a.csv", "a.tsv", "a.ods", "a.xlsb", "a"] {
             assert!(start(n, book(), false).is_err(), "{n}");
         }
     }
@@ -1593,6 +1642,39 @@ pub(crate) mod tests {
         let b = Arc::new(book());
         let base = Base { token: token(&b), bytes: b.clone() };
         Session::new(d.at("a.xlsx"), "a.xlsx".into(), Engine::Xlsx, Some(base), b)
+    }
+
+    #[tokio::test]
+    async fn a_csv_from_edit_to_save() {
+        let d = Dir::new();
+        let _ = STORE.set(d.store());
+        let state = AppState::default();
+        // The first line would say ";" once edited: this session goes on with ",".
+        let was = b"a,b\r\n007,\"x, y\"\r\n";
+        let f = d.0.join("list.csv");
+        std::fs::write(&f, was).unwrap();
+        let at = Place { account: LOCAL.into(), container: "f".into(), key: f.to_string_lossy().into_owned() };
+        let (o, m) = office::open_doc(was, "list.csv", None).unwrap();
+        let id = office::keep(o, m).id;
+        begin(&state, id, at, false).await.unwrap();
+        let typed = |row: u32, text: &str| -> Act {
+            serde_json::from_value(
+                serde_json::json!({ "do": "type", "sheet": "list", "row": row, "col": 0, "text": text }),
+            )
+            .unwrap()
+        };
+        assert!(office_edit_act(id, typed(0, "p;q;r"), false).await.unwrap().note.is_some());
+        office_edit_act(id, typed(1, "=1+1"), false).await.unwrap();
+        // Read again as a table with its own columns, not as amba's empty workbook.
+        let sheet = office::office_sheet_full(id, 0).await.unwrap().layout;
+        assert!(sheet.contains(r#""sheetNames":["list"]"#), "{sheet}");
+        assert_eq!(office_edit_cell(id, "list".into(), 1, 1, false).await.unwrap().input, "x, y");
+        office_edit_undo(id, false).await.unwrap();
+        assert_eq!(office_edit_cell(id, "list".into(), 1, 0, false).await.unwrap().input, "007");
+        let look = check(&state, id).await.unwrap();
+        save(&state, id, look.seen, Old::Beside).await.unwrap().expect("saved");
+        assert_eq!(std::fs::read(&f).unwrap(), b"p;q;r,b\r\n007,\"x, y\"\r\n");
+        office::office_close(id);
     }
 
     #[test]
@@ -1831,7 +1913,7 @@ pub(crate) mod tests {
         let at = Place { account: "dav".into(), container: "Files".into(), key: format!("{dir}Bảng.xlsx") };
         upload(&r, &at, Arc::new(book())).await.unwrap();
         let open = || {
-            let (o, m) = office::open_doc(&book(), "Bảng.xlsx").unwrap();
+            let (o, m) = office::open_doc(&book(), "Bảng.xlsx", None).unwrap();
             office::keep(o, m).id
         };
         let id = open();
