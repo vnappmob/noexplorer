@@ -9,6 +9,8 @@
 //! The server starts with the first media preview and listens on 127.0.0.1 only. The path carries
 //! a random token made at start, so other programs on this computer can't read through it. It
 //! serves GET and HEAD with `Range`, one request per connection.
+//!
+//! Big files (S3 and Azure too) are read ahead over several connections: ahead.rs, ADR-090.
 
 use std::net::Ipv4Addr;
 
@@ -20,6 +22,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::OnceCell;
 
+use crate::ahead::{self, Film};
 use crate::provider::Remote;
 use crate::state::AppState;
 
@@ -31,8 +34,27 @@ const PIECE: u64 = 1024 * 1024;
 
 static SERVER: OnceCell<(u16, String)> = OnceCell::const_new();
 
+/// Files from this size on are read ahead (ahead.rs): 4K, long, or both. Smaller ones play as they arrive.
+const BIG: u64 = 64 << 20;
+/// Marks such a URL, with the file's size: another size is another film. Keys are percent-encoded, so it
+/// can't be part of one.
+const AHEAD: &str = "?ahead=";
+
+/// Whether a video or sound of `size` bytes is read ahead: from providers that take several ranged
+/// requests at once.
+pub fn reads_ahead(remote: &Remote, size: u64) -> bool {
+    size >= BIG && !matches!(remote, Remote::Sftp(_) | Remote::IPhone(_))
+}
+
+/// How reading ahead is going for a URL from [`url`], `at` a share of the video (0 to 1); `None` for one that isn't read ahead.
+#[tauri::command]
+pub fn media_flow(url: String, at: f64) -> Option<ahead::Flow> {
+    let path = url.strip_prefix("http://127.0.0.1:").filter(|p| p.contains(AHEAD))?;
+    ahead::current(path.splitn(3, '/').nth(2)?).map(|f| f.flow(at))
+}
+
 /// The streaming URL for a preview URL from `proxy::url` (same account/container/key path).
-pub async fn url(app: &AppHandle, proxy_url: &str) -> Result<String, String> {
+pub async fn url(app: &AppHandle, proxy_url: &str, ahead: Option<u64>) -> Result<String, String> {
     let path = proxy_url.strip_prefix(crate::proxy::base()).ok_or("Not a preview URL")?;
     let (port, token) = SERVER
         .get_or_try_init(|| {
@@ -40,7 +62,7 @@ pub async fn url(app: &AppHandle, proxy_url: &str) -> Result<String, String> {
             start(Arc::new(move |account: &str| app.state::<AppState>().remote(Some(account))))
         })
         .await?;
-    Ok(format!("http://127.0.0.1:{port}/{token}{path}"))
+    Ok(format!("http://127.0.0.1:{port}/{token}{path}{}", ahead.map(|n| format!("{AHEAD}{n}")).unwrap_or_default()))
 }
 
 async fn start(lookup: Lookup) -> Result<(u16, String), String> {
@@ -152,13 +174,21 @@ async fn serve(lookup: &Lookup, sock: TcpStream, token: &str) -> std::io::Result
     let Some(req) = req else {
         return sock.write_all(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").await;
     };
-    let mut parts = req.path.trim_start_matches('/').splitn(4, '/');
+    let (path, big) = match req.path.split_once(AHEAD) {
+        Some((p, _)) => (p, true),
+        None => (req.path.as_str(), false),
+    };
+    let id = req.path.trim_start_matches('/').split_once('/').map_or("", |p| p.1);
+    let mut parts = path.trim_start_matches('/').splitn(4, '/');
     let dec = |s: Option<&str>| percent_decode_str(s.unwrap_or("")).decode_utf8_lossy().into_owned();
     if !same(parts.next().unwrap_or(""), token) {
         return sock.write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").await;
     }
     let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
     let mime = mime_guess::from_path(&key).first_or_octet_stream().to_string();
+    if big && let Some(film) = film(lookup, id, &account, &container, &key).await {
+        return play(&film, &mut sock, &req, &mime).await;
+    }
     if let Err(e) = relay(lookup, &mut sock, &req, &account, &container, &key, &mime).await {
         // Only reached before the head went out: errors after it are the player hanging up.
         let msg = e.replace(['\r', '\n'], " ");
@@ -167,6 +197,70 @@ async fn serve(lookup: &Lookup, sock: TcpStream, token: &str) -> std::io::Result
             msg.len()
         );
         let _ = sock.write_all(res.as_bytes()).await;
+    }
+    Ok(())
+}
+
+/// The film behind `id`, opened if it isn't the current one. `None` when the server doesn't do ranged
+/// requests (each piece would send the whole file): it's relayed as it comes, then.
+async fn film(lookup: &Lookup, id: &str, account: &str, container: &str, key: &str) -> Option<Arc<Film>> {
+    static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = OPENING.lock().await; // a player's first two requests come together
+    if let Some(f) = ahead::current(id) {
+        return Some(f);
+    }
+    let remote = lookup(account).ok()?;
+    let total = match remote.get_range(key, 0, Some(0)).await {
+        Ok(Some(r)) => {
+            let total = r.headers().get(reqwest::header::CONTENT_RANGE)?.to_str().ok()?.rsplit('/').next()?.parse();
+            (r.status() == reqwest::StatusCode::PARTIAL_CONTENT).then_some(total.ok()?)?
+        }
+        Ok(None) => remote.read_range(container, key, 0, Some(0), 1).await.ok()?.1?,
+        Err(_) => return None,
+    };
+    let (container, key) = (container.to_string(), key.to_string());
+    let fetch: ahead::Fetch = Arc::new(move |first, last| {
+        let (remote, container, key) = (remote.clone(), container.clone(), key.clone());
+        Box::pin(
+            async move { remote.read_range(&container, &key, first, Some(last), last - first + 1).await.map(|r| r.0) },
+        )
+    });
+    let film = Film::new(total, fetch);
+    ahead::keep(id, &film);
+    Some(film)
+}
+
+/// What a connection gets at once, and bytes a second after that (400 Mbps: more than any video needs).
+const BURST: u64 = 8 << 20;
+const PLAYER_BPS: f64 = 50e6;
+
+/// Answers the player from the film's pieces.
+async fn play(film: &Arc<Film>, sock: &mut TcpStream, req: &Req, mime: &str) -> std::io::Result<()> {
+    let start = req.range.map_or(0, |r| r.0);
+    if start >= film.total {
+        let h = format!(
+            "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+            film.total
+        );
+        return sock.write_all(h.as_bytes()).await;
+    }
+    let plan = Plan::of(req.range, 200, None, Some(film.total));
+    sock.write_all(plan.head(mime).as_bytes()).await?;
+    let (Some(last), false) = (plan.last, req.head) else { return Ok(()) };
+    let reader = film.reader(start);
+    let mut at = start;
+    let opened = std::time::Instant::now();
+    while at <= last {
+        // Given everything at once, WebKit takes 130 MB in a fifth of a second, hangs up and keeps 5 of them.
+        let due = (at - start).saturating_sub(BURST) as f64 / PLAYER_BPS;
+        if let Some(early) = std::time::Duration::from_secs_f64(due).checked_sub(opened.elapsed()) {
+            tokio::time::sleep(early).await;
+        }
+        // The head is out: on an error the player sees a short body and asks again.
+        let Ok(mut b) = reader.read(at).await else { break };
+        b.truncate((last + 1 - at) as usize);
+        sock.write_all(&b).await?;
+        at += b.len() as u64;
     }
     Ok(())
 }
@@ -259,6 +353,11 @@ mod tests {
         assert!(!same("abc", "ab"));
     }
 
+    async fn r_total(http: &reqwest::Client, url: &str) -> u64 {
+        let r = http.get(url).header("Range", "bytes=0-0").send().await.unwrap();
+        r.headers()["content-range"].to_str().unwrap().rsplit('/').next().unwrap().parse().unwrap()
+    }
+
     /// End to end against a WebDAV server: `NOEXPLORER_TEST_DAV_URL=http://127.0.0.1:8090
     /// NOEXPLORER_TEST_DAV_USER=… NOEXPLORER_TEST_DAV_PASS=… NOEXPLORER_TEST_DAV_KEY=videos/test.mov
     /// cargo test stream_webdav -- --ignored --nocapture`. Prints the URL for players to try.
@@ -267,9 +366,11 @@ mod tests {
     async fn stream_webdav() {
         use crate::config::{Profile, ProviderKind};
         let env = |k: &str| std::env::var(k).unwrap();
+        // With NOEXPLORER_TEST_DAV_BUCKET it's an S3 server instead.
+        let bucket = std::env::var("NOEXPLORER_TEST_DAV_BUCKET").ok();
         let p = Profile {
             id: "dav".into(),
-            kind: ProviderKind::Webdav,
+            kind: if bucket.is_some() { ProviderKind::S3 } else { ProviderKind::Webdav },
             endpoint: env("NOEXPLORER_TEST_DAV_URL"),
             access_key: env("NOEXPLORER_TEST_DAV_USER"),
             secret_key: env("NOEXPLORER_TEST_DAV_PASS"),
@@ -278,15 +379,44 @@ mod tests {
         let remote = Arc::new(Remote::new(&p));
         let (port, token) = start(Arc::new(move |_: &str| Ok(remote.clone()))).await.unwrap();
         let key = env("NOEXPLORER_TEST_DAV_KEY");
-        let url = format!("http://127.0.0.1:{port}/{token}/dav/Files/{key}");
+        let box_ = bucket.as_deref().unwrap_or("Files");
+        let url = format!("http://127.0.0.1:{port}/{token}/dav/{box_}/{key}");
         println!("STREAM {url}");
         let http = crate::webdav::http();
         let r = http.get(&url).header("Range", "bytes=0-1").send().await.unwrap();
         assert_eq!(r.status(), 206);
         assert_eq!(r.bytes().await.unwrap().len(), 2);
-        let bad = format!("http://127.0.0.1:{port}/wrong/dav/Files/{key}");
+        let bad = format!("http://127.0.0.1:{port}/wrong/dav/{box_}/{key}");
         assert_eq!(http.get(&bad).send().await.unwrap().status(), 403);
+        // The same file read ahead, whole and in order; its flow as JSON for a page that tests pace.ts.
+        let size = r_total(&http, &url).await;
+        let big = format!("{url}{AHEAD}{size}");
+        println!("AHEAD {big}");
         let secs: u64 = std::env::var("NOEXPLORER_TEST_STREAM_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+        if secs == 0 {
+            let mut both = vec![];
+            for (name, url) in [("one connection", &url), ("read ahead", &big)] {
+                let t = std::time::Instant::now();
+                let b = http.get(url).send().await.unwrap().bytes().await.unwrap();
+                println!("{name}: {:.0} Mbps", b.len() as f64 * 8e-6 / t.elapsed().as_secs_f64());
+                both.push(b);
+            }
+            assert!(both[0] == both[1], "the same bytes");
+        }
+        let flows = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        println!("FLOW http://127.0.0.1:{}/", flows.local_addr().unwrap().port());
+        tokio::spawn(async move {
+            loop {
+                let (sock, _) = flows.accept().await.unwrap();
+                let mut sock = BufReader::new(sock);
+                let path = read_req(&mut sock).await.map(|r| r.path).unwrap_or_default();
+                let at = path.rsplit('=').next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+                let body = serde_json::to_string(&media_flow(big.clone(), at)).unwrap();
+                let head = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n";
+                let res = format!("{head}Content-Length: {}\r\n\r\n{body}", body.len());
+                let _ = sock.into_inner().write_all(res.as_bytes()).await;
+            }
+        });
         tokio::time::sleep(std::time::Duration::from_secs(secs)).await; // time for an outside player
     }
 }

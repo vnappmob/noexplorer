@@ -353,7 +353,9 @@ async function playHere(p: Pane, pic: HTMLElement | null) {
   const e = key ? p.view.find((f) => f.key === key) : undefined;
   if (!pic || !e) return;
   try {
-    const url = p.isRemote ? await invoke<string>("media_url", { ...p.where(), key: e.key }) : localSrc(e.key);
+    const url = p.isRemote
+      ? await invoke<string>("media_url", { ...p.where(), key: e.key, size: e.size })
+      : localSrc(e.key);
     if (!pic.isConnected) return;
     const v = document.createElement("video");
     v.src = url;

@@ -289,7 +289,7 @@ async fn video_thumb(
             key.to_owned()
         } else {
             let link = app.state::<AppState>().remote(Some(account))?.link(container, key, 3600, true).await?;
-            if link.starts_with(crate::proxy::base()) { crate::stream::url(app, &link).await? } else { link }
+            if link.starts_with(crate::proxy::base()) { crate::stream::url(app, &link, None).await? } else { link }
         };
         let grab = tokio::task::spawn_blocking(move || {
             let q = if max > SIZE { POSTER_QUALITY } else { f64::from(QUALITY) / 100.0 };

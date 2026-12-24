@@ -18,6 +18,7 @@
 //! Plugins: opener, dialog, updater + process (auto-update & relaunch),
 //! single-instance. Launch at login is our own [`autostart`] module (started with `--hidden`).
 
+mod ahead;
 mod appmenu;
 mod archive;
 mod askpass;
@@ -242,6 +243,7 @@ pub fn run() {
             remote::remote_size,
             remote::presign,
             remote::media_url,
+            stream::media_flow,
             viewer::text_part,
             viewer::archive_list,
             viewer::viewer_cancel,

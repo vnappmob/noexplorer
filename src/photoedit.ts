@@ -453,8 +453,10 @@ class Editor {
       const v = e[id];
       if (Number(i.value) !== v && !(this.from && document.activeElement === i)) i.value = String(v);
       const max = Number(i.max);
-      i.style.setProperty("--a", `${Math.min(50, 50 + (v / max) * 50)}%`);
-      i.style.setProperty("--b", `${Math.max(50, 50 + (v / max) * 50)}%`);
+      // The middle of the knob, which is 14 px wide and stays inside the line.
+      const knob = (x: number) => `calc(7px + ${x} * (100% - 14px))`;
+      i.style.setProperty("--a", knob(Math.min(0.5, 0.5 + v / max / 2)));
+      i.style.setProperty("--b", knob(Math.max(0.5, 0.5 + v / max / 2)));
       i.closest(".pe-s")!.classList.toggle("set", v !== 0);
       this.q(`[data-v="${id}"]`).textContent = id === "angle" ? `${v.toFixed(1)}°` : v > 0 ? `+${v}` : String(v);
     });

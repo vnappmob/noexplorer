@@ -31,6 +31,7 @@ import { infoOn, infoRail, setInfoOn } from "./inforail";
 import { invoke } from "./ipc";
 import { mediaInfo } from "./media";
 import { askPassword } from "./pdf";
+import { Pace } from "./pace";
 import type { Pane } from "./pane";
 import { canEditPhoto } from "./photosave";
 import { pictureInfo } from "./photos";
@@ -645,14 +646,19 @@ export class Viewer {
   private async media(p: Pane, e: Item, slide: HTMLElement, k: "video" | "audio", same: () => boolean, hand?: HandOff) {
     const nxr = () =>
       !p.isRemote || p.account === SAMPLE_ID ? "" : docUrl({ ...at(p, e), size: e.size, modified: e.modified });
-    const url = p.isRemote ? await invoke<string>("media_url", { ...p.where(), key: e.key }) : localSrc(e.key);
+    const url = p.isRemote
+      ? await invoke<string>("media_url", { ...p.where(), key: e.key, size: e.size })
+      : localSrc(e.key);
     if (!slide.isConnected) return;
     const el = document.createElement(k) as HTMLVideoElement | HTMLAudioElement;
     if (el instanceof HTMLVideoElement) {
       el.poster = posterUrl(p, e) ?? "";
       el.playsInline = true;
     }
-    el.autoplay = same() && (hand?.play ?? true);
+    const play = same() && (hand?.play ?? true);
+    // A big one from a server waits until it can play through (pace.ts); the rest start at once.
+    const paced = el instanceof HTMLVideoElement && url.includes("?ahead=");
+    el.autoplay = play && !paced;
     if (hand?.at) el.currentTime = hand.at;
     el.src = url;
     const player = new Player(el);
@@ -680,6 +686,15 @@ export class Viewer {
       el.addEventListener("durationchange", line);
       slide.classList.remove("media");
       slide.replaceChildren(art, el);
+    }
+    if (paced) {
+      const pace = new Pace(
+        el as HTMLVideoElement,
+        url,
+        e.size,
+        this.host.own ? null : () => this.host.command("transfer", this.top),
+      );
+      if (play) pace.start();
     }
     this.set(slide, { player });
     let retried = false;

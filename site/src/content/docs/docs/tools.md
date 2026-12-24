@@ -81,6 +81,7 @@ Press <kbd>Space</kbd> to look at a file on either side without downloading it f
 
 - **On top**: ‹ 3 of 12 › for the previous and next file, the name (click it to rename), the tools for that kind of file, Print, a window of its own, **Info**, and **⋯** (or right-click) for everything else. **Edit** is in the corner when a file can be edited.
 - **Below**: facts about the file, how it's fitted, and zoom. <kbd>F</kbd> hides both bars, also next time; point at the top edge to see them.
+- A big video on a server (64 MB and up) is read ahead, up to 112 MB, and starts as soon as it can play through. If your connection is slower than the video, NoExplorer tells you both speeds: **Play now** plays it with stops, **Download** copies it to this computer, or wait and it starts by itself. SFTP and iPhone videos play as they arrive.
 - <kbd>←</kbd> <kbd>→</kbd>, or a two-finger swipe over a picture or video (on by default, Settings → Browsing → Gestures), go to the previous or next file.
 
 | Kind | What you get |

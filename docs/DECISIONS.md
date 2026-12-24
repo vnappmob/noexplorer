@@ -2453,3 +2453,36 @@ asked for both as regular features with settings, and for Settings to be split u
 **Consequences.** Everyone gets an Edit button on Office files. What guards their files is ADR-079, unchanged: nothing is
 written before Save, the first save asks where the old file goes, and it's always kept. Neither feature has run on real
 Windows hardware or on Linux yet.
+
+<a id="adr-090"></a>
+
+## ADR-090: Big remote videos are read ahead and wait until they can play through
+
+Accepted · 2026-12-24
+
+**Context.** A 4K video from a server stalled on a line that should carry it (maintainer, WebDAV and VersityGW at about
+300 Mbps). The player got one connection, started at the first frame, and kept as much ahead as the web view chose.
+
+**Decision.**
+- Videos and sounds of 64 MB and up on S3, Azure, WebDAV, Nextcloud and OneDrive go through the loopback stream
+  (ADR-052), S3 and Azure too instead of their presigned link. `ahead.rs` fetches 1 MB pieces with up to 6 requests at
+  once and keeps 112 MB past the reader and 48 MB behind it. A new position starts with one request and adds one per piece, so the piece the
+  player waits for has the line to itself. Pieces belong to the file, since a player drops connections as it likes; one
+  file is kept, for 20 s after the last reader.
+- A server that ignores `Range` is relayed as before: each piece would send the whole file. SFTP and iPhones too.
+- The player is given 8 MB at once, then 50 MB a second. Given everything, WebKit took 130 MB in a fifth of a second,
+  hung up, kept about 5 and came back for the rest, which had been dropped: on the maintainer's servers a 600 MB file was
+  fetched up to 1.8 times and still stalled 1 to 3 times. Readers close to each other share one window.
+- `pace.ts` compares the measured speed with size ÷ length. 1.5 times or more: plays at once. Less: waits for 1 to 5 s of
+  video. Slower than the video: waits for enough that the rest arrives meanwhile, and past 10 s it asks. After a stall it
+  waits longer. Pressing play always plays. It polls only while the video waits.
+  A stop under 0.4 s is left alone, and a player that isn't ready 1.5 s after its bytes came is made to ask again.
+- What's ahead is counted from the pieces fetched. WebKit's `buffered` is seconds late and can't be used.
+
+**Consequences.** Measured with a 24 s, 22 Mbps 4K file on simulated lines (30 ms delay): 60 Mbps per connection of 300,
+WebDAV 55 → 188 Mbps, S3 46 → 183 Mbps; one connection filling a slow line, no difference. In a macOS web view at 18 Mbps
+per connection of 100: one 8 s stall before, none now, starting after 2.3 s instead of 0.8. At 14 Mbps, less than the video
+needs, it can still stop once. With a made-up 40 Mbps, 60 s, 294 MB file after the pacing: 295 to 299 MB fetched (614 MB in
+25 s before), and on a 90 Mbps line that drops to 8 for 6 s of every 20, no stall, against 7 stalls and 30 s for one
+connection. Up to 160 MB of memory while a big video is open, and closing one early can
+waste up to 112 MB of download, which some S3 providers bill.

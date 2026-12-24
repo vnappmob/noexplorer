@@ -65,7 +65,7 @@ pub async fn presign(
 }
 
 /// A URL the webview's player streams video or audio from: the provider's presigned link, or the
-/// app's loopback stream for providers without one (stream.rs, ADR-052).
+/// app's loopback stream for providers without one (stream.rs, ADR-052) and for big files, read ahead.
 #[tauri::command]
 pub async fn media_url(
     app: tauri::AppHandle,
@@ -73,12 +73,17 @@ pub async fn media_url(
     account: Option<String>,
     bucket: String,
     key: String,
+    size: Option<u64>,
 ) -> Result<String, String> {
-    let link = state.remote(account.as_deref())?.link(&bucket, &key, 3600, true).await?;
+    let remote = state.remote(account.as_deref())?;
+    if let Some(size) = size.filter(|n| crate::stream::reads_ahead(&remote, *n)) {
+        return crate::stream::url(&app, &crate::proxy::url(remote.account(), &bucket, &key), Some(size)).await;
+    }
+    let link = remote.link(&bucket, &key, 3600, true).await?;
     if !link.starts_with(crate::proxy::base()) {
         return Ok(link);
     }
-    crate::stream::url(&app, &link).await
+    crate::stream::url(&app, &link, None).await
 }
 
 /// First `max` bytes of a file as (lossy) UTF-8, for the text preview.

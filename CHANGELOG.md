@@ -5,6 +5,17 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-24
+
+### Changed
+- Big videos on a server (64 MB and up: S3, Azure, WebDAV, Nextcloud, OneDrive) are read ahead over several
+  connections, up to 112 MB, and start once they can play through: at once on a fast line, after "Buffering…" when
+  it's close. When the connection is slower than the video, NoExplorer says so and offers Play now or Download.
+
+### Fixed
+- The knobs of the player's position and volume, of the zoom and of the picture editor's sliders reach both ends, and
+  the colored line ends under them.
+
 ## [0.6.2] - 2026-12-24
 
 ### Added

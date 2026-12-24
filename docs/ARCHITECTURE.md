@@ -123,7 +123,8 @@ means the active account (ADR-025).
 | `restore_trashed` | `pairs[[original, in Trash]]` | `{done, errors}` | trash | Undo of Move to Trash: moves each item back without replacing anything |
 | `list` | `bucket, prefix` | `Entry[]` | remote | One folder level. Folders have `dir: true` and a key ending in `/` |
 | `presign` | `bucket, key, secs, inline` | URL | remote | `secs` is clamped to 60 s–7 d. `inline` forces Content-Type/Disposition for preview |
-| `media_url` | `bucket, key` | URL | remote | Video/audio preview: the presigned link, or the loopback stream (`stream.rs`) for providers without one |
+| `media_url` | `bucket, key, size` | URL | remote | Video/audio preview: the presigned link, or the loopback stream (`stream.rs`) for providers without one and for files of 64 MB and up, read ahead (`ahead.rs`) |
+| `media_flow` | `url, at` | `{ahead, window, bps, full}` or null | stream | How reading ahead goes from the moment played (`at` 0–1), for the wait in `pace.ts` |
 | `read_text` | `bucket, key, max` | string | remote | Range GET `0..max`, decoded as lossy UTF-8 |
 | `speed_test` | `id, a, b, plan {bigMb, smallCount, smallKb, both}` | – | speedtest | Starts a speed test between two nodes (`{name, account?, bucket, prefix}`, account null = this computer); `"speedtest"` events carry progress and results; `cancel(id)` stops it |
 | `bucket_policy` | `account, bucket` | `string \| null` | remote | The bucket's policy as pretty JSON, null when it has none (experimental `bucket_policy`) |

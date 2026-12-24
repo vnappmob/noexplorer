@@ -363,6 +363,9 @@ body.mac:not(.is-full) .vf-top {
   width: 110px;
   height: 16px;
   margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: linear-gradient(var(--line2), var(--line2)) center / 100% 3px no-repeat;
 }
 .vf-range::-webkit-slider-thumb {
@@ -779,18 +782,22 @@ body:has(.vf-menurow) #popover {
   width: 16px;
   height: 16px;
 }
+/* The knob is 14 px wide and stays inside the line: its middle goes from 7 px to 7 px before the end. */
 .vf-player input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   height: 20px;
   margin: 0;
+  padding: 0; /* not a text field's: they kept the knob away from both ends */
+  border: 0;
+  border-radius: 0;
   background:
-    linear-gradient(var(--accent), var(--accent)) left center / calc(var(--p, 0) * 100%) 4px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left center / calc(7px + var(--p, 0) * (100% - 14px)) 4px no-repeat,
     linear-gradient(
         color-mix(in srgb, currentColor 30%, transparent),
         color-mix(in srgb, currentColor 30%, transparent)
       )
-      left center / calc(var(--b, 0) * 100%) 4px no-repeat,
+      left center / calc(7px + var(--b, 0) * (100% - 14px)) 4px no-repeat,
     linear-gradient(var(--line2), var(--line2)) center / 100% 4px no-repeat;
 }
 .vf-player input[type="range"]::-webkit-slider-thumb {
@@ -800,6 +807,34 @@ body:has(.vf-menurow) #popover {
   border: 0;
   border-radius: 50%;
   background: var(--accent);
+}
+/* A big video waiting for more (pace.ts), over its picture. */
+.vf-pace {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: min(360px, 86%);
+  padding: 12px 18px 14px;
+  border-radius: var(--r-lg, 12px);
+  background: rgba(16, 18, 24, 0.82);
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.vf-pace:not(.ask) {
+  pointer-events: none;
+}
+.vf-pace .vf-prog {
+  background: rgba(255, 255, 255, 0.25);
+}
+.vf-pace b {
+  display: block;
+  margin-bottom: 4px;
+}
+.vf-pace .vf-btns {
+  justify-content: center;
 }
 .vf-seek {
   flex: 1;
