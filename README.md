@@ -99,7 +99,7 @@ Nextcloud) over Wi-Fi.
 - **More windows** (⌘N), each with its own folders; drag files between them.
 - **Runs in the background**: close the window and NoExplorer stays in the menu bar / tray, showing
   transfer progress and your sync pairs there. **Auto-updates** with one click.
-- Theme, text size, account colors, keyboard for everything (⌘K palette). Under 30 MB to download on
+- Theme, text size, account colors, keyboard for everything (⌘K palette). About a 42 MB download on
   macOS.
 
 ### Experimental
