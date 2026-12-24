@@ -93,8 +93,8 @@ Next for them: real-world runs, then graduating each one out of Experimental.
   local images; presigned GETs for remote).
 - **Inspector pane**: metadata, S3 headers/tags/storage class, versions (and restoring one).
 - ✅ **Persist the size index** between launches (compact binary file, validated by folder mtimes).
-- **Drag out to other apps**: ✅ macOS (ADR-053, `dragout.rs`). Next: Windows (`IDropSource` +
-  `DoDragDrop`), Linux (GTK), file promises for Finder (download on drop).
+- **Drag out to other apps**: ✅ macOS, Linux (ADR-053, `dragout.rs`). Next: Windows (`IDropSource` +
+  `DoDragDrop`), file promises for Finder (download on drop).
 - **Pagination UX** for huge S3 prefixes: stream pages into the virtualized list
   (`remote.rs::list`).
 - **Linux live updates below a root** (fanotify where allowed, or a polling fallback), so the size
@@ -111,7 +111,7 @@ Next for them: real-world runs, then graduating each one out of Experimental.
 
 ## Known limitations (also in README)
 
-- Dragging out of the app to other apps is macOS only (ADR-053). Elsewhere, use the left pane.
+- Dragging out of the app to other apps is macOS and Linux only (ADR-053). On Windows, use the left pane.
 - Self-signed HTTPS needs the experimental option (one pinned certificate per account).
 - iPhone / iPad (experimental, ADR-054): only the media area and apps that share files, by cable; files copied into the media area don't appear in Photos. Other apps' files only from a backup (ADR-055): read-only, and not from encrypted backups yet. Android phones (MTP) aren't supported yet.
 - HEIC on Windows and Linux needs the system's decoder (ADR-084). RAR is read, never made (ADR-086).

@@ -17,7 +17,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
             presigned GET (img/video/pdf src) ◀───┐      │ aws-sdk-s3│ std/tokio fs
                                                   │      ▼           ▼
                                           S3-compatible server   Local disk
-                                          (MinIO, SeaweedFS, AWS)
+                                          (AWS, R2, self-hosted)
 ```
 
 - There is **one process and one window.** The Rust core owns every S3 call and all disk I/O.
@@ -56,7 +56,7 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `passwords.rs` | Passwords of locked archives | `unlock` tries until one fits, `ask` / `archive_password`: a job waits for the window's answer (ADR-087) |
 | `sync.rs` | Sync folders | Pairs + per-pair state (`sync-pairs.json`, `sync/<id>.json`: base, versions, ☁ files, mass-deletion pending), three-way `plan` → `one_way` → `apply_modes`, `execute` (full or scoped to changed files; Nextcloud folder ETags reuse the saved listing; renames as `find_moves`/`folder_moves`; per-file run log, failed files with retries, `verify`), versions vault (`vault/<id>/`, server `.noexplorer-versions/`), scheduler (watcher with paths, server watch via Client Push or folder ETag polling, every N min, daily times), autosave/open-file hold-back (ADR-059); tests in `sync/tests.rs` |
 | `transfer.rs` | Transfer jobs | `upload`, `download`, `open_object`: expand files, schedule `FILE_CONCURRENCY` at a time, call `Remote::upload_file` / `download_file` |
-| `dragout.rs` | Drag out to other apps | `drag_out` (native AppKit drag session with file URLs, macOS only so far), `drag_foreign` (another app's window under the pointer), `drag_out_prepare` (remote files → `$TMP/noexplorer/drag-<uuid>/`) (ADR-053) |
+| `dragout.rs` | Drag out to other apps | `drag_out` (native drag session with file URLs: AppKit on macOS, GTK on Linux), `drag_foreign` (another app's window under the pointer), `drag_out_prepare` (remote files → `$TMP/noexplorer/drag-<uuid>/`) (ADR-053) |
 | `local.rs` | Local disk (left pane) | `list_local` (+ crumbs and Places roots; tells `sizes` which private folders were opened), `local_size`, `read_local_text`, `mkdir_local`, `eject_drive`, `open_local`, `reveal`; `drives()` lists disks with their kind and space |
 | `scan.rs` | Folder-size engine | Parallel scanner (`scan`, `Totals`, `Sink`), macOS `getattrlistbulk` fast path, generic `read_dir` (ADR-022) |
 | `sizes.rs` | Live size index | `SizeIndex` (index of watched roots, focus folder, batched `"dir-sizes"` events), polite auto-scan policy, `notify` watchers, `folder_sizes` / `stop_sizes` |
@@ -173,8 +173,8 @@ means the active account (ADR-025).
 | `sync_status` | `id` | `Status` | sync | Failed files, the run log (newest first, file by file) and the last check |
 | `sync_verify` | `id` | `Check` | sync | Compares both sides in full without changing anything (checksums where the server has them); shows as a job |
 | `sync_repair` | `id, rels` | – | sync | Forgets those files' base so the next run compares them afresh, then starts it |
-| `drag_out` | `paths` | – | dragout | Starts a native drag of local files from under the pointer (macOS; errors elsewhere, or when the button is already up) |
-| `drag_foreign` | `x, y` (screen, logical) | `bool` | dragout | Whether the frontmost window under that point is another app's (macOS; `false` elsewhere): an in-app drag hands over to `drag_out` there |
+| `drag_out` | `paths` | – | dragout | Starts a native drag of local files from under the pointer (macOS, Linux; errors on Windows, or when the button is already up) |
+| `drag_foreign` | `x, y` (screen, logical) | `bool` | dragout | Whether the frontmost window under that point is another app's (macOS, Linux on X11; `false` elsewhere): an in-app drag hands over to `drag_out` there |
 | `share_local` | `paths` | — | dragout | Share…: the system share sheet for local paths at the pointer (macOS; elsewhere an error). Remote items go through `drag_out_prepare` first |
 | `drag_out_prepare` | `bucket, keys` | `string[]` | dragout | Downloads remote files to `$TMP/noexplorer/drag-<uuid>/` for `drag_out`; returns their paths |
 | `cancel` | `id` | – | jobs | Sets the job's cancel flag. In-flight multipart uploads are aborted |
@@ -240,7 +240,7 @@ means the active account (ADR-025).
 | `archive_list` | `account, container, key, token?` | `Listing` | viewer | What's inside an archive, nothing extracted; one on a server is downloaded to the temp folder first |
 | `viewer_cancel` | `token` | – | viewer | Stops a load the viewer started |
 | `print_window` | – | – | windows | The system's print dialog for the calling window's page (`WebviewWindow::print`; `window.print()` does nothing in WKWebView). officeui.ts fills `#ox-print` first |
-| `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows) |
+| `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows); `null` on Wayland, which hides positions |
 | `xdrag` | `to, ev {phase, x, y, payload}` | – | windows | Relays a drag to window `to` as an `"xdrag"` event (`over` / `leave` / `drop`, or `tab`: a torn-off tab or view moving into that window, `tearoff.ts`) |
 
 ## Events

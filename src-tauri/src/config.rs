@@ -116,14 +116,15 @@ pub struct General {
     /// Disk room for grid thumbnails, in MB (thumbs.rs; the least recently used go first).
     pub thumb_cache_mb: u64,
     /// Two-finger swipe in a pane: right goes up a level (Back), left goes back down (Forward).
-    /// Off by default: a sideways scroll that turns into navigation surprises people.
-    pub swipe_folders: bool,
-    /// Two-finger swipe over a picture or video: previous / next file. On by default on macOS, where
-    /// people know it from Photos and Preview (design X3).
-    pub swipe_viewer: bool,
-    /// Its name up to 0.5.19, when it was off by default: only a stored "on" was somebody's choice.
+    /// On by default since 0.6.2. Up to 0.6.1 it was `swipe_folders`, off by default: that name is no
+    /// longer read, since a stored "off" was the default and not a choice.
+    pub swipe_panes: bool,
+    /// Two-finger swipe over a picture or video: previous / next file. On by default.
+    pub swipe_media: bool,
+    /// `swipe_media`'s name up to 0.6.1, when only macOS had it on by default: a stored "off" was
+    /// somebody's choice there and nowhere else.
     #[serde(skip_serializing)]
-    pub swipe_files: Option<bool>,
+    pub swipe_viewer: Option<bool>,
     /// macOS: the Dock icon stays (with its dot and its menu) while every window is hidden to the
     /// tray. Off: hidden to the tray, the app is menu-bar-only (no Dock icon, no app switcher entry).
     pub keep_in_dock: bool,
@@ -193,9 +194,9 @@ impl Default for General {
             open_in_app: OpenInApp::default(),
             open_with: Default::default(),
             thumb_cache_mb: crate::thumbs::DEFAULT_CACHE_MB,
-            swipe_folders: false,
-            swipe_viewer: cfg!(target_os = "macos"),
-            swipe_files: None,
+            swipe_panes: true,
+            swipe_media: true,
+            swipe_viewer: None,
             keep_in_dock: true,
             jump_menu: JumpMenu::default(),
             move_originals: "trash".into(),
@@ -294,7 +295,9 @@ pub fn parse_settings(bytes: &[u8]) -> Option<Settings> {
     if v.get("profiles").is_some() {
         let mut s: Settings = serde_json::from_value(v).ok()?;
         let g = &mut s.general;
-        g.swipe_viewer |= g.swipe_files.take() == Some(true);
+        if g.swipe_viewer.take() == Some(false) && cfg!(target_os = "macos") {
+            g.swipe_media = false;
+        }
         return Some(s);
     }
     // v1 → v2 migration.
@@ -560,13 +563,16 @@ mod tests {
     }
 
     #[test]
-    fn swiping_between_files_keeps_a_choice_and_ignores_the_old_default() {
+    fn swipes_are_on_unless_somebody_turned_them_off() {
         let read = |g: &str| {
-            parse_settings(format!(r#"{{"profiles":[],"general":{{{g}}}}}"#).as_bytes()).unwrap().general.swipe_viewer
+            let s = parse_settings(format!(r#"{{"profiles":[],"general":{{{g}}}}}"#).as_bytes()).unwrap();
+            (s.general.swipe_panes, s.general.swipe_media)
         };
-        assert!(read(r#""swipe_files":true"#));
-        assert_eq!(read(r#""swipe_files":false"#), cfg!(target_os = "macos"));
-        assert!(!read(r#""swipe_viewer":false"#));
+        assert_eq!(read(""), (true, true));
+        // Up to 0.6.1: "off" was the default, except for pictures on macOS.
+        assert_eq!(read(r#""swipe_folders":false,"swipe_viewer":false"#), (true, cfg!(not(target_os = "macos"))));
+        assert_eq!(read(r#""swipe_folders":true,"swipe_viewer":true"#), (true, true));
+        assert_eq!(read(r#""swipe_panes":false,"swipe_media":false"#), (false, false));
     }
 
     /// Settings saved before audio, text, archives and Office had a switch: those are on, the rest is kept.

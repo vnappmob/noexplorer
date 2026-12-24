@@ -9,8 +9,8 @@
 //! the rest of `temp_root`): browsers only accept files that already exist; file promises (download
 //! on drop) are understood by Finder and Mail only. These are copies, so ADR-006 isn't touched.
 //!
-//! macOS only for now: our own few lines of AppKit instead of a crate. Windows (COM `IDropSource` +
-//! `DoDragDrop`) and Linux (GTK) come once they can be tried on real machines.
+//! macOS (AppKit) and Linux (GTK 3, on X11 and Wayland): our own few lines instead of a crate. Windows
+//! (COM `IDropSource` + `DoDragDrop`) comes once it can be tried on a real machine.
 
 use futures::{StreamExt, stream};
 use tauri::State;
@@ -30,16 +30,34 @@ pub fn drag_foreign(x: f64, y: f64) -> bool {
     foreign_at(x, y)
 }
 
-/// See [`drag_foreign`]. False where it can't be known (other systems, off the main thread).
+/// See [`drag_foreign`]. False where it can't be known (Windows, Wayland, off the main thread).
 pub fn foreign_at(x: f64, y: f64) -> bool {
     #[cfg(target_os = "macos")]
     {
         mac::foreign_at(x, y)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (x, y); // asked during a drag: GDK looks under the pointer itself
+        linux::foreign_under_pointer()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (x, y);
         false
+    }
+}
+
+/// Can this system say where windows are on the screen? Wayland doesn't tell apps, so there a drag to
+/// another NoExplorer window goes through the system like one to any other app.
+pub fn positions_known() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        !linux::wayland()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        true
     }
 }
 
@@ -50,14 +68,18 @@ pub async fn drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Resul
     if paths.is_empty() {
         return Err("Nothing to drag".into());
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let n = paths.len();
-        // AppKit wants the main thread; `with_webview` runs there.
+        // AppKit and GTK want the main thread; `with_webview` runs there.
         window
             .with_webview(move |wv| {
-                let _ = tx.send(mac::start(wv.ns_window(), &paths));
+                #[cfg(target_os = "macos")]
+                let r = mac::start(wv.ns_window(), &paths);
+                #[cfg(target_os = "linux")]
+                let r = linux::start(&wv.inner(), &paths);
+                let _ = tx.send(r);
             })
             .map_err(|e| e.to_string())?;
         let r = rx.await.map_err(|_| "The drag didn't start".to_string())?;
@@ -65,7 +87,7 @@ pub async fn drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Resul
         crate::diag::log("drag-out", &format!("start {n} item(s): {}", r.as_ref().err().map_or("ok", |e| e)));
         r
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (window, paths);
         Err("Dragging files out isn't available on this system yet".into())
@@ -128,7 +150,7 @@ pub async fn drag_out_prepare(
 }
 
 /// Share… on this computer's files: the system share sheet (AirDrop, Mail, Messages…) under the
-/// pointer. macOS only for now, like dragging out.
+/// pointer. macOS only for now.
 #[tauri::command]
 pub async fn share_local(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(), String> {
     let paths: Vec<String> = paths
@@ -152,6 +174,136 @@ pub async fn share_local(window: tauri::WebviewWindow, paths: Vec<String>) -> Re
     {
         let _ = window;
         Err("Sharing files from this computer is only on macOS for now".into())
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::cell::RefCell;
+    use std::path::Path;
+
+    use gtk::prelude::*;
+    use gtk::{gdk, gio, glib};
+
+    thread_local! {
+        /// The running drag. One that never ended (a compositor may ignore a late start without a word)
+        /// is cancelled by the next, so it can't block dragging until the app restarts.
+        static DRAG: RefCell<Option<gdk::DragContext>> = const { RefCell::new(None) };
+    }
+
+    pub fn wayland() -> bool {
+        gdk::Display::default().is_some_and(|d| d.backend().is_wayland())
+    }
+
+    fn pointer() -> Option<gdk::Device> {
+        gdk::Display::default()?.default_seat()?.pointer()
+    }
+
+    /// GDK knows only this app's windows: none under the pointer means another app's (or the desktop).
+    /// Wayland never says what covers us, so there it's always false: the drag has to cross an edge.
+    pub fn foreign_under_pointer() -> bool {
+        !wayland() && pointer().is_some_and(|p| p.window_at_position().0.is_none())
+    }
+
+    pub fn start(webview: &impl IsA<gtk::Widget>, paths: &[String]) -> Result<(), String> {
+        let webview = webview.upcast_ref::<gtk::Widget>();
+        // The drag belongs to the window, not the webview: WebKit answers its own widget's drag signals.
+        let source = webview.toplevel().ok_or("No window")?;
+        let gdk_window = source.window().ok_or("No window")?;
+        let pointer = pointer().ok_or("No pointer")?;
+        // A drag that starts after the button came up would hang on the pointer with nothing held.
+        if !gdk_window.device_position(&pointer).3.contains(gdk::ModifierType::BUTTON1_MASK) {
+            return Err("The mouse button was released".into());
+        }
+        // Remote items' temp copies can be gone: an earlier drag's drop may have moved them.
+        if paths.iter().any(|p| !Path::new(p).exists()) {
+            return Err("These files are no longer there: drag them again".into());
+        }
+        let uris = paths
+            .iter()
+            .map(|p| glib::filename_to_uri(p, None).map(|u| u.to_string()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+
+        if let Some(old) = DRAG.with(|d| d.borrow_mut().take()) {
+            old.drag_cancel();
+        }
+        // Copy only, like on macOS: the other app must never move the user's files away.
+        let targets = gtk::TargetList::new(&[gtk::TargetEntry::new("text/uri-list", gtk::TargetFlags::empty(), 0)]);
+        let ctx = source
+            .drag_begin_with_coordinates(&targets, gdk::DragAction::COPY, 1, None, -1, -1)
+            .ok_or("Couldn't start the drag")?;
+        DRAG.with(|d| *d.borrow_mut() = Some(ctx.clone()));
+        set_icon(&ctx, paths);
+
+        // Both handlers answer this drag only, and go away with it.
+        let this = ctx.clone();
+        let data = source.connect_drag_data_get(move |_, c, sel, _, _| {
+            if *c == this {
+                sel.set_uris(&uris.iter().map(String::as_str).collect::<Vec<_>>());
+            }
+        });
+        let this = ctx.clone();
+        let ids = std::rc::Rc::new(RefCell::new(vec![data]));
+        let mine = ids.clone();
+        let end = source.connect_drag_end(move |w, c| {
+            if *c != this {
+                return;
+            }
+            crate::diag::log("drag-out", &format!("ended, operation {:?}", c.selected_action()));
+            DRAG.with(|d| {
+                let mut d = d.borrow_mut();
+                if d.as_ref() == Some(c) {
+                    *d = None;
+                }
+            });
+            for id in mine.borrow_mut().drain(..) {
+                w.disconnect(id);
+            }
+        });
+        ids.borrow_mut().push(end);
+        release(webview, &pointer);
+        Ok(())
+    }
+
+    /// Under the pointer: the file type's icon, a folder, or a plain page for several.
+    fn set_icon(ctx: &gdk::DragContext, paths: &[String]) {
+        const OFF: i32 = -8;
+        match paths {
+            [one] if Path::new(one).is_dir() => ctx.drag_set_icon_name("folder", OFF, OFF),
+            [one] => {
+                let (kind, _) = gio::content_type_guess(Some(one.as_str()), &[]);
+                ctx.drag_set_icon_gicon(&gio::content_type_get_icon(&kind), OFF, OFF);
+            }
+            _ => ctx.drag_set_icon_name("text-x-generic", OFF, OFF),
+        }
+    }
+
+    /// The drag takes the pointer, so WebKit never hears the button come up and would go on as if it
+    /// were held (selecting text, stuck hover). Tell it.
+    fn release(webview: &gtk::Widget, pointer: &gdk::Device) {
+        let Some(win) = webview.window() else { return };
+        let (_, x, y, _) = win.device_position(pointer);
+        let (_, rx, ry) = win.origin();
+        let mut ev = gdk::Event::new(gdk::EventType::ButtonRelease);
+        ev.set_device(Some(pointer));
+        // SAFETY: a ButtonRelease event is a GdkEventButton. It owns a reference to its window, which
+        // `to_glib_full` gives it and freeing the event drops.
+        unsafe {
+            use glib::translate::{IntoGlib, ToGlibPtr, ToGlibPtrMut};
+            let raw: *mut gdk::ffi::GdkEvent = ev.to_glib_none_mut().0;
+            let b = &mut (*raw).button;
+            b.window = win.to_glib_full();
+            b.send_event = 1;
+            b.time = gdk::ffi::GDK_CURRENT_TIME as u32;
+            b.x = x.into();
+            b.y = y.into();
+            b.x_root = (rx + x).into();
+            b.y_root = (ry + y).into();
+            b.button = 1;
+            b.state = gdk::ModifierType::BUTTON1_MASK.into_glib();
+        }
+        webview.event(&ev);
     }
 }
 

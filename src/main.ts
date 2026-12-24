@@ -235,11 +235,11 @@ function bindPane(p: Pane) {
   p.q(".back").title = keys(`Up a level, as you left it (${upKey} or ⌘[)`);
   bindStar(p);
   bindBack(p);
-  // Swipe right: up a level; left: back down where Back came from (General → Gestures). Never over the
+  // Swipe right: up a level; left: back down where Back came from (Browsing → Gestures). Never over the
   // folder tree. In the gallery a swipe never changes folders (design ref K12, 2026-12-12): over the big
   // picture it shows the previous / next one, over the strip it only scrolls the strip.
   const folders: SwipeOpts = {
-    on: () => app.settings.general.swipe_folders && !p.isGallery,
+    on: () => app.settings.general.swipe_panes && !p.isGallery,
     can: (d) => (d < 0 ? canBack(p) : canForward(p)),
     go: (d) => (d < 0 ? back(p) : forward(p)),
   };
@@ -283,12 +283,12 @@ function bindPane(p: Pane) {
 function bindPreview() {
   setupPreview();
   bindZoom();
-  // A sideways swipe slides through the files with the fingers, as in the gallery (General →
+  // A sideways swipe slides through the files with the fingers, as in the gallery (Browsing →
   // Gestures; track.ts); a mouse drag does too. A zoomed picture pans instead, and text, documents and
   // pictures being edited keep the fingers to themselves.
   const free = () => !zoomed() && !inOffice() && !editingPhoto() && !viewer().content.text && !viewer().content.zip;
   bindSwipe($("pv-stage"), {
-    on: () => app.settings.general.swipe_viewer && free(),
+    on: () => app.settings.general.swipe_media && free(),
     can: canStep,
     go: previewStep,
     follow: {

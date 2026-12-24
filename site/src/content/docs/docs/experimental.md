@@ -24,7 +24,7 @@ Decide who can read an S3 bucket's files **without a key**. Open it from the buc
 
 Nobody can list a public bucket's files unless a custom policy allows it. **Copy public link** in the right-click menu copies a file's plain address, the one that opens once the file is public; unlike **Share link…**, it never expires.
 
-Your access key needs permission to read and change bucket policies. Works with AWS S3, MinIO, Wasabi, DigitalOcean Spaces, Ceph, SeaweedFS and other servers that support S3 bucket policies. On AWS, **Block Public Access** (on by default for new buckets) refuses public policies: turn it off for the bucket in the AWS console first. Cloudflare R2, Google Cloud Storage and Oracle Cloud manage public access in their own consoles instead.
+Your access key needs permission to read and change bucket policies. Works with AWS S3, Wasabi, DigitalOcean Spaces, SeaweedFS, Ceph, MinIO and other servers that support S3 bucket policies. On AWS, **Block Public Access** (on by default for new buckets) refuses public policies: turn it off for the bucket in the AWS console first. Cloudflare R2, Google Cloud Storage and Oracle Cloud manage public access in their own consoles instead.
 
 ## iPhone and iPad
 

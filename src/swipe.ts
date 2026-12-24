@@ -1,7 +1,7 @@
 // Two-finger swipes on a trackpad (the gallery's mouse drag is gallery.ts `bindDrag`): the sideways wheel events a swipe sends, turned into one step
 // back or forward, with a round arrow at that edge that fills as you swipe (as browsers show it).
 // Used by the panes (up a level / back down), the gallery's big picture and the preview (previous / next
-// file), each behind its own setting (General → Gestures, off by default). Never over a folder tree, nor
+// file), each behind its own setting (Browsing → Gestures, on by default). Never over a folder tree, nor
 // over the gallery's strip, which scrolls sideways itself, and never folders in the gallery (K12).
 //
 // One listener on the window, and the zone is picked by where the pointer is, not by the event's
@@ -9,8 +9,8 @@
 // sending the next swipe to the removed element until the pointer moved. The zone is the innermost
 // one that holds the topmost element there (the preview covers the panes). One step per swipe: the
 // fingers' later movement and the momentum after them are ignored. A new swipe is told apart by a pause in
-// the events (touching the pad stops the momentum) or by deltas growing again after the momentum
-// had nearly died out. Something under the pointer that scrolls sideways itself (a wide table, a
+// the events (touching the pad stops the momentum; on Linux a longer one, `REST`) or, except on Linux, by
+// deltas growing again after the momentum had nearly died out. Something under the pointer that scrolls sideways itself (a wide table, a
 // text line) takes the scroll first.
 //
 // A zone with `follow` (the gallery's big picture, K13) moves with the fingers instead of showing the
@@ -63,6 +63,11 @@ const STEP = 150;
 const QUIET = 160;
 /** A gap this long between events, after a step, means new fingers on the pad. */
 const PAUSE = 60;
+/** On Linux only a real rest counts as new fingers: scrolling comes in uneven notches there, with empty
+ *  events between them and momentum thinning out into single ones (a virtual machine passes the host's on),
+ *  so neither a short gap nor growing deltas mean anything. One swipe went up several folders (2026-12-24). */
+const LINUX = /Linux/.test(navigator.userAgent);
+const REST = LINUX ? 300 : PAUSE;
 /** After a step, deltas at or below this mean the momentum is nearly over… */
 const FADED = 2;
 /** …and growing back to this means a new swipe. */
@@ -79,6 +84,9 @@ let done = false;
 let low = Infinity;
 let quiet = 0;
 let lastAt = 0;
+/** When the last wheel event was made (its own time stamp): a page busy with the new folder's listing
+ *  handles events late, and by the clock that delay looked like a pause. */
+let lastStamp = 0;
 let arrow: HTMLElement | null = null;
 /** The current swipe moves its zone's content (`follow`). */
 let following = false;
@@ -228,8 +236,15 @@ function zoneAt(x: number, y: number) {
   return null;
 }
 
-function reset() {
+/** No events for a while: the swipe is over. One that stepped stays spent until the next event's time
+ *  stamp shows a real pause; after a busy spell this timer runs before the events that waited. */
+function rest() {
   if (zone && !done && following) settle();
+  if (done) return draw(0, 1);
+  reset();
+}
+
+function reset() {
   following = false;
   trail = [];
   peak = 0;
@@ -243,10 +258,13 @@ function reset() {
 function onWheel(ev: WheelEvent) {
   if (ev.ctrlKey) return; // a pinch
   clearTimeout(quiet);
-  quiet = window.setTimeout(reset, QUIET);
+  quiet = window.setTimeout(rest, QUIET);
   const now = performance.now();
   const gap = now - lastAt;
   lastAt = now;
+  // How long the fingers really paused; by the clock only if the stamps stand still.
+  const pause = ev.timeStamp > lastStamp ? ev.timeStamp - lastStamp : gap;
+  lastStamp = ev.timeStamp;
   const dx = ev.deltaMode === 1 ? ev.deltaX * 16 : ev.deltaX;
   const ax = Math.abs(dx);
   // The stepped swipe's momentum (see `touches`). A long rest frees it too: a mouse's sideways wheel
@@ -255,7 +273,8 @@ function onWheel(ev: WheelEvent) {
   spent = -1;
   if (done) {
     // The last crumbs of a following swipe's momentum come far apart; they never catch the sliding picture.
-    if ((gap > PAUSE && !(following && ax <= FADED)) || (low <= FADED && ax >= AGAIN)) reset();
+    const rested = pause > Math.max(REST, QUIET) || (pause > REST && !(following && ax <= FADED));
+    if (rested || (!LINUX && low <= FADED && ax >= AGAIN)) reset();
     else {
       low = Math.min(low, ax);
       return;
@@ -289,7 +308,7 @@ function onWheel(ev: WheelEvent) {
       return;
     }
     clearTimeout(quiet);
-    quiet = window.setTimeout(reset, far ? QUIET : QUIET_FOLLOW);
+    quiet = window.setTimeout(rest, far ? QUIET : QUIET_FOLLOW);
     return;
   }
   if (!zone.o.can(d)) return draw(0, d);

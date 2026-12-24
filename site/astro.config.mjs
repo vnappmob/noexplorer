@@ -11,7 +11,7 @@ export default defineConfig({
     starlight({
       title: "NoExplorer",
       description:
-        "Docs for NoExplorer, the free file explorer for your computer and your cloud: S3, MinIO, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud and Azure, with folder sync.",
+        "Docs for NoExplorer, the free file explorer for your computer and your cloud: S3, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud and Azure, with folder sync.",
       logo: { src: "./src/assets/icon.svg", alt: "NoExplorer" },
       favicon: "/favicon.png",
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/vnappmob/noexplorer" }],

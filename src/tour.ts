@@ -389,7 +389,7 @@ function finish(skipped: boolean) {
     card(
       `<div class="hero"><span class="ic">${icon(skipped ? "cloud" : "check")}</span><div><h3>${skipped ? "Connect your storage" : "That's the tour"}</h3>` +
         `<small>${skipped ? "Or just use NoExplorer for this computer." : "The sample storage is gone. Connect your own, or just use NoExplorer for this computer."}</small></div></div>` +
-        `<div class="tr-kinds">${["MinIO", "AWS S3", "Cloudflare R2", "Backblaze B2", "Nextcloud", "OneDrive", "SFTP", "Azure", "Google Cloud"].map((k) => `<span>${k}</span>`).join("")}</div>` +
+        `<div class="tr-kinds">${["AWS S3", "Cloudflare R2", "Backblaze B2", "Self-hosted S3", "Nextcloud", "OneDrive", "SFTP", "Azure", "Google Cloud"].map((k) => `<span>${k}</span>`).join("")}</div>` +
         `<div class="tr-acts"><span class="tr-q">${icon("search")}<span>${keys("⌘K")} → <b>Take the tour</b> shows it again</span></span><span class="sp"></span>` +
         `<button class="tr-next ghost" data-a="explorer">Not now</button><button class="tr-big" data-a="add">${icon("plus")}Add account…</button></div>`,
     );

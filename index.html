@@ -357,7 +357,7 @@
                     title="Account color: on its tab and in the account menu"
                   ></span>
                   <select id="acct-provider" class="vh" aria-label="Provider" tabindex="-1">
-                    <option value="custom">MinIO / SeaweedFS / self-hosted</option>
+                    <option value="custom">Self-hosted S3</option>
                     <option value="aws">Amazon S3</option>
                     <option value="r2">Cloudflare R2</option>
                     <option value="b2">Backblaze B2</option>
@@ -452,7 +452,7 @@
                     <label class="set-row plain"
                       ><span
                         ><b>Path-style requests</b
-                        ><small>Recommended for MinIO and other self-hosted servers</small></span
+                        ><small>Recommended for self-hosted servers</small></span
                       ><input type="checkbox" class="switch" name="path_style" checked
                     /></label>
                   </details>
@@ -565,7 +565,7 @@
                     >Swipe right with two fingers in a pane to go up a level, left to go back into the folder you came
                     from.</small
                   ></span
-                ><input type="checkbox" class="switch" name="swipe_folders"
+                ><input type="checkbox" class="switch" name="swipe_panes"
               /></label>
               <label class="set-row"
                 ><span
@@ -574,7 +574,7 @@
                     >With two fingers, while one is open. Documents and text scroll instead. Pinch to zoom a picture
                     either way.</small
                   ></span
-                ><input type="checkbox" class="switch" name="swipe_viewer"
+                ><input type="checkbox" class="switch" name="swipe_media"
               /></label>
             </div>
             <h4 class="set-h">Thumbnails</h4>
@@ -587,6 +587,7 @@
                     full, the ones you haven't looked at for the longest go first.</small
                   ><small id="thumb-cache-used"></small></span
                 ><select name="thumb_cache" aria-label="Thumbnail cache size">
+                  <option value="128">128 MB</option>
                   <option value="256">256 MB</option>
                   <option value="512">512 MB</option>
                   <option value="1024">1 GB</option>
@@ -846,7 +847,7 @@
             </dd>
             <dt>Thanks</dt>
             <dd>
-              Everyone running MinIO, SeaweedFS and other self-hosted storage, and the open-source projects above.
+              Everyone running their own storage, and the open-source projects above.
               Third-party licenses are listed in the
               <a data-url="https://github.com/vnappmob/noexplorer/blob/main/THIRD-PARTY-LICENSES.md">repository</a>.
             </dd>

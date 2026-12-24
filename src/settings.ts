@@ -740,8 +740,8 @@ async function syncGeneralControls() {
   box("edit_office").checked = g.edit_office !== false;
   box("csv_as_sheet").checked = g.csv_as_sheet !== false;
   drawOpenTypes();
-  box("swipe_folders").checked = g.swipe_folders;
-  box("swipe_viewer").checked = g.swipe_viewer;
+  box("swipe_panes").checked = g.swipe_panes;
+  box("swipe_media").checked = g.swipe_media;
   box("keep_in_dock").checked = g.keep_in_dock;
   box("move_originals").value = g.move_originals === "keep" ? "keep" : "trash";
   // Windows calls it the Recycle Bin.
@@ -775,8 +775,8 @@ async function onGeneralChange(ev: Event) {
       speed_limit_kbps: Math.max(0, Math.floor(Number(box("speed_limit").value) || 0)),
       open_in_app: Object.fromEntries(OPEN_KINDS.map((k) => [k, box(`open_${k}`).checked])) as unknown as OpenInApp,
       thumb_cache_mb: Number(box("thumb_cache").value) || 512,
-      swipe_folders: box("swipe_folders").checked,
-      swipe_viewer: box("swipe_viewer").checked,
+      swipe_panes: box("swipe_panes").checked,
+      swipe_media: box("swipe_media").checked,
       keep_in_dock: box("keep_in_dock").checked,
       move_originals: box("move_originals").value === "keep" ? "keep" : "trash",
       edit_office: box("edit_office").checked,
@@ -790,6 +790,7 @@ async function onGeneralChange(ev: Event) {
     box("jump_folders").disabled = !general.jump_menu.windows;
     app.settings = await invoke<Settings>("save_general", { general });
     if (name === "auto_sizes") general.auto_sizes ? requestSizes() : stopSizes();
+    if (name === "thumb_cache") void drawThumbCache(); // a smaller one is emptied down to its size
     if (name === "remote_sizes") {
       drawRemoteSizesCost();
       if (general.remote_sizes) remotes.forEach((v) => v.bucket && remoteListed(v));

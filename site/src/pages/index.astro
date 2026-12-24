@@ -42,8 +42,8 @@ const shots = [
     id: "split",
     tab: "Three clouds",
     title: "Up to three accounts at once",
-    text: "Split the remote side into Nextcloud, MinIO and AWS, each with its own color. Drag between them to copy cloud to cloud.",
-    alt: "The remote side split into three accounts: Nextcloud, MinIO and Amazon S3",
+    text: "Split the remote side into Nextcloud, your own S3 server and AWS, each with its own color. Drag between them to copy cloud to cloud.",
+    alt: "The remote side split into three accounts: Nextcloud, a self-hosted S3 server and Amazon S3",
   },
   {
     id: "sync",
@@ -87,7 +87,7 @@ const faq: [string, string][] = [
   ],
   [
     "Which cloud storage does it work with?",
-    "Amazon S3 and every S3-compatible service (MinIO, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, Oracle Cloud, SeaweedFS, Ceph), Google Cloud Storage, Azure Blob Storage, Nextcloud and ownCloud, any WebDAV server or NAS, Microsoft OneDrive and SFTP.",
+    "Amazon S3 and every S3-compatible service (Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, Oracle Cloud, or your own server with VersityGW, SeaweedFS, Garage, Ceph or MinIO), Google Cloud Storage, Azure Blob Storage, Nextcloud and ownCloud, any WebDAV server or NAS, Microsoft OneDrive and SFTP.",
   ],
   [
     "Can it sync a folder with S3, Nextcloud or another server?",
@@ -132,7 +132,7 @@ const ld = {
         "Viewer for pictures, video, audio, PDF, text, Markdown, code and zip, 7z, rar and tar archives",
         "Edit pictures, text and Markdown files; print",
         "Search, rename, move, duplicate with undo, zip and unzip",
-        "Remote file browser for S3, MinIO, R2, B2, Wasabi, Google Cloud Storage, Azure Blob, Nextcloud, WebDAV, OneDrive and SFTP",
+        "Remote file browser for S3, R2, B2, Wasabi, Google Cloud Storage, Azure Blob, Nextcloud, WebDAV, OneDrive and SFTP",
         "Drag and drop uploads and downloads, multipart and resumable, cloud to cloud copies",
         "Two-way and one-way folder sync with 30-day versions",
       ],
@@ -172,7 +172,7 @@ const ld = {
     <meta name="twitter:description" content={description} />
     <meta
       name="keywords"
-      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer alternative, dual-pane file manager, file viewer, PDF viewer, Markdown editor, RAR extractor, HEIC viewer, tabs, folder size, disk usage, S3 client, S3 browser, MinIO client, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
+      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer alternative, dual-pane file manager, file viewer, PDF viewer, Markdown editor, RAR extractor, HEIC viewer, tabs, folder size, disk usage, S3 client, S3 browser, self-hosted S3, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
     />
     <link rel="alternate" type="application/atom+xml" title="NoExplorer releases" href="https://github.com/vnappmob/noexplorer/releases.atom" />
     <link rel="preload" as="image" href="/shots/main.jpg" media="(prefers-color-scheme: light)" />
@@ -276,7 +276,7 @@ const ld = {
         </p>
         <ul class="features">
           <li>
-            <a href="/docs/#4-the-window"><i aria-hidden="true">🗂️</i><b>Tabs &amp; windows</b><span>A tab per folder you work in, as many windows as you like; drag files between them.</span></a>
+            <a href="/docs/#4-the-window"><i aria-hidden="true">🗂️</i><b>Tabs &amp; windows</b><span>A tab per folder you work in, as many windows as you like. Drag files between them, or out to other apps (macOS, Linux).</span></a>
           </li>
           <li>
             <a href="/docs/tools/#folder-sizes"><i aria-hidden="true">📏</i><b>Live folder sizes</b><span>Every folder's size, scanned faster than ncdu and kept up to date as files change.</span></a>
@@ -399,7 +399,7 @@ const ld = {
         </div>
         <ul class="works" aria-label="Works with">
           <li><span aria-hidden="true">🪣</span>Amazon S3</li>
-          <li><span aria-hidden="true">🗄️</span>MinIO &amp; self-hosted</li>
+          <li><span aria-hidden="true">🗄️</span>Self-hosted S3</li>
           <li><span aria-hidden="true">🟠</span>Cloudflare R2</li>
           <li><span aria-hidden="true">🔥</span>Backblaze B2</li>
           <li><span aria-hidden="true">🟢</span>Wasabi</li>

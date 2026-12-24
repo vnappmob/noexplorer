@@ -43,8 +43,8 @@ export const PRESETS: Record<ProviderId, Preset> = {
   custom: {
     kind: "s3",
     label: "S3-compatible",
-    hint: "MinIO, SeaweedFS, Garage, Ceph… Keep path-style on.",
-    endpointPlaceholder: "https://minio.example.com or http://192.168.1.10:9000",
+    hint: "VersityGW, SeaweedFS, Garage, Ceph, MinIO… Keep path-style on.",
+    endpointPlaceholder: "https://s3.example.com or http://192.168.1.10:7070",
     endpointRequired: true,
     regionPlaceholder: "us-east-1",
     region: "us-east-1",
@@ -210,7 +210,7 @@ export function guessProvider(p: Pick<Profile, "endpoint"> & { kind?: ProviderKi
   return "custom";
 }
 
-/** One-line summary for account lists: "AWS S3 · ap-southeast-1", "minio.example.com". */
+/** One-line summary for account lists: "AWS S3 · ap-southeast-1", "s3.example.com". */
 export function describeAccount(p: Profile) {
   const id = guessProvider(p);
   if (id === "onedrive") return p.access_key ? `OneDrive · ${p.access_key}` : "OneDrive";
@@ -238,7 +238,7 @@ export const canMakeContainers = (p: Pick<Profile, "kind"> | null | undefined) =
  * line, and its group. Plain monograms, not logos: the names are the vendors' trademarks. */
 export const LOOK: Record<ProviderId, { mono: string; hue: number; blurb: string; name: string }> = {
   aws: { mono: "S3", hue: 30, name: "Amazon S3", blurb: "Any region, detected per bucket" },
-  custom: { mono: "S3", hue: 350, name: "MinIO & self-hosted", blurb: "MinIO, SeaweedFS, Garage, Ceph…" },
+  custom: { mono: "S3", hue: 350, name: "Self-hosted S3", blurb: "VersityGW, SeaweedFS, Garage, MinIO…" },
   r2: { mono: "R2", hue: 22, name: "Cloudflare R2", blurb: "S3 API token" },
   b2: { mono: "B2", hue: 2, name: "Backblaze B2", blurb: "Application key" },
   wasabi: { mono: "W", hue: 140, name: "Wasabi", blurb: "Access key" },

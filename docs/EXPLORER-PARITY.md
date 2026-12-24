@@ -52,7 +52,7 @@ HTML5 DnD (ADR-003) · **[E]** `esc()` before `innerHTML` · **[N]** no system n
 | Spring-loaded folders (hover opens) | ✅ | ✅ | ◐ only over "…" crumbs, collapsed tabs, local tabs, tree rows (600 ms, `src/dnd.ts:84-113`); not over folder rows in the list or grid | ◐ same |
 | Drop on sidebar / tabs / breadcrumbs | ✅ | ✅ | ✅ tree rows, tabs, crumbs, "…" menu (`src/dnd.ts:37-69`) | ✅ |
 | Drag in from Finder/Explorer | ✅ | ✅ | ◐ **moves** them (Finder copies across disks; a USB stick or another disk fails) (`src/dnd.ts:523-553`) | ✅ uploads, but first navigates the left pane to the files' folder (`src/dnd.ts:494`) |
-| Drag out to Finder/Explorer/other apps | ✅ | ✅ | ◐ macOS only (`src/dnd.ts:153`, ADR-053) | ◐ macOS only, ≤ 200 MB, downloaded to temp first (`src/dnd.ts:156`) |
+| Drag out to Finder/Explorer/other apps | ✅ | ✅ | ◐ macOS, Linux (`src/dnd.ts`, ADR-053) | ◐ macOS, Linux, ≤ 200 MB, downloaded to temp first (`src/dnd.ts:156`) |
 | Between two local folders (two tabs / windows) | ✅ | ✅ | ◐ via tabs or windows, moves only (`src/dnd.ts:45-47,429-435`) | — |
 | Local ↔ remote, remote ↔ remote | — | — | ✅ upload/download by drag or F5 (`src/actions.ts:33-75`) | ✅ copy between views/accounts (`src/actions.ts:44`) |
 

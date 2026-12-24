@@ -11,14 +11,14 @@ Passwords and secret keys go into your system's credential store (macOS Keychain
 
 ## S3 and compatible services
 
-Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, SeaweedFS, Garage, Ceph and anything else that speaks S3. Pick your provider first: the form then shows what it needs.
+Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, your own server (VersityGW, SeaweedFS, Garage, Ceph, MinIO) and anything else that speaks S3. Pick your provider first: the form then shows what it needs.
 
 | Field | What to enter |
 | --- | --- |
-| Endpoint | Your server, e.g. `https://minio.example.com` or `http://192.168.1.10:9000`. **Leave it empty for Amazon S3**: each bucket's region is found automatically. |
+| Endpoint | Your server, e.g. `https://s3.example.com` or `http://192.168.1.10:7070`. **Leave it empty for Amazon S3**: each bucket's region is found automatically. |
 | Access key, Secret key | The credentials from your provider. |
 | Region | `us-east-1` works for most self-hosted servers. |
-| Path-style requests | Leave it on for MinIO and other self-hosted servers. |
+| Path-style requests | Leave it on for self-hosted servers. |
 
 Click **Test**, then **Save & use**, and pick a bucket.
 

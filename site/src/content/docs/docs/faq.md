@@ -44,7 +44,7 @@ Only when you ask for it. Downloads never overwrite (a taken name asks, or becom
 ### The connection test fails on my self-hosted server
 
 - Keep **Path-style requests** on.
-- Check the port in the endpoint, e.g. `:9000` for MinIO.
+- Check the port in the endpoint, e.g. `:7070` for VersityGW, `:8333` for SeaweedFS or `:9000` for MinIO (their defaults).
 - A self-signed HTTPS certificate: turn on **Settings → Experimental → Self-signed HTTPS** and trust the certificate after comparing its fingerprint, or use plain HTTP inside your network, or a trusted certificate (for example from Let's Encrypt).
 
 ### Where are my keys and passwords stored?

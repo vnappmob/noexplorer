@@ -312,6 +312,9 @@ pub struct Hit {
 
 #[tauri::command]
 pub fn window_at(app: AppHandle, window: WebviewWindow, x: f64, y: f64) -> Option<Hit> {
+    if !crate::dragout::positions_known() {
+        return None;
+    }
     // Front to back isn't known here; a focused window wins, then the others. Overlapping windows
     // other than the source are rare during a drag (the source is in front).
     let mut all: Vec<WebviewWindow> = app

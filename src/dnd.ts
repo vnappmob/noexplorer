@@ -6,8 +6,9 @@
 // 2. Files dragged in from Finder / Explorer arrive via Tauri's `onDragDropEvent` with
 //    absolute paths; dropping them on a remote view uploads them, on the left pane moves them.
 // 3. Dragging out to other apps (a browser's upload box, Finder…): when an in-app drag leaves the
-//    window with the button down, dragout.rs takes over with a native drag session (macOS only so
-//    far, ADR-053). Remote files are downloaded to a temp folder first.
+//    window with the button down, dragout.rs takes over with a native drag session (macOS and
+//    Linux so far, ADR-053). Remote files are downloaded to a temp folder first. On Linux that drag
+//    can come back over our own window, as a drop from the OS (2): `outside` knows it's ours.
 //
 // 4. Drags to another NoExplorer window (experimental "windows", windows.rs): the source window
 //    keeps the mouse while the button is down. Past its edge it asks the backend which window is
@@ -207,12 +208,13 @@ const DRAG_THRESHOLD = 5;
 /** Called from the row mousedown handler (main.ts) to arm a potential drag. */
 export function armDrag(from: Pane, x: number, y: number, collapseTo: number) {
   const items = from.selectedItems();
+  outside = null;
   if (items.length) drag = { from, items, x, y, active: false, collapseTo, target: null, out: false };
 }
 
 // ---------- 3. drag out to other apps ----------
 
-const CAN_DRAG_OUT = navigator.userAgent.includes("Mac");
+const CAN_DRAG_OUT = /Mac|Linux/.test(navigator.userAgent);
 /** Remote files are downloaded before the drag can start; past this, downloading first is better.
  *  Same limit as `dragout.rs` `DRAG_OUT_MAX`, which also counts what's inside folders. */
 const DRAG_OUT_MAX = 200 * 1024 * 1024;
@@ -244,10 +246,17 @@ function prepare(d: NonNullable<typeof drag>) {
 
 const RELEASED = "Let go before the drag could start: drag again, holding the button until it's over the other app";
 
-async function startDragOut(paths: string[], quiet = false) {
+/** The drag the system has now, in case it comes back over this window (GTK offers it to us too; AppKit
+ *  is told not to): it then drops what it carried from its own pane, not files from the OS. */
+let outside: { from: Pane; items: Item[]; paths: string[] } | null = null;
+
+async function startDragOut(d: { from: Pane; items: Item[] }, paths: string[], quiet = false) {
+  outside = { from: d.from, items: d.items, paths };
   try {
     await invoke("drag_out", { paths });
   } catch (e) {
+    outside = null;
+    if (/no longer there/.test(String(e))) lastPrep = null;
     if (/released/i.test(String(e))) !quiet && toast(RELEASED, true);
     else fail(e);
   }
@@ -263,6 +272,7 @@ async function dragOut(quiet = false) {
   if (!d.from.isRemote) {
     endDrag();
     return startDragOut(
+      d,
       d.items.map((e) => e.key),
       quiet,
     );
@@ -278,7 +288,7 @@ async function dragOut(quiet = false) {
     // The button came up while downloading: nothing to drag now, but the files are ready next time.
     if (drag !== d) return toast("Downloaded: drag it out again, it starts at once now", true);
     endDrag();
-    await startDragOut(paths, quiet);
+    await startDragOut(d, paths, quiet);
   } catch (e) {
     if (drag === d) endDrag();
     fail(e);
@@ -617,6 +627,9 @@ async function moveDropped(paths: string[], dir: string) {
  */
 const DROP_SCALE = () => (navigator.userAgent.includes("Windows") ? window.devicePixelRatio || 1 : 1);
 
+/** The system doesn't pass on the keys held during its drags. */
+const NO_KEYS = { altKey: false, shiftKey: false, ctrlKey: false, metaKey: false };
+
 async function setupOsDrop() {
   // Paths come with "enter" only; "over" carries just the position.
   let paths: string[] = [];
@@ -631,6 +644,18 @@ async function setupOsDrop() {
     }
     if (p.type === "enter" || p.type === "drop") paths = p.paths;
     const t = dropTargetAt(p.position.x / DROP_SCALE(), p.position.y / DROP_SCALE());
+    const own = outside;
+    if (own && own.paths.length === paths.length && own.paths.every((x) => paths.includes(x))) {
+      const op = t && dropOp(own.from, own.items, t, NO_KEYS);
+      const ok = !!op && (t!.pane !== own.from || !!t!.el);
+      overlay.hidden = true;
+      highlight(p.type !== "drop" && ok ? t : null);
+      if (p.type !== "drop") return;
+      paths = [];
+      outside = null;
+      if (ok) void drop(own.from, own.items, t!, op!);
+      return;
+    }
     const up = !!t?.pane.isRemote && !!t.pane.profile() && !!t.pane.bucket;
     const mv = !!t && t.pane === local && !!t.dir && movable(paths, t.dir).length > 0;
     if (p.type === "drop") {

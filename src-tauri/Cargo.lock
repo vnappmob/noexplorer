@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "noexplorer"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "amba-office",
  "auto-launch",
@@ -3499,6 +3499,7 @@ dependencies = [
  "dispatch2",
  "flate2",
  "futures",
+ "gtk",
  "heifer",
  "heifer-isobmff",
  "hmac 0.13.0",

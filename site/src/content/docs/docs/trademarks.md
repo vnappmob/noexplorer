@@ -45,7 +45,7 @@ them: to say which systems it runs on, which storage it connects to, and where a
   countries.
 - **GitHub, Inc.:** GitHub.
 
-All other product and company names mentioned, such as SeaweedFS, Ceph, Garage, Synology, QNAP,
+All other product and company names mentioned, such as VersityGW, SeaweedFS, Ceph, Garage, Synology, QNAP,
 Dropbox, Box, LibreOffice, VLC and WhatsApp, are trademarks of their respective owners.
 
 ## NoExplorer's own name

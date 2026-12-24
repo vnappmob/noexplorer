@@ -1162,6 +1162,15 @@ Later the same day: holding a drag and pressing ⌘Tab (Finder's way to reach a 
 the window, and the blur handler ended the drag. Now an active drag hands over to `drag_out` on blur
 instead; if the button is already up, `drag_out` refuses and the drag ends quietly.
 
+**Update (2026-12-24): Linux.** `dragout.rs` `linux` starts a GTK 3 drag (`gtk_drag_begin_with_coordinates`,
+`text/uri-list`, Copy only) from the toplevel window, not the webview, because WebKit answers its own
+widget's drag signals. `gtk` was already in the tree through Tauri. WebKit never hears the button come up
+once GTK has the pointer, so it's sent a release. GTK, unlike AppKit, also offers the drag to our own window:
+`dnd.ts` `outside` recognizes it and does what the in-app drop would. Another app over our window is found on
+X11 (GDK knows only our windows); Wayland tells neither that nor window positions, so there the drag has to
+cross the window's edge, and `window_at` answers nothing (a second NoExplorer window takes the files like any
+other app). Compiled for Linux; not yet run on a real desktop.
+
 ## ADR-054: iPhone / iPad over the system's usbmuxd, with the `idevice` crate (experimental)
 
 **Context.** Users want to move files to and from a phone plugged into the computer. iOS shares
@@ -1757,7 +1766,7 @@ prefetches) through one queue with a few in flight per account (8 remote, 6 loca
 slot frees it drops the loads no longer wanted (tile gone, prefetch out of range) and starts the
 best: tiles on screen nearest the middle first, prefetches only after them. `thumbs.rs` merges
 requests for a thumbnail already being made. The disk cache is sized in Settings → General
-(`thumb_cache_mb`: 256 MB–4 GB, 512 MB by default, ~25 KB a picture); it already rolled (reading
+(`thumb_cache_mb`: 128 MB–4 GB, 512 MB by default, ~25 KB a picture); it already rolled (reading
 marks a file used, trimming drops the least recently used), now with room for ~20,000 pictures.
 Clear empties memory and disk.
 

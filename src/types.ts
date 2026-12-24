@@ -45,10 +45,10 @@ export type General = {
   open_with: Record<string, string>;
   /** Disk room for grid thumbnails, MB (the least recently used go first). */
   thumb_cache_mb: number;
-  /** Two-finger swipe in a pane: up a level / back down (off by default). */
-  swipe_folders: boolean;
-  /** Two-finger swipe in the preview: previous / next file (off by default). */
-  swipe_viewer: boolean;
+  /** Two-finger swipe in a pane: up a level / back down (on by default). */
+  swipe_panes: boolean;
+  /** Two-finger swipe over a picture or video: previous / next file (on by default). */
+  swipe_media: boolean;
   /** macOS: the Dock icon stays while every window is hidden to the tray. */
   keep_in_dock: boolean;
   /** Moving to another drive: the originals go to the Trash ("trash", default) or stay ("keep"). */

@@ -1,6 +1,6 @@
 [package]
 name = "noexplorer"
-version = "0.6.1"
+version = "0.6.2"
 description = "Dual-pane drag & drop file manager for S3-compatible storage"
 authors = ["Kris Luu <kris.luu@vnappmob.com>"]
 license = "MIT"
@@ -111,6 +111,10 @@ amba-office = { version = "0.9.0", default-features = false, features = ["legacy
 # macOS getattrlistbulk for the folder-size scanner (scan.rs); Linux trash dates (trash.rs).
 # Already in the tree via Tauri.
 libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Drag files out to other apps (dragout.rs, ADR-053); already in the tree via Tauri, same version.
+gtk = { version = "0.18", features = ["v3_24"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # NSFileManager trashItemAtURL (trash.rs), volume capacity (local.rs); already in the tree via Tauri.

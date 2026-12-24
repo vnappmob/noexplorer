@@ -115,12 +115,14 @@ From the left pane, <kbd>F5</kbd> sends files to the view you used last. It has 
 
 ## Drag out to other apps
 
-On macOS you can drag files out of NoExplorer onto a browser's upload box, Finder or Mail: drag the
+On macOS and Linux you can drag files out of NoExplorer onto a browser's upload box, a mail or your file manager: drag the
 rows past the edge of the window and keep going. Remote files and folders are downloaded first (up
 to 200 MB in one drag, counting everything inside folders), then the drag starts; keep the mouse
 button down until it does. For more than that, download them, then drag them from the left pane.
 
 :::note
-On Windows and Linux, dragging out of NoExplorer isn't available yet. Drop files on the left pane
-instead.
+On Linux with Wayland, an app can't tell when another window covers it. If the other app's window lies over
+NoExplorer, drag past NoExplorer's edge first, then back onto that window.
+
+On Windows, dragging out of NoExplorer isn't available yet. Drop files on the left pane instead.
 :::

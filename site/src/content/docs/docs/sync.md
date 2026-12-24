@@ -8,7 +8,7 @@ sidebar:
     variant: tip
 ---
 
-NoExplorer is a file explorer for this computer and your storage, and it can also keep folders in sync: a folder here and a folder on a server (S3, MinIO, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud, Azure…), both ways or one way, when files change, on a timer or at set times. Nothing runs in the cloud: the sync runs in NoExplorer on your computer, straight to your own server.
+NoExplorer is a file explorer for this computer and your storage, and it can also keep folders in sync: a folder here and a folder on a server (S3, Nextcloud, WebDAV, OneDrive, SFTP, Google Cloud, Azure…), both ways or one way, when files change, on a timer or at set times. Nothing runs in the cloud: the sync runs in NoExplorer on your computer, straight to your own server.
 
 Sync is in **beta**: turn it on in **Settings → Experimental → Sync folders**. Then open **Sync folders** with the button at the top right, <kbd>⌘ K</kbd> → **Sync folders…** or the tray / menu-bar menu, then **New sync pair…**; or right-click a folder in either pane (or a pane's empty space) → **New sync pair with this folder…**: that folder and the one the other pane shows start the pair. Right-click the button (or open the tray / menu-bar menu) to see every pair's state and sync one at once.
 

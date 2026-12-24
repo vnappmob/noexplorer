@@ -148,7 +148,7 @@ for `sftp_logins` (password and key passphrase through askpass) also `NOEXPLORER
 
 ## Manual test checklist (before a release, or after UI changes)
 
-Run against `dev-s3.sh` **and**, before a release, against a real MinIO.
+Run against `dev-s3.sh` **and**, before a release, against a real self-hosted server (the maintainer runs VersityGW).
 
 - [ ] First launch: Settings → Accounts opens; **Test** shows the bucket list; **Save & use** loads the bucket
 - [ ] Add a second account; switch with the picker (each account remembers its bucket/folder); remove one

@@ -1,7 +1,7 @@
 {
   "name": "noexplorer",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.6.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -48,7 +48,7 @@
     "vite": "^8.0.16",
     "wrangler": "^4.151.0"
   },
-  "description": "Dual-pane drag & drop file manager for S3-compatible storage (MinIO, SeaweedFS, AWS S3…)",
+  "description": "Dual-pane drag & drop file manager for S3-compatible storage (AWS S3, Cloudflare R2, self-hosted…)",
   "license": "MIT",
   "repository": {
     "type": "git",

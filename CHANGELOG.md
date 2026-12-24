@@ -5,6 +5,23 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-24
+
+### Added
+- Linux: drag files out of NoExplorer into other apps (a mail's attachments, a browser's upload box, Files), as on
+  macOS. Drag them past the edge of the window; remote files and folders up to 200 MB are downloaded first.
+- A smaller thumbnail cache, 128 MB (Settings → Browsing → Thumbnails). Choosing a smaller size frees the space at once.
+
+### Changed
+- Both two-finger swipes are on by default: between folders in a pane, and between pictures and videos. The update
+  turns them on for you too; Settings → Browsing → Gestures turns them off.
+- Adding an account: "MinIO & self-hosted" is now "Self-hosted S3" (VersityGW, SeaweedFS, Garage, Ceph, MinIO…).
+  MinIO's open-source project was archived in 2026; servers still running it work as before.
+
+### Fixed
+- Linux: one two-finger swipe goes up (or back down) one folder, not several. On Windows too when the computer is
+  busy opening the folder.
+
 ## [0.6.1] - 2026-12-24
 
 ### Changed

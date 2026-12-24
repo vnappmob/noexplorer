@@ -42,7 +42,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "Dual-pane drag & drop for S3 / MinIO",
+    "shortDescription": "Dual-pane drag & drop for S3 storage",
     "longDescription": "NoExplorer is a tiny dual-pane file manager: local files on the left, an S3-compatible bucket on the right. Drag between them to upload or download.",
     "category": "Utility",
     "copyright": "Copyright (c) 2026 Kris Luu (VNAppMob)",

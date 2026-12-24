@@ -7,7 +7,7 @@
 <p align="center">
   <b>One file explorer for your computer and your cloud.</b><br/>
   Browse this computer with tabs, open your storage beside it, drag between them, keep folders in sync.<br/>
-  S3 (AWS, MinIO, R2, B2, Wasabi, Oracle Cloud…) · Google Cloud · Azure · Nextcloud · WebDAV · OneDrive · SFTP &nbsp;—&nbsp; macOS · Windows · Linux
+  S3 (AWS, R2, B2, Wasabi, Oracle Cloud, self-hosted…) · Google Cloud · Azure · Nextcloud · WebDAV · OneDrive · SFTP &nbsp;—&nbsp; macOS · Windows · Linux
 </p>
 
 <p align="center">
@@ -76,10 +76,10 @@ Nextcloud) over Wi-Fi.
 ### A remote explorer for your storage
 
 - **S3, Google Cloud Storage, Azure Blob, OneDrive, Nextcloud, WebDAV and SFTP**: AWS, R2, B2,
-  Wasabi, Oracle, MinIO, SeaweedFS… plus OneDrive (sign in with Microsoft), Nextcloud/ownCloud (sign
-  in through the browser), any WebDAV server or NAS, and any SSH server.
+  Wasabi, Oracle, your own server (VersityGW, SeaweedFS, MinIO…) plus OneDrive (sign in with
+  Microsoft), Nextcloud/ownCloud (sign in through the browser), any WebDAV server or NAS, and any SSH server.
 - **Drag either way**: left to right uploads, right to left downloads; drops from Finder / Explorer
-  and drags out to other apps (macOS) work too. 6 files in parallel, multipart uploads with 4 parts
+  and drags out to other apps (macOS, Linux) work too. 6 files in parallel, multipart uploads with 4 parts
   in flight, pause, resume after a restart, retry, speed limit.
 - **Split the remote side** into up to 3 accounts, each with its own tab and color, and drag between
   them to copy from one cloud to another.
@@ -146,10 +146,10 @@ password.
 | Field | Example |
 |---|---|
 | Provider | Pick yours (AWS, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, or self-hosted). The form then shows what to enter |
-| Endpoint | `https://minio.example.com` or `http://192.168.1.10:9000`. **Leave it empty for Amazon S3**: each bucket's region is detected automatically |
-| Access key / Secret key | Your MinIO / S3 credentials |
-| Region | `us-east-1` (fine for MinIO) |
-| Path-style requests | ✓ Leave it on for MinIO and other self-hosted servers |
+| Endpoint | `https://s3.example.com` or `http://192.168.1.10:7070`. **Leave it empty for Amazon S3**: each bucket's region is detected automatically |
+| Access key / Secret key | Your S3 credentials |
+| Region | `us-east-1` (fine for most self-hosted servers) |
+| Path-style requests | ✓ Leave it on for self-hosted servers |
 
 Click **Test**, then **Save & use**. Secret keys and passwords are stored only on your computer,
 in the system credential store (Keychain, Credential Manager or Secret Service).
@@ -206,8 +206,8 @@ shortcuts, FAQ and [privacy](https://noexplorer.vnappmob.com/docs/privacy).
 
 ## Limitations
 
-- Dragging files out of the app (to a browser, Finder, Mail) works on macOS only so far; remote
-  files and folders up to 200 MB per drag. On Windows/Linux, drop them in the left pane instead.
+- Dragging files out of the app (to a browser, Finder, Mail) works on macOS and Linux so far; remote
+  files and folders up to 200 MB per drag. On Windows, drop them in the left pane instead.
 - Self-signed HTTPS certificates need the experimental option above (one pinned certificate per
   account); TLS checks are never switched off.
 - Copying between two different accounts goes through your computer, one file at a time

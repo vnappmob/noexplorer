@@ -401,16 +401,18 @@ mod avframe {
     }
 }
 
-/// Settings → Browsing: the disk cache's size. A smaller one is trimmed at the next save.
+/// Settings → Browsing: the disk cache's size. A smaller one is trimmed by [`thumb_cache_info`], which
+/// Settings asks right after, or at the next save.
 pub fn set_cache_mb(mb: u64) {
     DISK_CAP.store(mb.clamp(64, 16 << 10) << 20, Ordering::Relaxed);
 }
 
-/// What the thumbnail cache holds on disk: `(bytes, files)`.
+/// What the thumbnail cache holds on disk: `(bytes, files)`, once it fits the size chosen in Settings.
 #[tauri::command]
 pub async fn thumb_cache_info() -> (u64, u64) {
     let Some(dir) = DIR.get().cloned() else { return (0, 0) };
     tokio::task::spawn_blocking(move || {
+        fit(&dir, 0);
         let Ok(rd) = std::fs::read_dir(&dir) else { return (0, 0) };
         rd.filter_map(Result::ok)
             .filter_map(|e| e.metadata().ok())
@@ -624,9 +626,20 @@ fn save(file: &Path, b: &[u8]) {
         let _ = std::fs::remove_file(&tmp);
         return;
     }
+    fit(dir, b.len() as u64);
+}
+
+/// Counts `added` bytes just written, and trims when the folder is over its size.
+fn fit(dir: &Path, added: u64) {
     let mut used = DISK_USED.lock().unwrap();
-    let u = used.get_or_insert_with(|| trim(dir, u64::MAX));
-    *u += b.len() as u64;
+    // The first count reads the folder, `added` included.
+    let u = match used.as_mut() {
+        Some(u) => {
+            *u += added;
+            u
+        }
+        None => used.insert(trim(dir, u64::MAX)),
+    };
     let cap = DISK_CAP.load(Ordering::Relaxed);
     if *u > cap {
         *u = trim(dir, (cap as f64 * TRIM_TO) as u64);
