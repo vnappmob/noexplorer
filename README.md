@@ -122,7 +122,9 @@ Download the installer for your OS from the
 |---|---|
 | macOS (Apple Silicon and Intel) | `NoExplorer_x.y.z_universal.dmg`, signed and notarized |
 | Windows 10/11 | `NoExplorer_x.y.z_x64-setup.exe` or `.msi` |
-| Linux | `.AppImage`, `.deb` or `.rpm` |
+| Ubuntu, Debian, Mint | `NoExplorer_x.y.z_amd64.deb` |
+| Fedora, openSUSE | `NoExplorer-x.y.z-1.x86_64.rpm` |
+| Other Linux | `.AppImage` (can't play video or sound; [Linux guide](https://noexplorer.vnappmob.com/docs/linux/)) |
 
 > Windows builds aren't code-signed (a certificate costs money every year; see
 > [code signing](https://noexplorer.vnappmob.com/docs/code-signing)). If SmartScreen appears,

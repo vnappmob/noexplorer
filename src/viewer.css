@@ -431,6 +431,19 @@ body.vf-bare.vf-peek :is(#preview, .vf-own) .vf-foot {
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
+.vf-card code {
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .vf-tile {
   width: 64px;
   height: 64px;
@@ -481,6 +494,8 @@ body.vf-bare.vf-peek :is(#preview, .vf-own) .vf-foot {
 .vf-btns {
   margin-top: 8px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 .vf-btns button {
@@ -538,6 +553,11 @@ body.vf-bare.vf-peek :is(#preview, .vf-own) .vf-foot {
 }
 .dark-stage .vf-card p {
   color: #a9adb4;
+}
+.dark-stage .vf-card code {
+  border-color: #3b3e45;
+  background: #1b1d21;
+  color: #e6e8eb;
 }
 .dark-stage .vf-btns button:not(.primary) {
   border-color: #3b3e45;

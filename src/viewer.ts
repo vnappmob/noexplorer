@@ -7,7 +7,18 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArchiveView, type Listing } from "./archiveview";
 import { askInPlace, extracting, isArchive, onExtracting } from "./archives";
 import { lockedCarton } from "./carton";
-import { decodedUrl, docUrl, ext, isMarkdown, isRaw, kindOf, localSrc, needsDecoder, viewKind } from "./files";
+import {
+  PLAYS_HTTP_ONLY,
+  decodedUrl,
+  docUrl,
+  ext,
+  isMarkdown,
+  isRaw,
+  kindOf,
+  localMedia,
+  needsDecoder,
+  viewKind,
+} from "./files";
 import {
   alwaysHtml,
   barKey,
@@ -29,6 +40,7 @@ import {
 } from "./frame";
 import { infoOn, infoRail, setInfoOn } from "./inforail";
 import { invoke } from "./ipc";
+import { heicHelp, mediaHelp, ON_LINUX } from "./linuxhelp";
 import { mediaInfo } from "./media";
 import { askPassword } from "./pdf";
 import { Pace } from "./pace";
@@ -169,12 +181,8 @@ function heicCard(e: Item, part: string, again: CardButton, withApp: CardButton)
         open,
       ],
     };
-  return {
-    name: e.name,
-    title: "This computer has no HEIC decoder",
-    text: "Install libheif with its HEVC decoder (on Debian and Ubuntu: libheif-plugin-libde265), then restart NoExplorer.",
-    buttons: [get("How to install", "https://noexplorer.vnappmob.com/docs/tools/#heic-pictures"), open],
-  };
+  const h = heicHelp();
+  return { name: e.name, ...h, buttons: [...h.buttons, open] };
 }
 
 /** "Downloading 38 of 96 MB" while `token`'s load runs; the card shows after a moment, not at once. */
@@ -645,10 +653,12 @@ export class Viewer {
 
   private async media(p: Pane, e: Item, slide: HTMLElement, k: "video" | "audio", same: () => boolean, hand?: HandOff) {
     const nxr = () =>
-      !p.isRemote || p.account === SAMPLE_ID ? "" : docUrl({ ...at(p, e), size: e.size, modified: e.modified });
+      !p.isRemote || PLAYS_HTTP_ONLY || p.account === SAMPLE_ID
+        ? ""
+        : docUrl({ ...at(p, e), size: e.size, modified: e.modified });
     const url = p.isRemote
       ? await invoke<string>("media_url", { ...p.where(), key: e.key, size: e.size })
-      : localSrc(e.key);
+      : await localMedia(e.key);
     if (!slide.isConnected) return;
     const el = document.createElement(k) as HTMLVideoElement | HTMLAudioElement;
     if (el instanceof HTMLVideoElement) {
@@ -706,23 +716,44 @@ export class Viewer {
         el.src = nxr();
         return;
       }
+      void cant();
+    });
+    const cant = async () => {
+      el.pause(); // taken out of the page it would play on
       player.destroy();
       const m = await mediaInfo(p, e);
+      const h = ON_LINUX ? mediaHelp(k === "video" ? "video" : "sound", m?.codec ?? undefined) : null;
       this.card(slide, {
         name: e.name,
-        title: `This system can't play this ${k === "video" ? "video" : "sound"}`,
-        text: m?.codec ? `It's ${m.codec}, which needs another app.` : "It needs another app.",
+        title: h?.title ?? `This system can't play this ${k === "video" ? "video" : "sound"}`,
+        text: h?.text ?? (m?.codec ? `It's ${m.codec}, which needs another app.` : "It needs another app."),
+        command: h?.command,
         buttons: [
+          ...(h?.buttons ?? []),
           {
             id: "with",
             text: "Open with…",
-            primary: true,
+            primary: !h,
             run: () => this.host.command("open-with", slide.querySelector<HTMLElement>('[data-c="with"]') ?? this.top),
           },
           { id: "again", text: "Try again", run: () => void this.redo(p, e, slide) },
         ],
       });
-    });
+    };
+    if (!ON_LINUX) return;
+    // GStreamer without the right decoder doesn't always say so: it plays the sound under a black picture,
+    // or never gets going.
+    if (el instanceof HTMLVideoElement)
+      el.addEventListener(
+        "playing",
+        () =>
+          setTimeout(async () => {
+            if (!el.isConnected || el.videoWidth || !(await mediaInfo(p, e))?.codec) return;
+            if (el.isConnected) void cant();
+          }, 1500),
+        { once: true },
+      );
+    if (!p.isRemote) setTimeout(() => el.isConnected && !el.readyState && !el.error && void cant(), 15000);
   }
   redo(p: Pane, e: Item, slide: HTMLElement) {
     delete slide.dataset.full;

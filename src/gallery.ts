@@ -12,7 +12,7 @@
 
 import { invoke } from "./ipc";
 import { openPreview } from "./preview";
-import { fileIconHtml, kindOf, localSrc } from "./files";
+import { fileIconHtml, kindOf, localMedia, localSrc } from "./files";
 import { icon } from "./icons";
 import { openMenu, type MenuItem } from "./popover";
 import { emptyStage, lookAt, navKey, needLook, renderTile } from "./gallerynav";
@@ -355,7 +355,7 @@ async function playHere(p: Pane, pic: HTMLElement | null) {
   try {
     const url = p.isRemote
       ? await invoke<string>("media_url", { ...p.where(), key: e.key, size: e.size })
-      : localSrc(e.key);
+      : await localMedia(e.key);
     if (!pic.isConnected) return;
     const v = document.createElement("video");
     v.src = url;

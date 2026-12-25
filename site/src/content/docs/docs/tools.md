@@ -87,7 +87,7 @@ Press <kbd>Space</kbd> to look at a file on either side without downloading it f
 | Kind | What you get |
 |---|---|
 | Pictures | JPEG, PNG, GIF, WebP, SVG, AVIF and TIFF, and [HEIC](#heic-pictures). A camera RAW file shows the preview the camera stored in it |
-| Video, audio | A player with 10-second steps, volume and speed. A format your system can't play offers **Open with…** |
+| Video, audio | A player with 10-second steps, volume and speed. A format your system can't play offers **Open with…**; on Linux, [adding a decoder](/docs/linux/#video-and-sound) is usually enough |
 | Text and code | Line numbers, wrapping, find, zoom, print, colors for common languages. Long files load a part at a time. [Edit](#edit-text-and-markdown) |
 | Markdown | As a page, or its source. [Edit](#edit-text-and-markdown) |
 | Archives | The files inside, and **Extract here** with its progress |
@@ -113,7 +113,7 @@ HEIC, the format of iPhone photos, is opened with your system's own decoder.
 
 - **macOS**: nothing to install.
 - **Windows**: needs [HEIF Image Extensions](https://apps.microsoft.com/detail/9PMMSR1CGPWG) and [HEVC Video Extensions](https://apps.microsoft.com/detail/9NMZLZ57R3T7) from the Microsoft Store. Many computers have them already. The second one may cost a small fee, set by Microsoft. Then press **Try again**.
-- **Linux**: needs `libheif` with its HEVC decoder. On Debian and Ubuntu, install `libheif-plugin-libde265` (on older releases, `libheif1` is enough). Other distributions may keep the HEVC part in a separate package or repository. Then restart NoExplorer.
+- **Linux**: needs `libheif` with its HEVC decoder: [how to install it](/docs/linux/#heic-pictures).
 
 HEVC, the compression inside HEIC, is patented, so NoExplorer doesn't include a decoder of its own.
 

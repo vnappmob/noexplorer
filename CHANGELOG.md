@@ -5,6 +5,19 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-25
+
+### Added
+- Linux: a video, sound or HEIC picture the system can't decode shows the command that adds the decoder on your
+  distribution, with Copy command and a guide. Also when only the sound of a video plays. The .deb recommends the
+  packages. In the AppImage, which can't use the computer's decoders, it points to the .deb and .rpm.
+
+### Fixed
+- macOS: after an update, NoExplorer comes back under its own Dock icon instead of adding a second one. The fix works
+  from the next update on: the one that brings it still restarts the old way.
+- Linux: videos and sounds on this computer play in the viewer and the gallery, and videos show a frame in the grid.
+  They were handed to the player through a link it can't open, whatever their format.
+
 ## [0.6.4] - 2026-12-24
 
 ### Added

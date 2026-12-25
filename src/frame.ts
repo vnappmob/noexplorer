@@ -146,6 +146,8 @@ export type Card = {
   icon?: string;
   title: string;
   text?: string;
+  /** A command to run in a terminal, shown to be copied. */
+  command?: string;
   /** 0..1, or -1 for "working, no numbers". */
   progress?: number;
   buttons?: { id: string; text: string; primary?: boolean; icon?: string; run: () => unknown }[];
@@ -155,7 +157,7 @@ export function cardEl(c: Card) {
   const el = document.createElement("div");
   el.className = "vf-card";
   el.setAttribute("role", "status");
-  el.innerHTML = `<span class="vf-tile">${c.icon ? icon(c.icon) : badgeHtml(c.name)}</span><b></b><p></p>
+  el.innerHTML = `<span class="vf-tile">${c.icon ? icon(c.icon) : badgeHtml(c.name)}</span><b></b><p></p>${c.command ? `<code>${esc(c.command)}</code>` : ""}
     ${c.progress === undefined ? "" : `<span class="vf-prog${c.progress < 0 ? " wait" : ""}" role="progressbar"><i style="width:${Math.max(0, Math.min(1, c.progress)) * 100}%"></i></span>`}
     ${c.buttons?.length ? `<div class="vf-btns">${c.buttons.map((b) => `<button type="button" data-c="${b.id}"${b.primary ? ' class="primary"' : ""}>${b.icon ? icon(b.icon) : ""}${esc(b.text)}</button>`).join("")}</div>` : ""}`;
   el.querySelector("b")!.textContent = c.title;

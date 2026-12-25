@@ -125,6 +125,8 @@ means the active account (ADR-025).
 | `list` | `bucket, prefix` | `Entry[]` | remote | One folder level. Folders have `dir: true` and a key ending in `/` |
 | `presign` | `bucket, key, secs, inline` | URL | remote | `secs` is clamped to 60 s–7 d. `inline` forces Content-Type/Disposition for preview |
 | `media_url` | `bucket, key, size` | URL | remote | Video/audio preview: the presigned link, or the loopback stream (`stream.rs`) for providers without one and for files of 64 MB and up, read ahead (`ahead.rs`) |
+| `local_media_url` | `path` | URL | stream | Linux only: a video or sound on this computer as a loopback URL, since GStreamer can't fetch `nxr://`. Other kinds of file are refused |
+| `linux_about` | – | `{family, appimage}` | linux | Which package manager this Linux uses and whether this is the AppImage, for the "how to install a decoder" cards (`linuxhelp.ts`) |
 | `media_flow` | `url, at` | `{ahead, window, bps, full}` or null | stream | How reading ahead goes from the moment played (`at` 0–1), for the wait in `pace.ts` |
 | `read_text` | `bucket, key, max` | string | remote | Range GET `0..max`, decoded as lossy UTF-8 |
 | `speed_test` | `id, a, b, plan {bigMb, smallCount, smallKb, both}` | – | speedtest | Starts a speed test between two nodes (`{name, account?, bucket, prefix}`, account null = this computer); `"speedtest"` events carry progress and results; `cancel(id)` stops it |
@@ -192,6 +194,7 @@ means the active account (ADR-025).
 | `clear_thumb_cache` | – | – | thumbs | Empties the thumbnail caches (memory and disk) |
 | `log_file` | – | `string` | diag | Path of the diagnostic log (created if missing), for Settings → About → Show log file |
 | `show_after_relaunch` | – | – | tray | Leaves a marker so the next start shows the window even with `--hidden` (the updater relaunches with the same arguments) |
+| `relaunch_updated` | – | bool | tray | Restarts after an update. macOS: a helper waits until this process has ended, then opens the app without `-n`, so the Dock keeps one icon; `false` elsewhere: the UI calls the process plugin's `relaunch()` |
 | `window_visible` | – | `boolean` | tray | Whether any window is shown (a login start begins hidden); changes arrive as `"window-visibility"` |
 | `open_doc_window` | `account, container, key, title, init` | `string` | windows | A file in a window of its own (`dN`, doc.html → docwin.ts); the window already showing that file is brought forward instead. `init` = JSON `{doc: {account, container, key, name, size, modified, place}}` read as `window.__NX_INIT` |
 | `office_open` | `account` (`~local` for this computer), `container`, `key`, `token?` (for `"viewer-load"` and `viewer_cancel`) | `OpenDoc` | office | Reads an Office file, .csv or .tsv (≤ 100 MB) and keeps it open for the viewer: kind, page count when known without layout (`exact`), first page size in points, `simplified` |
@@ -388,7 +391,7 @@ The release workflow signs the update bundles (`*.app.tar.gz`, `*-setup.exe`, `*
 `latest.json`. Installed apps fetch
 `https://github.com/vnappmob/noexplorer/releases/latest/download/latest.json`
 (`tauri.conf.json → plugins.updater`), verify the signature against the embedded `pubkey`,
-then `downloadAndInstall()` + `relaunch()` (`updater.ts`). Drafts are invisible to
+then `downloadAndInstall()` + `relaunch_updated` / `relaunch()` (`updater.ts`). Drafts are invisible to
 `releases/latest`, so an update ships only when a release is **published**.
 
 **Window and pane layout (v2, ADR-061)**

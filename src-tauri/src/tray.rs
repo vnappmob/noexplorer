@@ -627,6 +627,54 @@ pub fn show_after_relaunch(app: AppHandle) -> Result<(), String> {
     std::fs::write(&p, b"").map_err(|e| e.to_string())
 }
 
+/// Restarts into the version the updater just installed; false where Tauri's own restart should do it.
+///
+/// On macOS Tauri runs `open -n` while this process is still alive. The Dock then sees two copies at
+/// once and gives the new one an icon of its own beside the pinned one, which it keeps. So a small
+/// helper waits until this process is gone, then opens the app the way a click on its icon does.
+#[tauri::command]
+pub fn relaunch_updated(app: AppHandle) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let exe = tauri::process::current_binary(&app.env()).map_err(|e| e.to_string())?;
+        // Not in a bundle (a dev build): nothing for the Dock to mix up.
+        let Some(bundle) = exe.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")) else {
+            return Ok(false);
+        };
+        let args = std::env::args_os().skip(1);
+        reopen_after(std::process::id(), "/usr/bin/open", bundle, args).spawn().map_err(|e| e.to_string())?;
+        app.exit(0);
+        Ok(true)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+/// Waits for `pid` to end (30 s at most), then runs `open <bundle> --args …`. Paths and arguments are
+/// the script's own arguments, never part of its text. Tried again for a moment: LaunchServices can
+/// still refuse right after the old copy ended.
+#[cfg(target_os = "macos")]
+fn reopen_after(
+    pid: u32,
+    open: &str,
+    bundle: &std::path::Path,
+    args: impl Iterator<Item = std::ffi::OsString>,
+) -> std::process::Command {
+    use std::os::unix::process::CommandExt;
+    const SCRIPT: &str = r#"pid=$1; open=$2; app=$3; shift 3
+n=0; while kill -0 "$pid" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done
+for t in 1 2 3 4 5; do sleep 0.2; "$open" "$app" --args "$@" && exit 0; sleep 0.5; done"#;
+    let mut c = std::process::Command::new("/bin/sh");
+    c.args(["-c", SCRIPT, "relaunch"]).arg(pid.to_string()).arg(open).arg(bundle).args(args);
+    // Its own group and no shared output, so it outlives this process.
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    c.process_group(0);
+    c
+}
+
 /// True when this start is an update relaunch: the previous run left the marker, or the version
 /// changed since the last start (that also covers updates from versions that didn't write it).
 pub fn take_relaunch_marker(app: &AppHandle) -> bool {
@@ -675,6 +723,29 @@ mod tests {
         };
         // violet is taken by b, so a gets the next least-used (cyan), c pink, d teal.
         assert_eq!(account_colors(&s), vec!["cyan", "violet", "pink", "teal"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reopens_only_after_the_old_copy_is_gone() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("nx-reopen-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (out, open) = (d.join("out"), d.join("open"));
+        // Stands in for `open`: writes down what it was given.
+        std::fs::write(&open, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", out.display())).unwrap();
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut old = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let app = std::path::Path::new("/Applications/It's $(here).app");
+        let mut helper =
+            reopen_after(old.id(), open.to_str().unwrap(), app, ["--hidden".into()].into_iter()).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        assert!(!out.exists(), "opened while the old copy was still running");
+        old.kill().unwrap();
+        old.wait().unwrap();
+        assert!(helper.wait().unwrap().success());
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "/Applications/It's $(here).app\n--args\n--hidden\n");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

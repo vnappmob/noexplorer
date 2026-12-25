@@ -1,4 +1,4 @@
-// Picks the right installer for the visitor's OS from the latest *published* GitHub release.
+// Picks the right installer for the visitor's OS (Linux: package) from the latest *published* GitHub release.
 // Drafts are invisible to this API, so a broken release never shows up here (ADR-012).
 // Also: the version in the hero badge.
 const REPO = "vnappmob/noexplorer";
@@ -7,10 +7,21 @@ const RELEASES = `https://github.com/${REPO}/releases/latest`;
 const OSES = {
   mac: { name: "macOS", patterns: [/universal\.dmg$/i, /\.dmg$/i] },
   windows: { name: "Windows", patterns: [/-setup\.exe$/i, /\.msi$/i] },
-  linux: { name: "Linux", patterns: [/\.AppImage$/i, /\.deb$/i, /\.rpm$/i] },
+  linux: { name: "Linux", patterns: [/\.deb$/i] },
 };
 
+// Linux: a package for the distribution, not the AppImage, which can't play video (docs/linux). Browsers
+// rarely say which distribution it is, so all three are offered, and Fedora's .rpm leads when they do.
+const LINUX_GUIDE = "/docs/linux/";
+const LINUX = [
+  { re: /\.deb$/i, file: ".deb", name: "Ubuntu, Debian, Mint" },
+  { re: /\.rpm$/i, file: ".rpm", name: "Fedora, openSUSE" },
+  { re: /\.AppImage$/i, file: ".AppImage", name: "other systems" },
+];
+if (/Fedora|Red Hat|SUSE/i.test(navigator.userAgent)) LINUX.unshift(...LINUX.splice(1, 1));
+
 function detectOS() {
+  if (/Android/i.test(navigator.userAgent)) return null;
   const p = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
   if (p.includes("mac")) return "mac";
   if (p.includes("win")) return "windows";
@@ -53,7 +64,9 @@ async function main() {
     badge.insertAdjacentHTML("beforeend", ` <span class="ver">· ${release.tag_name}</span>`);
 
   const assets = release.assets || [];
-  const mine = os && pick(assets, os);
+  const linux = os !== "linux" ? [] : LINUX.map((k) => ({ ...k, a: assets.find((x) => k.re.test(x.name)) })).filter((k) => k.a);
+  const mine = linux[0]?.a ?? (os && pick(assets, os));
+  if (linux.length) label.textContent = `Download for ${linux[0].name}`;
   if (mine) {
     main.href = mine.browser_download_url;
     meta.textContent = `${release.tag_name} · ${mine.name.split(".").pop().toUpperCase()} · ${mb(mine.size)}`;
@@ -65,11 +78,14 @@ async function main() {
   const links = Object.entries(OSES)
     .filter(([k]) => k !== os)
     .map(([k, v]) => {
+      if (k === "linux") return `<a href="${LINUX_GUIDE}">Linux</a>`; // three files: the page says which
       const a = pick(assets, k);
       return a ? `<a href="${a.browser_download_url}">${v.name}</a>` : "";
     })
     .filter(Boolean);
-  other.innerHTML = `Also for ${links.join(" ")} · <a href="${RELEASES}">All downloads</a>`;
+  const rest = linux.slice(1).map((k) => `<a href="${k.a.browser_download_url}">${k.file}</a> for ${k.name}`);
+  const choose = linux.length ? `${rest.join(" · ")} · <a href="${LINUX_GUIDE}">Which one?</a><br />` : "";
+  other.innerHTML = `${choose}Also for ${links.join(" ")} · <a href="${RELEASES}">All downloads</a>`;
 }
 
 main();

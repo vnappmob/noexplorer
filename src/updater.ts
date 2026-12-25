@@ -82,7 +82,8 @@ async function install() {
     });
     // Relaunch reuses this run's arguments; a login start (--hidden) would come back hidden (tray.rs).
     await invoke("show_after_relaunch").catch(() => {});
-    await relaunch();
+    // macOS: opened again once this copy is gone, or the Dock shows a second icon (tray.rs).
+    if (!(await invoke<boolean>("relaunch_updated"))) await relaunch();
   } catch (e) {
     btn.disabled = false;
     btn.textContent = "Install & restart";

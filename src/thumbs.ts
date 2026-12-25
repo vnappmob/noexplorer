@@ -19,7 +19,7 @@
 
 import { invoke } from "./ipc";
 import { mark } from "./perf";
-import { decodedUrl, docUrl, localSrc, needsDecoder, thumbKind } from "./files";
+import { PLAYS_HTTP_ONLY, decodedUrl, docUrl, localMedia, localSrc, needsDecoder, thumbKind } from "./files";
 import { SAMPLE_ID } from "./state";
 import { guessProvider } from "./providers";
 import type { Pane } from "./pane";
@@ -52,11 +52,15 @@ const NXR = navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "
 const VIDEO_THUMBS = navigator.userAgent.includes("Mac OS X");
 
 async function srcFor(p: Pane, key: string): Promise<string> {
-  if (!p.isRemote) return localSrc(key);
+  const video = thumbKind(key) === "video";
+  if (!p.isRemote) return video ? localMedia(key) : localSrc(key);
   const id = `${p.account}|${p.bucket}|${key}`;
   const hit = links.get(id);
   if (hit && Date.now() - hit.at < LINK_TTL) return hit.url;
-  const url = await invoke<string>("presign", { ...p.where(), key, secs: 3600, inline: true });
+  // Without a presigned link `presign` answers nxr://, which Linux's player can't fetch.
+  const url = await (video && PLAYS_HTTP_ONLY
+    ? invoke<string>("media_url", { ...p.where(), key })
+    : invoke<string>("presign", { ...p.where(), key, secs: 3600, inline: true }));
   links.set(id, { url, at: Date.now() });
   if (links.size > 2000) links.delete(links.keys().next().value!);
   return url;

@@ -20,7 +20,9 @@ Download the installer for your system from the [home page](/) or the [latest re
 | --- | --- | --- |
 | macOS 11+ | `.dmg` (Apple Silicon and Intel) | Signed and notarized by Apple. |
 | Windows 10/11 | `-setup.exe` or `.msi` | Not code-signed: if SmartScreen appears, click **More info → Run anyway** ([why](/docs/code-signing/)). |
-| Linux | `.AppImage`, `.deb` or `.rpm` | Make the AppImage executable first: `chmod +x NoExplorer_*.AppImage`. |
+| Ubuntu, Debian, Mint | `.deb` | `sudo apt install ./NoExplorer_*_amd64.deb`. [More about Linux](/docs/linux/), with what to add for HEVC video. |
+| Fedora, openSUSE | `.rpm` | Fedora: `sudo dnf install ./NoExplorer-*.x86_64.rpm`. [More about Linux](/docs/linux/). |
+| Other Linux | `.AppImage` | `chmod +x NoExplorer_*.AppImage`, then open it. It [can't play video or sound](/docs/linux/#which-file). |
 
 After that, NoExplorer updates itself: when a new version is out, a small ↑ chip with its number shows in the top-right corner; click it, then **Install & restart**.
 

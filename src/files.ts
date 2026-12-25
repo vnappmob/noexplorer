@@ -1,12 +1,18 @@
 // File-type detection used for icons and the preview.
 
 import { icon } from "./icons";
+import { invoke } from "./ipc";
 import { app } from "./state";
 import type { Item } from "./types";
 
 /** URL of a local file for <img>/<video> (proxy.rs, the same nxr:// scheme remote previews use). */
 const NXR = navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost";
 export const localSrc = (path: string) => `${NXR}/~local/f/${encodeURIComponent(path)}`;
+/** On Linux the web view's player (GStreamer) fetches http, file and blob links only: never nxr://. */
+export const PLAYS_HTTP_ONLY = /Linux/.test(navigator.userAgent);
+/** URL of a local file for a <video> or <audio>: nxr://, or on Linux the loopback stream (stream.rs). */
+export const localMedia = (path: string): Promise<string> =>
+  PLAYS_HTTP_ONLY ? invoke<string>("local_media_url", { path }) : Promise.resolve(localSrc(path));
 /** Any file's nxr:// link, which the page may read (CORS); its size and date keep an older copy from being shown. */
 export const docUrl = (f: {
   account: string;

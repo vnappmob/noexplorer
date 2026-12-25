@@ -65,6 +65,13 @@ pub async fn url(app: &AppHandle, proxy_url: &str, ahead: Option<u64>) -> Result
     Ok(format!("http://127.0.0.1:{port}/{token}{path}{}", ahead.map(|n| format!("{AHEAD}{n}")).unwrap_or_default()))
 }
 
+/// A video or sound on this computer, for Linux's player: GStreamer fetches http, file and blob links, so
+/// `nxr://` never reached the app and nothing local played.
+#[tauri::command]
+pub async fn local_media_url(app: AppHandle, path: String) -> Result<String, String> {
+    url(&app, &crate::proxy::url(crate::proxy::LOCAL, "f", &path), None).await
+}
+
 async fn start(lookup: Lookup) -> Result<(u16, String), String> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -186,6 +193,9 @@ async fn serve(lookup: &Lookup, sock: TcpStream, token: &str) -> std::io::Result
     }
     let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
     let mime = mime_guess::from_path(&key).first_or_octet_stream().to_string();
+    if account == crate::proxy::LOCAL {
+        return local(&mut sock, &req, &key, &mime).await;
+    }
     if big && let Some(film) = film(lookup, id, &account, &container, &key).await {
         return play(&film, &mut sock, &req, &mime).await;
     }
@@ -261,6 +271,42 @@ async fn play(film: &Arc<Film>, sock: &mut TcpStream, req: &Req, mime: &str) -> 
         b.truncate((last + 1 - at) as usize);
         sock.write_all(&b).await?;
         at += b.len() as u64;
+    }
+    Ok(())
+}
+
+/// A file on this computer. Videos and sounds only: nothing else is asked for here, so nothing else is given.
+async fn local(sock: &mut TcpStream, req: &Req, path: &str, mime: &str) -> std::io::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    let refuse = |status: &str, more: String| {
+        format!("HTTP/1.1 {status}\r\n{more}Connection: close\r\nContent-Length: 0\r\n\r\n")
+    };
+    if !mime.starts_with("video/") && !mime.starts_with("audio/") {
+        return sock.write_all(refuse("403 Forbidden", String::new()).as_bytes()).await;
+    }
+    let opened = async {
+        let f = tokio::fs::File::open(path).await?;
+        let m = f.metadata().await?;
+        if m.is_file() { Ok((f, m.len())) } else { Err(std::io::ErrorKind::InvalidInput.into()) }
+    };
+    let Ok::<_, std::io::Error>((mut f, total)) = opened.await else {
+        return sock.write_all(refuse("404 Not Found", String::new()).as_bytes()).await;
+    };
+    let start = req.range.map_or(0, |r| r.0);
+    if req.range.is_some_and(|(a, b)| a >= total || b.is_some_and(|b| b < a)) {
+        let size = format!("Content-Range: bytes */{total}\r\n");
+        return sock.write_all(refuse("416 Range Not Satisfiable", size).as_bytes()).await;
+    }
+    let plan = Plan::of(req.range, 200, None, Some(total));
+    let len = plan.len().unwrap_or(0);
+    f.seek(std::io::SeekFrom::Start(start)).await?;
+    let mut head = plan.head(mime);
+    if plan.len().is_none() {
+        head = head.replacen("\r\n\r\n", "\r\nContent-Length: 0\r\n\r\n", 1); // an empty file
+    }
+    sock.write_all(head.as_bytes()).await?;
+    if !req.head {
+        tokio::io::copy_buf(&mut BufReader::with_capacity(256 * 1024, f.take(len)), sock).await?;
     }
     Ok(())
 }
@@ -351,6 +397,52 @@ mod tests {
         assert!(same("abc", "abc"));
         assert!(!same("abc", "abd"));
         assert!(!same("abc", "ab"));
+    }
+
+    /// What Linux's player gets for a file on this computer.
+    #[tokio::test]
+    async fn local_media_streams_in_ranges() {
+        let dir = std::env::temp_dir().join(format!("noexplorer-ut-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body: Vec<u8> = (0..700_000u32).map(|i| (i % 251) as u8).collect();
+        let make = |name: &str, b: &[u8]| {
+            let p = dir.join(name);
+            std::fs::write(&p, b).unwrap();
+            p.to_str().unwrap().to_string()
+        };
+        let (film, secret) = (make("Kỳ nghỉ 100% #1?.mp4", &body), make("id_rsa.txt", b"secret"));
+        let empty = make("empty.mp4", b"");
+        let (port, token) = start(Arc::new(|_: &str| Err("no account".into()))).await.unwrap();
+        let at = |token: &str, path: &str| {
+            let u = crate::proxy::url(crate::proxy::LOCAL, "f", path);
+            format!("http://127.0.0.1:{port}/{token}{}", u.strip_prefix(crate::proxy::base()).unwrap())
+        };
+        let http = crate::webdav::http();
+        let get = |url: String, range: &'static str| {
+            let r = http.get(url);
+            if range.is_empty() { r } else { r.header("Range", range) }.send()
+        };
+        let r = get(at(&token, &film), "").await.unwrap();
+        assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (200, "video/mp4"));
+        assert_eq!(r.bytes().await.unwrap(), body);
+        let r = get(at(&token, &film), "bytes=699990-").await.unwrap();
+        assert_eq!(r.status(), 206);
+        assert_eq!(r.headers()["content-range"], "bytes 699990-699999/700000");
+        assert_eq!(r.bytes().await.unwrap(), body[699_990..]);
+        assert_eq!(get(at(&token, &film), "bytes=5-9").await.unwrap().bytes().await.unwrap(), body[5..10]);
+        assert_eq!(get(at(&token, &film), "bytes=700000-").await.unwrap().status(), 416);
+        assert_eq!(get(at(&token, &film), "bytes=9-5").await.unwrap().status(), 416);
+        assert_eq!(get(at(&token, &empty), "").await.unwrap().bytes().await.unwrap().len(), 0);
+        assert_eq!(http.head(at(&token, &film)).send().await.unwrap().headers()["content-length"], "700000");
+        // Only media, only with the token, only files that are there.
+        assert_eq!(get(at(&token, &secret), "").await.unwrap().status(), 403);
+        assert_eq!(get(at("wrong", &film), "").await.unwrap().status(), 403);
+        assert_eq!(get(at(&token, &format!("{film}.mp4")), "").await.unwrap().status(), 404);
+        for ext in ["mp4", "m4v", "mov", "webm", "ogv", "mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus"] {
+            let r = get(at(&token, &make(&format!("a.{ext}"), b"x")), "").await.unwrap();
+            assert_eq!(r.status(), 200, "{ext}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     async fn r_total(http: &reqwest::Client, url: &str) -> u64 {

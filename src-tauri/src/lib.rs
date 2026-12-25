@@ -40,6 +40,7 @@ mod iphone;
 mod iphone_backup;
 mod jobs;
 mod jumpmenu;
+mod linux;
 mod local;
 mod media;
 mod oauth;
@@ -244,6 +245,8 @@ pub fn run() {
             remote::remote_size,
             remote::presign,
             remote::media_url,
+            stream::local_media_url,
+            linux::linux_about,
             stream::media_flow,
             viewer::text_part,
             viewer::archive_list,
@@ -380,6 +383,7 @@ pub fn run() {
             search::search_remote,
             search::cancel_search,
             tray::show_after_relaunch,
+            tray::relaunch_updated,
             tray::window_visible,
         ])
         .build(tauri::generate_context!())
