@@ -50,7 +50,7 @@ impl<R: Read> Read for Zst<R> {
                         length, ..
                     })) => {
                         let skipped = io::copy(&mut (&mut self.source).take(length.into()), &mut io::sink())?;
-                        if skipped < length.into() {
+                        if skipped < u64::from(length) {
                             return Err(io::ErrorKind::UnexpectedEof.into());
                         }
                     }
