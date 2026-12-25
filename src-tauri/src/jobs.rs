@@ -206,6 +206,7 @@ impl Job {
         self.cancel.load(Ordering::Relaxed)
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only video.rs asks, on macOS so far
     pub fn is_paused(&self) -> bool {
         self.paused.load(Ordering::Relaxed)
     }

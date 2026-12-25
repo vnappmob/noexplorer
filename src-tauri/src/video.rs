@@ -18,6 +18,7 @@ use crate::state::AppState;
 use crate::util::{file_name, unique_path};
 
 #[derive(Deserialize, Clone, Debug)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // read by the encoder
 pub struct Smaller {
     /// The picture's short side in pixels; 0 keeps its size.
     short: u32,
