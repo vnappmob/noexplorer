@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-25
+
 ### Added
 - macOS: make a video smaller. **Edit** on a video, or right-click one or several → **Reduce size…**: pick 1080p, 720p,
   the same picture packed tighter, or "Fit in 25 MB", and see what each will weigh before you start. It saves a copy
