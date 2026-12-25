@@ -307,6 +307,17 @@ pub fn open(app: &AppHandle, i: usize) {
     }
 }
 
+/// Shows a folder, or a file in its folder, in the NoExplorer window that was in front: a window with one
+/// file has no panes. `key` as in `Job::made`; no account: this computer.
+#[tauri::command]
+pub fn show_place(app: AppHandle, account: Option<String>, bucket: Option<String>, key: String) {
+    let front = app.try_state::<JumpState>().map(|s| s.front.lock().unwrap().clone()).unwrap_or_default();
+    let to = if app.get_webview_window(&front).is_some() { front } else { "main".to_string() };
+    crate::windows::focus(&app, &to);
+    let what = serde_json::json!({ "account": account, "bucket": bucket, "key": key });
+    let _ = app.emit_to(tauri::EventTarget::webview_window(&to), "show-place", what);
+}
+
 pub fn setup(app: &AppHandle) {
     app.manage(JumpState::default());
     #[cfg(target_os = "macos")]

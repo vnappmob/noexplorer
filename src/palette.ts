@@ -11,6 +11,7 @@ import { expand, expandedSide } from "./tabs";
 import { printable } from "./photoprint";
 import { canEditText } from "./files";
 import { canEditPhoto } from "./photosave";
+import { canShrink } from "./videosize";
 import { newWindow } from "./windows";
 import { canReopen, closeTab, currentTab, openTab, reopenTab, selectTab, tabCount, tabList } from "./localtabs";
 import { canSpeedTest, openSpeedTest } from "./speedtest";
@@ -157,6 +158,8 @@ function build(): Entry[] {
     cmd(`Print ${plural(printable(doc).length, "picture")}…`, "print", () => paneAction(active, "print"), "⌘P");
   if (doc.length === 1 && (canEditPhoto(doc[0]) || canEditText(doc[0])))
     cmd(`Edit ${doc[0].name}`, "pencil", () => paneAction(active, "edit-photo"));
+  if (doc.length && !active.onDevice && doc.every(canShrink))
+    cmd(`Reduce the size of ${plural(doc.length, "video")}…`, "film", () => paneAction(active, "shrink"));
   if (undoLabel()) cmd(`Undo ${undoLabel()}`, "history", () => undo(), "⌘Z");
   if (undoLabel(true)) cmd(`Redo ${undoLabel(true)}`, "history", () => redo(), "⇧⌘Z");
   for (const [m, label, ic] of [

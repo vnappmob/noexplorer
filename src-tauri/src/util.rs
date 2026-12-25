@@ -158,56 +158,26 @@ pub fn check_bucket_name(name: &str, azure: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Text files, by extension: the same list as `KIND.text` in files.ts.
+const TEXT: &str = "txt md markdown log json yaml yml toml ini conf cfg env csv tsv xml sql sh bash zsh py js ts tsx jsx \
+    rs go java kt swift c h cpp hpp cs php rb html css scss vue dart gradle properties dockerfile \
+    gitignore srt vtt ass ssa lrc htm mjs cjs jsonc json5 jsonl ndjson geojson webmanifest bat cmd ps1 \
+    psm1 fish lua svelte astro less sass styl tex bib sty diff patch rst adoc org nfo pl pm r jl kts m \
+    mm cc cxx hh hxx scala groovy clj ex exs erl hs ml fs vb pas asm proto graphql gql tf tfvars hcl nix \
+    cmake mk editorconfig gitattributes gitmodules dockerignore npmrc m3u m3u8 cue opml rss atom xsl xsd \
+    kml gpx csproj sln";
+
 pub fn is_text_like(key: &str) -> bool {
     let ext = key.rsplit('.').next().unwrap_or("").to_lowercase();
-    matches!(
-        ext.as_str(),
-        "txt"
-            | "md"
-            | "markdown"
-            | "log"
-            | "json"
-            | "yaml"
-            | "yml"
-            | "toml"
-            | "ini"
-            | "conf"
-            | "cfg"
-            | "env"
-            | "csv"
-            | "tsv"
-            | "xml"
-            | "sql"
-            | "sh"
-            | "bash"
-            | "zsh"
-            | "py"
-            | "js"
-            | "ts"
-            | "tsx"
-            | "jsx"
-            | "rs"
-            | "go"
-            | "java"
-            | "kt"
-            | "swift"
-            | "c"
-            | "h"
-            | "cpp"
-            | "hpp"
-            | "cs"
-            | "php"
-            | "rb"
-            | "html"
-            | "css"
-            | "scss"
-            | "vue"
-            | "dart"
-            | "gradle"
-            | "properties"
-            | "dockerfile"
-            | "gitignore"
-    )
+    TEXT.split(' ').any(|e| e == ext)
+}
+
+/// A file's Content-Type by name, for the web view's players: the guess for .m4b is a type none of them knows.
+pub fn view_mime(key: &str) -> String {
+    match mime_guess::from_path(key).first_or_octet_stream().to_string() {
+        m if m == "audio/m4b" => "audio/mp4".into(),
+        m => m,
+    }
 }
 
 /// Content-Type for an upload: from the object's own name, else the local file's (a relayed copy's
@@ -262,7 +232,13 @@ mod tests {
         );
         assert_eq!(file_name("x/y/"), "y");
         assert!(is_text_like("README.MD"));
-        assert!(!is_text_like("photo.jpg"));
+        assert!(!is_text_like("photo.jpg") && !is_text_like("a/b") && !is_text_like(""));
+        assert_eq!((view_mime("a.m4b"), view_mime("a.aiff")), ("audio/mp4".into(), "audio/aiff".into()));
+        // The page has the same list.
+        let ts = include_str!("../../src/files.ts");
+        let list = ts.split_once("text: words(").unwrap().1.split_once(")").unwrap().0;
+        let list: String = list.split('"').skip(1).step_by(2).collect();
+        assert_eq!(list, TEXT);
     }
 
     #[test]

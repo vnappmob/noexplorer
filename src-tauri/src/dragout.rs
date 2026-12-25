@@ -146,6 +146,7 @@ pub async fn drag_out_prepare(
         let _ = std::fs::remove_dir_all(&dir);
         return Err(e);
     }
+    crate::leftovers::handed(dir);
     Ok(tops)
 }
 

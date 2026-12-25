@@ -92,14 +92,18 @@ function drawBar(p: Pane) {
 }
 
 /** Opens the folder a result is in, with the result selected. */
-export async function showInFolder(p: Pane, e: Item) {
+export async function showInFolder(p: Pane, e: Pick<Item, "key">, remote = p.isRemote) {
   const key = e.key.replace(/[\\/]+$/, "");
   const cut = Math.max(key.lastIndexOf("/"), key.lastIndexOf("\\"));
-  const parent = p.isRemote ? (cut >= 0 ? key.slice(0, cut + 1) : "") : key.slice(0, Math.max(cut, 1));
+  const parent = remote ? (cut >= 0 ? key.slice(0, cut + 1) : "") : key.slice(0, Math.max(cut, 1));
   await p.go(parent);
   const i = p.view.findIndex((x) => x.key.replace(/[\\/]+$/, "") === key);
   if (i >= 0) p.selectIndex(i);
 }
+
+/** The folder an archive became, or the file in its folder (`JobEvent.made`). */
+export const goMade = (p: Pane, made: string, remote = p.isRemote) =>
+  made.endsWith("/") ? p.go(remote ? made : made.slice(0, -1)) : showInFolder(p, { key: made }, remote);
 
 export function setupSearch() {
   let pendingRender = 0;

@@ -57,9 +57,11 @@ export function viewerMenus(h: MenuHost): Menu[] {
   const text = !c && !!t?.isEditing;
   const editing = !!c?.isEditing || text;
   const kind = c?.doc.pdf ? "pdf" : c?.doc.kind;
-  const zoomable = !!c || !!t || !!h.viewer.content.image;
+  /** What Find and Select all are about when it isn't a document. */
+  const doc = t ?? h.viewer.content.book;
+  const zoomable = !!c || !!doc || !!h.viewer.content.image;
   const cmd = (x: OfficeCommand) => () => c?.command(x);
-  const both = (x: OfficeCommand, y: string) => () => (c ? c.command(x) : t?.run(y));
+  const both = (x: OfficeCommand, y: string) => () => (c ? c.command(x) : doc?.run(y));
   const ACCEL: Partial<Record<string, string>> = {
     open: "CmdOrCtrl+O",
     print: "CmdOrCtrl+P",
@@ -131,8 +133,8 @@ export function viewerMenus(h: MenuHost): Menu[] {
           ? document.execCommand("selectAll")
           : c
             ? c.view.selectAll()
-            : void t?.run("select-all"),
-      enabled: !!c || !!t || inField(),
+            : void doc?.run("select-all"),
+      enabled: !!c || !!doc || inField(),
     },
     "-",
     {
@@ -141,7 +143,7 @@ export function viewerMenus(h: MenuHost): Menu[] {
       key: "⌘F",
       accel: "CmdOrCtrl+F",
       run: both("find", "find"),
-      enabled: !!c || !!t,
+      enabled: !!c || !!doc,
     },
     {
       id: "find-next",
@@ -149,7 +151,7 @@ export function viewerMenus(h: MenuHost): Menu[] {
       key: IS_MAC ? "⌘G" : "F3",
       accel: IS_MAC ? "CmdOrCtrl+G" : undefined,
       run: both("find-next", "find-next"),
-      enabled: !!c || !!t,
+      enabled: !!c || !!doc,
     },
     {
       id: "find-prev",
@@ -157,7 +159,7 @@ export function viewerMenus(h: MenuHost): Menu[] {
       key: IS_MAC ? "⇧⌘G" : "⇧F3",
       accel: IS_MAC ? "Shift+CmdOrCtrl+G" : undefined,
       run: both("find-prev", "find-prev"),
-      enabled: !!c || !!t,
+      enabled: !!c || !!doc,
     },
   ];
   const zoom = (d: 1 | -1 | 0, x: OfficeCommand) => () => (c ? c.command(x) : h.viewer.zoomStep(d));

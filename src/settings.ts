@@ -739,6 +739,7 @@ async function syncGeneralControls() {
   for (const k of OPEN_KINDS) box(`open_${k}`).checked = g.open_in_app?.[k] !== false;
   box("edit_office").checked = g.edit_office !== false;
   box("csv_as_sheet").checked = g.csv_as_sheet !== false;
+  box("book_layout").value = g.book_layout === "pages" ? "pages" : "scroll";
   drawOpenTypes();
   box("swipe_panes").checked = g.swipe_panes;
   box("swipe_media").checked = g.swipe_media;
@@ -781,6 +782,7 @@ async function onGeneralChange(ev: Event) {
       move_originals: box("move_originals").value === "keep" ? "keep" : "trash",
       edit_office: box("edit_office").checked,
       csv_as_sheet: box("csv_as_sheet").checked,
+      book_layout: box("book_layout").value === "pages" ? "pages" : "scroll",
       jump_menu: {
         windows: box("jump_windows").checked,
         folders: box("jump_folders").checked,
@@ -801,7 +803,7 @@ async function onGeneralChange(ev: Event) {
   }
 }
 
-const OPEN_KINDS = ["image", "video", "audio", "pdf", "text", "archive", "office"] as const;
+const OPEN_KINDS = ["image", "video", "audio", "pdf", "text", "book", "archive", "office"] as const;
 
 /** File types with an app of their own (Open with… → Always open), each with a × to forget it. */
 function drawOpenTypes() {

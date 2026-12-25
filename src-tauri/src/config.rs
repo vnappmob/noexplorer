@@ -137,6 +137,8 @@ pub struct General {
     pub edit_office: bool,
     /// .csv / .tsv open as a sheet; off: as text. Both can be edited.
     pub csv_as_sheet: bool,
+    /// Books: "scroll" (default) or "pages" (bookview.ts).
+    pub book_layout: String,
 }
 
 /// The parts of the Dock / tray menus (jumpmenu.rs). Recent folders are off by default: they show
@@ -170,6 +172,8 @@ pub struct OpenInApp {
     pub audio: bool,
     /// Text, code and Markdown.
     pub text: bool,
+    /// EPUB books (epub.rs).
+    pub book: bool,
     /// Archives the viewer lists (archive.rs).
     pub archive: bool,
     /// Word, Excel and PowerPoint files (Settings → Office files).
@@ -178,7 +182,7 @@ pub struct OpenInApp {
 
 impl Default for OpenInApp {
     fn default() -> Self {
-        Self { image: true, video: true, pdf: true, audio: true, text: true, archive: true, office: true }
+        Self { image: true, video: true, pdf: true, audio: true, text: true, book: true, archive: true, office: true }
     }
 }
 
@@ -202,6 +206,7 @@ impl Default for General {
             move_originals: "trash".into(),
             edit_office: true,
             csv_as_sheet: true,
+            book_layout: "scroll".into(),
         }
     }
 }
@@ -582,7 +587,8 @@ mod tests {
             .unwrap()
             .general;
         assert!(!g.open_in_app.image && g.open_in_app.text && g.open_in_app.archive && g.open_in_app.audio);
-        assert!(g.open_in_app.office && g.open_with.is_empty());
+        assert!(g.open_in_app.office && g.open_in_app.book && g.open_with.is_empty());
+        assert_eq!(g.book_layout, "scroll");
     }
 
     #[test]

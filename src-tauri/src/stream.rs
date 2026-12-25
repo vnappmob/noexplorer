@@ -192,7 +192,7 @@ async fn serve(lookup: &Lookup, sock: TcpStream, token: &str) -> std::io::Result
         return sock.write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").await;
     }
     let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
-    let mime = mime_guess::from_path(&key).first_or_octet_stream().to_string();
+    let mime = crate::util::view_mime(&key);
     if account == crate::proxy::LOCAL {
         return local(&mut sock, &req, &key, &mime).await;
     }
@@ -438,7 +438,10 @@ mod tests {
         assert_eq!(get(at(&token, &secret), "").await.unwrap().status(), 403);
         assert_eq!(get(at("wrong", &film), "").await.unwrap().status(), 403);
         assert_eq!(get(at(&token, &format!("{film}.mp4")), "").await.unwrap().status(), 404);
-        for ext in ["mp4", "m4v", "mov", "webm", "ogv", "mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus"] {
+        for ext in [
+            "mp4", "m4v", "mov", "webm", "ogv", "mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus", "m4b",
+            "aiff", "3gp",
+        ] {
             let r = get(at(&token, &make(&format!("a.{ext}"), b"x")), "").await.unwrap();
             assert_eq!(r.status(), 200, "{ext}");
         }

@@ -26,6 +26,7 @@ import { newWindow } from "./windows";
 import { canManagePolicy } from "./policy";
 import { canSpeedTest } from "./speedtest";
 import { canArchive, isArchive } from "./archives";
+import { canShrink } from "./videosize";
 import { backupHere } from "./iphonebackup";
 import { syncMenu } from "./sync";
 import { SYS } from "./frame";
@@ -64,6 +65,7 @@ export function showMenu(p: Pane, x: number, y: number, above = false) {
     if (one && p.search) items.push(["show-in-folder", "Show in its folder", "folder"]);
     if (one && !one.dir) items.push(["preview", "Preview", "eye"], ["open-with", "Open with", "external"]);
     if (one && (canEditPhoto(one) || (canEditText(one) && !p.onDevice))) items.push(["edit-photo", "Edit", "pencil"]);
+    if (!p.onDevice && sel.every(canShrink)) items.push(["shrink", "Reduce size…", "film"]);
     if (printable(sel).length === sel.length) items.push(["print", "Print…", "print"]);
     if (canDocWindow(one)) items.push(["doc-window", "Open in new window", "window"]);
     if (!p.isRemote && one) items.push(["reveal", SYS.reveal, "search"]);

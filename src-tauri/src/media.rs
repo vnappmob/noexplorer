@@ -18,6 +18,8 @@ use tauri::{AppHandle, Manager};
 pub(crate) const HEAD: u64 = 512 << 10;
 /// A video's index (the `moov` box) is read when it's at most this big.
 const MOOV_MAX: u64 = 8 << 20;
+/// The same on this computer: an hour of 4K has a big one.
+const MOOV_MAX_LOCAL: u64 = 64 << 20;
 /// A preview JPEG stored in a RAW file is fetched when it's at most this big.
 pub const PREVIEW_MAX: u64 = 8 << 20;
 /// The same for the full view of a RAW file: some cameras store a full-size JPEG of 10-20 MB.
@@ -51,6 +53,8 @@ pub struct MediaInfo {
     codec: Option<String>,
     bitrate: Option<u64>,
     audio: Option<String>,
+    /// Its colors are HDR (PQ or HLG).
+    hdr: bool,
 }
 
 /// Where the bytes come from: a file on this computer or a remote object.
@@ -420,7 +424,7 @@ async fn video_info(src: &Src) -> Result<Option<MediaInfo>, String> {
         }
         let (len, name, hdr) = box_header(&h, size_total.map(|t| t - at))?;
         if &name == b"moov" {
-            if len > MOOV_MAX {
+            if len > if matches!(src, Src::Local(_)) { MOOV_MAX_LOCAL } else { MOOV_MAX } {
                 return Ok(None);
             }
             let (moov, _) = src.read(at + hdr, len - hdr).await?;
@@ -507,6 +511,12 @@ fn parse_moov(moov: &[u8], file_size: Option<u64>) -> Option<MediaInfo> {
                 m.height = be32(t, at + 4).map(|h| h >> 16).filter(|&h| h > 0);
             }
             if let Some((fourcc, body)) = entry {
+                // colr: "nclx" or "nclc", primaries, transfer (16 PQ, 18 HLG).
+                m.hdr = body
+                    .get(78..)
+                    .and_then(|b| child(b, b"colr"))
+                    .and_then(|c| c.get(6..8))
+                    .is_some_and(|t| t == [0, 16] || t == [0, 18]);
                 let dolby = matches!(&fourcc, b"dvh1" | b"dvhe" | b"dvav" | b"dva1")
                     || body.get(78..).is_some_and(|b| boxes(b).iter().any(|(n, _)| n == b"dvcC" || n == b"dvvC"));
                 let name = match &fourcc {
@@ -602,6 +612,62 @@ fn parse_moov(moov: &[u8], file_size: Option<u64>) -> Option<MediaInfo> {
         m.bitrate = Some((size as f64 * 8.0 / d) as u64);
     }
     (m.duration.is_some() || m.codec.is_some()).then_some(m)
+}
+
+/// Where a local video's `moov` box body is, and that body.
+fn moov_of(f: &mut std::fs::File) -> Option<(u64, Vec<u8>)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let end = f.metadata().ok()?.len();
+    let mut at = 0;
+    while at + 8 <= end {
+        let mut h = [0; 16];
+        let n = (end - at).min(16) as usize;
+        f.seek(SeekFrom::Start(at)).ok()?;
+        f.read_exact(&mut h[..n]).ok()?;
+        let (len, name, hdr) = box_header(&h[..n], Some(end - at)).ok()?;
+        if &name == b"moov" {
+            if !(hdr..=MOOV_MAX_LOCAL).contains(&len) || at + len > end {
+                return None;
+            }
+            let mut b = vec![0; (len - hdr) as usize];
+            f.seek(SeekFrom::Start(at + hdr)).ok()?;
+            f.read_exact(&mut b).ok()?;
+            return Some((at + hdr, b));
+        }
+        at += len.max(8);
+    }
+    None
+}
+
+/// When a local video says it was recorded: seconds since 1904, as its boxes keep it.
+pub(crate) fn recorded(path: &std::path::Path) -> Option<u64> {
+    let (_, moov) = moov_of(&mut std::fs::File::open(path).ok()?)?;
+    let h = child(&moov, b"mvhd")?;
+    let t = if h.first() == Some(&1) { be64(h, 4) } else { be32(h, 4).map(u64::from) };
+    t.filter(|&t| t > 0)
+}
+
+/// Writes that moment into a video we just made, in place of now.
+pub(crate) fn set_recorded(path: &std::path::Path, t: u64) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut f = std::fs::File::options().read(true).write(true).open(path)?;
+    let Some((at, moov)) = moov_of(&mut f) else { return Ok(()) };
+    let traks: Vec<&[u8]> = boxes(&moov).into_iter().filter(|(n, _)| n == b"trak").map(|(_, b)| b).collect();
+    let heads =
+        child(&moov, b"mvhd").into_iter().chain(traks.iter().flat_map(|t| {
+            [child(t, b"tkhd"), child(t, b"mdia").and_then(|m| child(m, b"mdhd"))].into_iter().flatten()
+        }));
+    for h in heads {
+        // `h` is a part of `moov`: how far in is where it is in the file.
+        let off = at + (h.as_ptr() as usize - moov.as_ptr() as usize) as u64 + 4;
+        f.seek(SeekFrom::Start(off))?;
+        match h.first() {
+            Some(1) if h.len() >= 12 => f.write_all(&t.to_be_bytes())?,
+            Some(0) if h.len() >= 8 => f.write_all(&u32::try_from(t).unwrap_or(0).to_be_bytes())?,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// "+10.7769+106.7009+012.3/" → (lat, lon).

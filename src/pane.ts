@@ -916,7 +916,11 @@ export class Pane {
   private cellHtml(i: number) {
     const e = this.view[i];
     const k = e.dir ? "" : thumbKind(e.name);
-    const thumb = k === "image" || k === "video" ? ` data-thumb="${k}"` : "";
+    // A book's cover is a picture like the others to thumbs.ts.
+    const thumb =
+      k === "image" || k === "video" || k === "book"
+        ? ` data-thumb="${k === "video" ? k : "image"}"${k === "book" ? " data-book" : ""}`
+        : "";
     const [stem, ext] = colPrefs(this.kind).ext && !this.isGallery ? splitExt(e.name, e.dir) : [e.name, ""];
     return `<div class="row cell${this.selected.has(e.key) ? " sel" : ""}${this.pending.has(e.key) ? " deleting" : ""}${cutKeys.has(e.key) ? " cut" : ""}${e.ghost ? " ghost" : ""}${e.hidden ? " dim" : ""}" role="option" aria-selected="${this.selected.has(e.key)}" data-i="${i}"${e.dir ? ` data-dir="${esc(e.key)}"` : ""}${thumb}${this.isGallery ? ` title="${esc(e.name)}"` : ""}>
       <span class="tile">${this.iconHtml(e, e.dir ? icon(this.dirIcon(e.key)) : fileIconHtml(e.name))}${ext && !this.isGallery ? `<span class="ext">${esc(ext)}</span>` : ""}</span>

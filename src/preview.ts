@@ -2,10 +2,11 @@
 // officeui.ts's. This file knows which file of the pane is shown and which are beside it, slides
 // between them (track.ts), and closes it: back to the files, asking first when something's unsaved.
 
+import { askGo } from "./archives";
 import { invoke } from "./ipc";
 import { holdDoc, officeWhere } from "./dochold";
 import { fileActs } from "./fileacts";
-import { fileIconHtml, kindOf, localSrc, needsDecoder, readsAsDoc, readsAsOffice, viewKind } from "./files";
+import { fileIconHtml, isBook, kindOf, localSrc, needsDecoder, readsAsDoc, readsAsOffice, viewKind } from "./files";
 import { nameProblem, renameTo, undo } from "./fileops";
 import { bindBars, bindFull, renameField } from "./frame";
 import { dropStage } from "./gallery";
@@ -18,16 +19,18 @@ import { active } from "./panes";
 import { openPalette } from "./palette";
 import { NoPdfViewer } from "./pdf";
 import { editingPhoto, editPhoto } from "./photoedit";
-import { canEditPhoto, type Saved } from "./photosave";
+import type { Saved } from "./photosave";
 import { menuPoint, openMenu } from "./popover";
 import { printHere } from "./printhere";
+import { goMade } from "./search";
 import { syncAction } from "./sync";
 import { coverUrl, fullId, fullUrl, fullUrls, loadPicture, posterUrl, postersLoaded } from "./thumbs";
 import { canShare } from "./actions";
 import { Track } from "./track";
 import type { Item } from "./types";
-import { $, esc, toast } from "./util";
+import { $, esc, fail, toast } from "./util";
 import { moreItems, openLabel, type FileActs } from "./viewcmds";
+import { editVideo, shrinkVideos } from "./videoedit";
 import { Viewer, type HandOff } from "./viewer";
 import { viewerKey, type KeyHost } from "./viewkeys";
 import { copyShown, viewerMenus } from "./viewmenu";
@@ -73,13 +76,13 @@ let track: Track | null = null;
 let trackWhere = "";
 const whereOf = (p: Pane) => `${p.kind}|${p.account}|${p.bucket}|${p.cwd}`;
 
-/** The file shown reads as an Office document or a PDF. Fingers, drags and arrow keys belong to it (a sheet
+/** The file shown reads as an Office document, a PDF or a book. Fingers, drags and arrow keys belong to it (a sheet
  *  scrolls sideways, arrows move its cell), so none of them goes to another file: only ‹ › does, or
  *  closing it first (maintainer, 2026-12-22). True while it loads too, or a key held on the way
  *  through the folder would leave it again. */
 export function inOffice() {
   const e = pvItem();
-  return !!e && readsAsDoc(e);
+  return !!e && (readsAsDoc(e) || isBook(e.name));
 }
 
 /** The preview's track, for swipes (main.ts). None while a picture is zoomed (then a swipe pans) or
@@ -327,13 +330,9 @@ async function doneEditing(p: Pane, e: Item, s: EditState | null) {
 
 /* ---------- what can be done with the file shown (viewcmds.ts) ---------- */
 
-/** The picture shown can't move: it's known not to be an animation. */
-const canEditNow = (e: Item) =>
-  office
-    ? !!office.chrome.editable
-    : viewer().content.text
-      ? !viewer().content.text!.why
-      : canEditPhoto(e) && !!viewer().content.editable;
+/** A picture is known not to move, a video that this computer can encode. */
+const canEditNow = () =>
+  office ? !!office.chrome.editable : viewer().content.text ? !viewer().content.text!.why : !!viewer().content.editable;
 
 export function acts(): FileActs | null {
   const e = pvItem();
@@ -347,13 +346,19 @@ export function acts(): FileActs | null {
       window: () => openDocWindow(p, e),
       info: () => (office ? office.chrome.toggleInfo() : viewer().toggleInfo()),
       rename: () => void rename(p, e),
-      edit: canEditNow(e) ? () => editNow(p, e) : undefined,
+      edit: canEditNow() ? () => editNow(p, e) : undefined,
       print: printable ? printHere : undefined,
       saveCopy: () => officeCommand("save-copy") || viewer().content.text?.run("save-copy"),
+      extracted: (made) => void afterExtract(p, e, made),
       gone: () => afterGone(p, e),
     },
     !!office?.chrome.isEditing || editingText(),
   );
+}
+/** Only while the archive is still what's shown: the question is about it. */
+async function afterExtract(p: Pane, e: Item, made: string) {
+  if (pv?.pane !== p || pv.key !== e.key || !(await askGo(made)) || !(await leavePreview())) return;
+  goMade(p, made).catch(fail);
 }
 const anchorNow = () =>
   (office?.chrome.el ?? box()).querySelector<HTMLElement>('.vf-always [data-a="more"]') ?? $("preview");
@@ -375,6 +380,15 @@ function runAct(id: string, anchor: HTMLElement) {
 function editNow(p: Pane, e: Item) {
   if (office) return office.chrome.command("edit");
   if (viewer().content.text) return void viewer().content.text!.startEdit();
+  const video = viewer().content.player?.m;
+  if (video) {
+    if (!(video instanceof HTMLVideoElement && viewer().content.editable)) return;
+    return editVideo(p, e, video, {
+      root: box(),
+      closed: () => refreshMenu(),
+      show: (made, downloads) => void showMade(p, made, downloads),
+    });
+  }
   void editPhoto(p, e, {
     root: box(),
     closed: () => refreshMenu(),
@@ -385,6 +399,18 @@ function editNow(p: Pane, e: Item) {
     },
   });
 }
+
+/** A copy of a video is ready: in the preview when that's open on its folder, else in the list. */
+async function showMade(p: Pane, made: string, downloads: boolean) {
+  if (downloads) return void invoke("show_place", { key: made }).catch(fail);
+  if (pv?.pane === p) await p.load(true);
+  const now = p.view.find((x) => x.key === made);
+  if (pv?.pane === p && now) return select(p, now);
+  if (await leavePreview()) goMade(p, made).catch(fail);
+}
+/** Reduce size… on videos in the list. */
+export const shrinkFiles = (p: Pane, items: Item[]) =>
+  void shrinkVideos(p, items, (made, downloads) => void showMade(p, made, downloads));
 
 /** The text shown is being edited. */
 const editingText = () => !office && !!viewer().content.text?.isEditing;
@@ -399,10 +425,10 @@ async function textSaved(p: Pane, s: { key: string }) {
   select(p, now);
 }
 
-/** Edit… on a picture or a text in the list: the viewer opens on it, editing. */
+/** Edit on a picture or a text in the list: the viewer opens on it, editing. */
 export async function editFile(p: Pane, e: Item) {
   await openPreview(p, e);
-  if (pv?.key === e.key && canEditNow(e)) editNow(p, e);
+  if (pv?.key === e.key && canEditNow()) editNow(p, e);
 }
 
 async function rename(p: Pane, e: Item) {

@@ -153,6 +153,23 @@ async fn serve(app: &AppHandle, req: &Request<Vec<u8>>) -> Result<Response<Vec<u
         }
         return res.body(b.to_vec()).map_err(|e| e.to_string());
     }
+    if let Some(rest) = path.strip_prefix("~epub/") {
+        let (id, part) = rest.split_once('/').ok_or("Not a part of a book")?;
+        let (b, mime) = crate::epub::part(id.parse().map_err(|_| "Not a book")?, dec(Some(part))).await?;
+        // Never a page of its own: epubpage.ts reads chapters as text and cleans them first.
+        let mime = if mime.contains("html") || mime.contains("xml") && !mime.starts_with("image/") {
+            "text/plain; charset=utf-8".into()
+        } else {
+            mime
+        };
+        return Response::builder()
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header("X-Content-Type-Options", "nosniff")
+            .body(b)
+            .map_err(|e| e.to_string());
+    }
     let mut parts = path.splitn(3, '/');
     let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
     let range = req.headers().get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(parse_range);
@@ -187,7 +204,7 @@ async fn serve(app: &AppHandle, req: &Request<Vec<u8>>) -> Result<Response<Vec<u
         }
         (bytes, total)
     };
-    let mime = mime_guess::from_path(&key).first_or_octet_stream().to_string();
+    let mime = crate::util::view_mime(&key);
     let mime = if mime.starts_with("text/") || crate::util::is_text_like(&key) {
         format!("{}; charset=utf-8", if mime.starts_with("text/") { mime.as_str() } else { "text/plain" })
     } else {

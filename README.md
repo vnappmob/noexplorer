@@ -57,17 +57,18 @@ Nextcloud) over Wi-Fi.
   and kept up to date as files change, with a storage bar for the disk. Online-only cloud folders
   (iCloud, OneDrive, Google Drive…) get a ☁ and are never scanned.
 - **One viewer for every file** (Space or a double-click): pictures (TIFF, AVIF, WebP, camera RAW previews, and
-  HEIC with your system's decoder), video, audio, text and code in color, Markdown, PDFs with find and an
+  HEIC with your system's decoder), video, audio, text and code in color, Markdown, EPUB books, PDFs with find and an
   outline, **Word, Excel and PowerPoint** files (.doc / .xls / .ppt too, with filters, find and slide shows),
   and what's inside an archive. Print them, or keep one in a window of its own. Any kind or file
   type can go to another app instead.
 - **Edit** pictures (crop, turn, straighten, resize, color), text or Markdown files (source and page side
-  by side), Excel, Word and PowerPoint files (cells and formulas; text, slides and pictures), and .csv / .tsv as a table. The old file
-  is always kept.
+  by side), Excel, Word and PowerPoint files (cells and formulas; text, slides and pictures), and .csv / .tsv as a table.
+  The old file is always kept.
+  On macOS, save a smaller copy of a video.
 - **Search** every folder below the current one (↵ in the filter box): words, `*`/`?` wildcards and
   `ext:pdf`, ~5× faster than `find`.
 - **Rename, move, duplicate** (F2, drag onto a folder) with ⌘Z undo; **zip and unzip** (.zip,
-  .tar.gz, .7z, .rar); **grid view** with thumbnails in four tile sizes and a **gallery view**; **favorites**; a **folder tree** when a side is
+  .tar.gz / .xz / .bz2 / .zst, .7z, .rar); **grid view** with thumbnails in four tile sizes and a **gallery view**; **favorites**; a **folder tree** when a side is
   expanded; **Share…** (macOS share sheet).
 - **Safe by design**: the app never overwrites local files. Downloads that would collide become
   `name (1).ext`, partial downloads never look complete, and removing local files means **Move to

@@ -50,7 +50,9 @@ export function badgeHtml(name: string) {
                   ? ["aud", icon("music")]
                   : k === "archive"
                     ? ["zip", icon("archive")]
-                    : ["txt", icon("doc")];
+                    : k === "book"
+                      ? ["book", icon("fBook")]
+                      : ["txt", icon("doc")];
   return `<span class="vf-badge ${cls}" aria-hidden="true">${face}</span>`;
 }
 

@@ -18,8 +18,13 @@ type LocalInfo = { created: number | null; modified: number | null; permissions:
 const rows = (list: [string, string][]) =>
   `<dl>${list.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>`;
 
-/** The column for `e`, filled in as answers come. `extra`: rows the viewer itself knows. */
-export function infoRail(p: Pane, e: Item, close: () => void, extra: [string, string][] = []) {
+/** The column for `e`, filled in as answers come. `book`: what an open book says about itself. */
+export function infoRail(
+  p: Pane,
+  e: Item,
+  close: () => void,
+  book?: { cover: string | null; rows: [string, string][] },
+) {
   const el = document.createElement("aside");
   el.className = "vf-info";
   el.dataset.bar = "";
@@ -33,7 +38,7 @@ export function infoRail(p: Pane, e: Item, close: () => void, extra: [string, st
     ["Size", `${fmtSize(e.size)} (${e.size.toLocaleString()} bytes)`],
   ];
   const draw = (list: [string, string][]) =>
-    (el.innerHTML = `<header><b>Info</b><button type="button" class="vf-ib" data-close aria-label="Close Info" title="Close Info">${icon("x")}</button></header>${rows(list)}${extra.length ? `<div>${rows(extra)}</div>` : ""}<div class="more"></div>`);
+    (el.innerHTML = `<header><b>Info</b><button type="button" class="vf-ib" data-close aria-label="Close Info" title="Close Info">${icon("x")}</button></header>${book ? `${book.cover ? `<img class="vf-cover" src="${esc(book.cover)}" alt="Cover" draggable="false" />` : ""}<div><h4>Book</h4>${rows(book.rows)}</div><div><h4>File</h4>${rows(list)}</div>` : rows(list)}<div class="more"></div>`);
   draw([...base, ["Modified", fmtDate(e.modified) || "—"]]);
   el.addEventListener("click", (ev) => (ev.target as Element).closest("[data-close]") && close());
   void (async () => {

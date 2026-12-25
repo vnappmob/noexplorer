@@ -450,9 +450,7 @@
                       <label>Default bucket <input name="bucket" placeholder="(optional)" spellcheck="false" /></label>
                     </div>
                     <label class="set-row plain"
-                      ><span
-                        ><b>Path-style requests</b
-                        ><small>Recommended for self-hosted servers</small></span
+                      ><span><b>Path-style requests</b><small>Recommended for self-hosted servers</small></span
                       ><input type="checkbox" class="switch" name="path_style" checked
                     /></label>
                   </details>
@@ -626,6 +624,17 @@
                 ><span><b>PDFs</b></span
                 ><input type="checkbox" class="switch" name="open_pdf"
               /></label>
+              <label class="set-row"
+                ><span><b>Books (EPUB)</b><small>Remembers where you stopped reading, on this computer.</small></span
+                ><input type="checkbox" class="switch" name="open_book"
+              /></label>
+              <label class="set-row"
+                ><span><b>Read books by</b><small>The same choice as Layout under Aa in an open book.</small></span
+                ><select name="book_layout" aria-label="Read books by">
+                  <option value="scroll">Scrolling</option>
+                  <option value="pages">Turning pages</option>
+                </select></label
+              >
               <label class="set-row"
                 ><span><b>Text, code and Markdown</b><small>Web pages (.html) still open in your browser.</small></span
                 ><input type="checkbox" class="switch" name="open_text"
@@ -847,8 +856,8 @@
             </dd>
             <dt>Thanks</dt>
             <dd>
-              Everyone running their own storage, and the open-source projects above.
-              Third-party licenses are listed in the
+              Everyone running their own storage, and the open-source projects above. Third-party licenses are listed in
+              the
               <a data-url="https://github.com/vnappmob/noexplorer/blob/main/THIRD-PARTY-LICENSES.md">repository</a>.
             </dd>
           </dl>

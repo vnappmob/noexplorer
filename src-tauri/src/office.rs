@@ -20,11 +20,12 @@ use tokio::sync::Semaphore;
 use crate::officesheet::{self, Csv};
 
 /// The extensions read: Office Open XML with its macro and template twins, and the binary
-/// formats of Office 97–2003 and .xlsb (amba's "legacy" feature converts those to their OOXML twin).
+/// formats of Office 97–2003 and .xlsb (amba's "legacy" feature converts those to their OOXML twin),
+/// and LibreOffice's .ods.
 /// Macros are never run: amba only reads.
-const EXTS: [&str; 21] = [
+const EXTS: [&str; 22] = [
     "docx", "docm", "dotx", "dotm", "doc", "dot", "pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", "pot", "pps",
-    "xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb",
+    "xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods",
 ];
 
 /// Largest file read (the design's 100 MB; amba's own default cap is 128 MB).
@@ -207,11 +208,26 @@ pub(crate) fn keep(open: Open, mut meta: OpenDoc) -> OpenDoc {
     meta
 }
 
+fn ods(bytes: &[u8]) -> Result<amba_office::ods::Converted, String> {
+    use amba_office::ods::OdsError;
+    amba_office::ods::convert(bytes).map_err(|e| match e {
+        OdsError::Encrypted => why(Error::Encrypted),
+        OdsError::NotSpreadsheet(_) | OdsError::FlatXml => "Not a format NoExplorer can draw".into(),
+        _ => "The file is damaged".into(),
+    })
+}
+
 /// `split`: what a .csv being edited is split at (its first line may say something else by now).
 pub(crate) fn open_doc(bytes: &[u8], name: &str, split: Option<char>) -> Result<(Open, OpenDoc), String> {
     let cancel = Cancel::new();
     let csv = officesheet::is_text(name).then(|| Arc::new(Csv::open(bytes.to_vec(), name, split)));
-    let bytes = if csv.is_some() { b"A".as_slice() } else { bytes };
+    // amba's viewer reads LibreOffice's spreadsheets through their Excel twin, made in memory.
+    let ods = if name.to_lowercase().ends_with(".ods") { Some(ods(bytes)?) } else { None };
+    let (bytes, name) = match &ods {
+        Some(twin) => (twin.xlsx.as_slice(), "sheet.xlsx"),
+        None if csv.is_some() => (b"A".as_slice(), name),
+        None => (bytes, name),
+    };
     let limits = Limits::page().with_max_input_bytes(LOCAL_MAX).with_timeout(PAGE_DEADLINE).with_cancel(&cancel);
     let mut doc = Document::open_with_fonts(bytes, Some(name), &limits, fonts()).map_err(why)?;
     let kind = match doc.format() {
@@ -226,7 +242,8 @@ pub(crate) fn open_doc(bytes: &[u8], name: &str, split: Option<char>) -> Result<
         let s = doc.page_sizes().map_err(why)?;
         (s.count, s.count_exact, s.default, s.sizes)
     };
-    let meta = OpenDoc { id: 0, kind, pages, exact, width, height, sizes, simplified: doc.simplified() };
+    let cut = ods.is_some_and(|o| o.report.truncated);
+    let meta = OpenDoc { id: 0, kind, pages, exact, width, height, sizes, simplified: doc.simplified() || cut };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     Ok((
         Open {
@@ -660,7 +677,7 @@ mod tests {
         assert!(is_office("deck.pptx"));
         assert!(is_office("b.xlsx"));
         assert!(is_office("old.doc") && is_office("Book.XLS") && is_office("talk.ppt") && is_office("b.xlsb"));
-        assert!(is_office("macro.xlsm") && is_office("show.ppsx"));
+        assert!(is_office("macro.xlsm") && is_office("show.ppsx") && is_office("b.ods"));
         assert!(!is_office("docx") && !is_office("notes.txt") && !is_office("a.pdf"));
     }
 
@@ -668,6 +685,34 @@ mod tests {
     #[test]
     fn broken_files_fail() {
         assert!(open_doc(b"PK\x03\x04 not really a zip", "x.docx", None).is_err());
+    }
+
+    /// A LibreOffice spreadsheet opens as a grid, with its values.
+    #[test]
+    fn reads_ods() {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        let o = zip::write::SimpleFileOptions::default();
+        let ns = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0""#;
+        let mime = "application/vnd.oasis.opendocument.spreadsheet";
+        let manifest = format!(
+            r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="{mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>"#
+        );
+        let content = format!(
+            r#"<office:document-content {ns} office:version="1.3"><office:body><office:spreadsheet><table:table table:name="Budget"><table:table-row><table:table-cell office:value-type="string"><text:p>Rent</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="1250"><text:p>1250</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#
+        );
+        for (name, body) in [("mimetype", mime), ("content.xml", &content), ("META-INF/manifest.xml", &manifest)] {
+            z.start_file(name, o).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+        }
+        let bytes = z.finish().unwrap().into_inner();
+        let (open, meta) = open_doc(&bytes, "b.ods", None).map_err(|e| panic!("{e}")).unwrap();
+        assert_eq!(meta.kind, "sheet");
+        let mut doc = open.doc.lock().unwrap();
+        assert!(doc.sheet_layout_json(0).unwrap().contains("Budget"));
+        let tile = String::from_utf8_lossy(&doc.sheet_tile(0, 0..8, 0..8).unwrap()).into_owned();
+        assert!(tile.contains("Rent") && tile.contains("1250"), "{tile}");
+        assert!(open_doc(b"PK\x03\x04 not really a zip", "x.ods", None).is_err());
     }
 
     /// Reads a real document: `NOEXPLORER_OFFICE_FILE=path cargo test office_real -- --ignored --nocapture`.

@@ -104,7 +104,7 @@ let native = /Mac/.test(navigator.userAgent) && "__TAURI_INTERNALS__" in window;
 /** Where the pointer is: the native stream has no position. */
 let px = -1;
 let py = -1;
-for (const type of ["pointermove", "wheel"] as const)
+for (const type of ["pointermove", "mousemove", "wheel"] as const)
   window.addEventListener(
     type,
     (e) => {
@@ -128,13 +128,23 @@ let touches = 0;
 /** `touches` when the last arrow swipe stepped (-1: none spent). */
 let spent = -1;
 
+/** Times fingers came down on the pad, each once (macOS): what tells a new swipe from the last one's
+ *  momentum for a page that turns by wheel events itself (epubpage.ts). */
+let hands = 0;
+let resting = false;
+export const handsDown = () => hands;
+
 function onScroll(e: Scroll) {
+  if (e.p === "maybegin" || (e.p === "began" && !resting)) hands++;
+  resting = e.p === "maybegin";
   if (e.p === "maybegin" || e.p === "began") touches++;
   if (e.p === "maybegin" || (e.p === "began" && nstate !== "deciding")) {
     // Fingers on the pad: over a follow zone they catch the picture where it is, sliding or not.
     nacc = 0;
     nsum = { x: 0, y: 0 };
     ntrail = [];
+    // A window just opened, the pointer not moved in it yet: its middle, where the file is.
+    if (px < 0) [px, py] = [innerWidth / 2, innerHeight / 2];
     const z = zoneAt(px, py);
     // Over something that scrolls sideways (a document zoomed wider than the window): the fingers pan it.
     const under = document.elementFromPoint(px, py);
@@ -220,9 +230,19 @@ function settle() {
 /** Travel that steps, by wheel events: a third of a small picture, never more than an arrow swipe needs. */
 const farEnough = (w: number) => Math.min(w * FOLLOW_SHARE, STEP);
 
+let listening = false;
+/** Returns what takes the zone away again. */
 export function bindSwipe(el: HTMLElement, o: SwipeOpts) {
-  zones.push({ el, o });
-  if (zones.length === 1) window.addEventListener("wheel", onWheel, { passive: true, capture: true });
+  const z: Zone = { el, o };
+  zones.push(z);
+  if (!listening) window.addEventListener("wheel", onWheel, { passive: true, capture: true });
+  listening = true;
+  return () => {
+    const i = zones.indexOf(z);
+    if (i >= 0) zones.splice(i, 1);
+    if (zone === z) reset();
+    if (nz === z) ((nz = null), (nstate = "no"));
+  };
 }
 
 /** The innermost zone holding the topmost element under the point (a fresh hit test, not the event's

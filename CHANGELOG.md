@@ -5,6 +5,29 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- macOS: make a video smaller. **Edit** on a video, or right-click one or several → **Reduce size…**: pick 1080p, 720p,
+  the same picture packed tighter, or "Fit in 25 MB", and see what each will weigh before you start. It saves a copy
+  beside the original, which isn't changed, on a remote too, while you go on working.
+- Read EPUB books: a double-click or Space opens one, on this computer or a remote. Contents at the side, scrolling or
+  turning pages like paper, along with your fingers on a trackpad (two side by side in a wide window), font, line spacing, page color and text size, find through the whole
+  book, footnotes with Back, and the place you stopped at. Books of fixed pages show them whole. The grid shows covers.
+  Books locked by a store (DRM) can't be opened, and say so.
+- Open and extract .tar.xz, .tar.bz2 and .tar.zst, and single compressed files (.gz, .xz, .bz2, .zst: `access.log.gz`
+  gives `access.log`). Space also looks inside .jar, .apk, .ipa, .cbz, .cbr and .cb7; a double-click still opens those
+  in their own app.
+- Many more text and code files open as text, subtitles (.srt, .vtt) and scripts among them. A file of a type
+  NoExplorer doesn't know opens as text when it is text.
+- LibreOffice spreadsheets (.ods) open as a sheet, to read.
+- After **Extract here** in the viewer, NoExplorer asks whether to go to the new folder.
+- .m4b, .aiff and .3gp play where the system can.
+
+### Fixed
+- Remote files opened in another app, dragged out or shared no longer pile up in the temporary folder while NoExplorer
+  keeps running: a copy is removed a day after its last use, unless an app has it open or you changed it.
+- Quitting while an archive is being made or extracted no longer leaves a hidden half-made file behind: it's removed
+  the next time NoExplorer starts.
+
 ## [0.6.5] - 2026-12-25
 
 ### Added

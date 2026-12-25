@@ -35,6 +35,8 @@ export type Hooks = {
   edit?: () => unknown;
   print?: () => unknown;
   saveCopy?: () => unknown;
+  /** An archive was extracted: what came out. */
+  extracted: (made: string) => unknown;
   /** The file went to the Trash or is being deleted: the viewer goes to the next one. */
   gone: () => unknown;
 };
@@ -66,7 +68,7 @@ export function fileActs(p: Pane, e: Item, h: Hooks, editing: boolean): FileActs
   run.rename = h.rename;
   run.transfer = () => transfer(p, [e]);
   if (canShareLink(p)) run["share-link"] = () => shareLink(p, e);
-  if (isArchive(e.name) && canArchive(p)) run.extract = () => extract(p, e);
+  if (isArchive(e.name) && canArchive(p)) run.extract = () => extract(p, e, h.extracted);
   const gone = async (f: Promise<unknown>) => (await f, h.gone());
   run.trash = () => gone(p.isRemote ? deleteRemote(p, [e]) : trashLocal([e], true));
   run["delete-now"] = () => gone(p.isRemote ? deleteRemote(p, [e]) : deleteLocalNow([e]));

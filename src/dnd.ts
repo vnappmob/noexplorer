@@ -224,7 +224,7 @@ const edgeDistance = (ev: MouseEvent) =>
   Math.min(ev.clientX, ev.clientY, window.innerWidth - 1 - ev.clientX, window.innerHeight - 1 - ev.clientY);
 
 /** The last remote items downloaded for a drag-out: dragging the same ones again starts at once
- *  (the button came up while they were downloading). Temp copies, wiped at the next launch. */
+ *  (the button came up while they were downloading). Temp copies, removed by leftovers.rs. */
 let lastPrep: { sig: string; paths: Promise<string[]> } | null = null;
 
 /** Starts downloading a remote drag's items in the background; errors wait for the drag-out. */

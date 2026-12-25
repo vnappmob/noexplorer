@@ -132,6 +132,9 @@ body.mac:not(.is-full) .vf-top {
 .vf-badge.zip {
   background: #7a5a2b;
 }
+.vf-badge.book {
+  background: #96701a;
+}
 .vf-badge.pdf {
   background: #a4262c;
 }
@@ -1555,7 +1558,7 @@ body:has(.vf-menurow) #popover {
   .vf-of {
     display: none;
   }
-  .vf-ib.vf-tx:not([data-a="extract"], [data-a="stop-extract"]) span {
+  .vf-ib.vf-tx:not([data-a="extract"], [data-a="stop-extract"], [data-a="book-look"]) span {
     display: none;
   }
   .vf-top.on-edit .vf-tools > :not([data-a="find"]),
@@ -1570,6 +1573,276 @@ body:has(.vf-menurow) #popover {
     z-index: 6;
     inset: 0 0 0 auto;
     box-shadow: var(--shadow-pop);
+  }
+}
+/* A book (bookview.ts): the contents or what was found, and the text in a frame of its own. */
+.pv-slide.book {
+  padding: 0;
+}
+.eb {
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  background: var(--bg);
+}
+.eb-main {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+#pv-body .eb-main iframe {
+  display: block;
+  background: none;
+  opacity: 0;
+}
+#pv-body .eb.in iframe {
+  opacity: 1;
+}
+.eb-side {
+  flex: none;
+  width: 248px;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+}
+.eb-side.over {
+  position: absolute;
+  z-index: 6;
+  inset: 0 auto 0 0;
+  max-width: 85%;
+  box-shadow: var(--shadow-pop);
+}
+.eb-side h4 {
+  margin: 0 8px 8px;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+.eb-side button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.eb-side button.s,
+.eb-side button.hit {
+  color: var(--fg2);
+}
+.eb-side button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.eb-side button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.eb-side button.on {
+  background: var(--sel);
+  color: var(--fg);
+  font-weight: 600;
+}
+.eb-side button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.eb-side h5 {
+  margin: 8px 8px 2px;
+  display: flex;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.eb-side h5 u {
+  margin-left: auto;
+  text-decoration: none;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.eb-side button.hit {
+  padding: 4px 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.eb-side button.hit.on {
+  font-weight: 400;
+}
+.eb-side button.hit b {
+  font-weight: 700;
+  color: var(--fg);
+}
+.eb-side p {
+  margin: 8px;
+  color: var(--muted);
+}
+.vf-ib[data-a="book-look"] {
+  font:
+    600 14px/1 Georgia,
+    "Noto Serif",
+    serif;
+}
+.eb-pop {
+  position: absolute;
+  z-index: 7;
+  top: 10px;
+  right: 14px;
+  width: min(320px, calc(100% - 28px));
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 14px;
+  display: grid;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+}
+.eb-pop h4 {
+  margin: 0 0 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.eb-pop button {
+  font: inherit;
+}
+.eb-pop .vf-seg {
+  display: flex;
+}
+.eb-pop .vf-seg button {
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+}
+.eb-tone {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.eb-tone button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.eb-tone i {
+  width: 100%;
+  height: 38px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font:
+    600 15px Georgia,
+    "Noto Serif",
+    serif;
+}
+.eb-tone .on {
+  font-weight: 600;
+}
+.eb-tone .on i {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.eb-pop button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Pages: an arrow at each edge, and the fold between two of them. */
+.eb-edge {
+  position: absolute;
+  top: 44px;
+  bottom: 40px;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  opacity: 0.45;
+  display: grid;
+  place-items: center;
+}
+.eb-edge.l {
+  left: 2px;
+}
+.eb-edge.r {
+  right: 2px;
+}
+.eb-edge .i {
+  width: 22px;
+  height: 22px;
+}
+.eb-edge:hover:not(:disabled) {
+  opacity: 1;
+}
+.eb-edge:disabled {
+  opacity: 0;
+}
+.eb-fold {
+  position: absolute;
+  display: none;
+  left: 50%;
+  top: 44px;
+  bottom: 40px;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.14;
+  pointer-events: none;
+}
+.eb-main iframe[data-turning] ~ .eb-fold {
+  opacity: 0;
+}
+.two .eb-fold {
+  display: block;
+}
+.vf-facts b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.vf-facts button[data-a="book-back"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.vf-facts button .i {
+  width: 13px;
+  height: 13px;
+}
+.vf-info .vf-cover {
+  width: 120px;
+  max-height: 190px;
+  object-fit: contain;
+  object-position: left top;
+  border-radius: 3px;
+  flex: none;
+}
+@media (max-width: 600px) {
+  .eb-where {
+    display: none;
   }
 }
 /* Touch: the same buttons, easier to hit. */
@@ -1594,4 +1867,180 @@ body:has(.vf-menurow) #popover {
 /* ⋯ and the menu row have more rows than a list's menu; they show whole when the window has room. */
 body:is(.docwin, :has(#preview:not([hidden]))) #popover {
   max-height: calc(100vh - 64px);
+}
+
+/* ---------- a video made smaller (videoedit.ts, X14) ---------- */
+.vs-edit .pe-stage {
+  display: grid;
+  place-items: center;
+}
+.vs-edit .pe-stage video {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+}
+.vs-side {
+  width: 300px;
+}
+.vs-side .vs-wait {
+  padding: 16px;
+  margin: 0;
+  color: var(--muted);
+}
+.vs {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: var(--fs-sm);
+}
+.vs h4 {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.vs input[type="radio"],
+.vs input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.vs .vs-op {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 0 9px;
+  align-items: center;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+.vs .vs-op.on {
+  border-color: var(--accent);
+  background: var(--sel);
+}
+.vs-op em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.vs-op.on em {
+  font-weight: 600;
+  color: var(--fg);
+}
+.vs-op small {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.vs-fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vs-fit .vs-mb {
+  width: 56px;
+  height: 24px;
+  padding: 0 6px;
+  text-align: right;
+  font: inherit;
+  -webkit-appearance: textfield;
+  appearance: textfield;
+}
+.vs-mb::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+.vs-fmt {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.vs .vs-fmt label {
+  position: relative;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: 4px 6px;
+  color: var(--muted);
+}
+.vs .vs-fmt label.on {
+  background: var(--sel);
+  color: var(--fg);
+  font-weight: 600;
+}
+.vs-fmt input {
+  position: absolute;
+  opacity: 0;
+}
+.vs-fmt label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+.vs-say {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+.vs-note {
+  display: flex;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+.vs-note span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vs-note .i {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--warn);
+}
+.vs .vs-place {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.vs-sum {
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--muted);
+}
+.vs-sum:has(b:not(:empty)) {
+  border-top: 1px solid var(--line);
+}
+.vs-sum b {
+  display: block;
+  color: var(--fg);
+  font-size: calc(var(--fs) + 3px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.vs-sum .pe-b {
+  display: block;
+  margin-top: 8px;
+}
+.vs-dlg {
+  width: 460px;
+}
+.vs-dlg h3 span {
+  overflow-wrap: anywhere;
+}
+.vs-dlg .ox-dlg-btns {
+  margin-top: 16px;
+  align-items: center;
+}
+.vs-dlg .ox-dlg-btns small {
+  margin-right: auto;
+  color: var(--muted);
 }

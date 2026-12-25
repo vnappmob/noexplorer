@@ -2515,3 +2515,87 @@ numbers, and turns text starting with `=` into a formula.
 **Consequences.** Changing one cell in a 14 MB, 300,000-line file takes about 0.02 s in a debug build, sorting it about 3 s.
 Every undo step holds the whole file, within ADR-079's memory limit. A .csv that used `;` with commas in its first line is still
 guessed wrong when it opens, as before.
+
+<a id="adr-092"></a>
+
+## ADR-092: .xz, .bz2 and .zst are read by Rust ports, reading only
+
+Accepted · 2026-12-25
+
+**Context.** .tar.xz and .tar.zst are how Linux software and backups come, and .gz / .xz / .zst around one file is how logs
+and database dumps do. NoExplorer only opened .tar and .tar.gz.
+
+**Decision.**
+- `unpack.rs` turns such a file into its bytes; archive.rs and viewer.rs read a .tar, or the one file, from there.
+- `lzma-rust2` (already built for .7z), `bzip2` with its Rust backend and `ruzstd`: no C code to build on three systems,
+  licenses that allow it. Slower than the C libraries, by an amount only big archives show.
+- Several streams in one file are all read, as the usual tools do. An .xz may ask for 512 MB of memory and a .zst
+  for ruzstd's 128 MB; past that it's refused.
+- NoExplorer still makes only .zip and .tar.gz.
+- A file with one compressed file inside is named after the archive. The size is found by unpacking it, for up to 20 s.
+- .jar, .apk, .ipa and comic books are read as the zip, 7z or rar they are, but a double-click leaves them to their own app.
+
+**Consequences.** Four more crates (`bzip2`, `libbz2-rs-sys`, `ruzstd`, `twox-hash`). A .zst made with `--long=28` or more
+can't be opened. A 4.8 MB .tar gave the same bytes back from xz, bzip2, zstd and gzip files.
+
+<a id="adr-093"></a>
+
+## ADR-093: EPUB books are read by our own small reader
+
+Accepted · 2026-12-25
+
+**Context.** An .epub is a zip of web pages. epub.js and foliate-js show them; the first is no longer kept up, both are
+bigger than what's needed here and hand a book's own pages, scripts and all, to a frame that must be trusted.
+
+**Decision.**
+- `epub.rs` reads the zip with what .zip archives already use, no new crate: the spine, the contents (EPUB 3 nav, else the
+  EPUB 2 NCX), what the book says about itself. Font scrambling is undone; any other encryption is a store's lock, and
+  the book is refused with a card that says so. We don't try to open those.
+- A chapter is never shown as it comes. `epubpage.ts` makes it again from a list of allowed tags and attributes, in an
+  iframe whose CSP refuses scripts and the network. Styles are the book's, cleaned, each chapter in a shadow root.
+  (The frame has `allow-scripts` because WebKit otherwise doesn't run our listeners in it; the CSP is what stops scripts.)
+- Only chapters near the screen exist. Turning pages shows one chapter in CSS columns; how many pages the others take is
+  counted out of sight, and is "about" until then (always, over 6 MB of text).
+- A place is an element and how far down it, so it survives another font, size, window or layout. Places (500 books) and
+  how books look are kept on this computer in localStorage; scrolling or turning pages is a setting (`book_layout`).
+- Turning pages looks like paper (`leaf.ts`): the corner comes up, a slanted fold runs to the spine and the back shows,
+  under the fingers on a trackpad or by itself in 0.64 s. A stiff leaf turning in 3D was tried first and looked like
+  cardboard. The fold is clips and transforms, no canvas: a web view can't draw a page into one. One
+  chapter must show three of its pages at once then, so up to three copies of it are kept, made while nothing else goes
+  on. Chapters over 300 KB aren't copied; their pages slide in a little. A key held down and reduced motion skip it.
+- Files over 150 KB are cut into the chapters the contents name (`bookcut.ts`), and at a paragraph past 80,000
+  characters. Converted books often are one file: a real one was 1.4 MB with 81 chapters in it, all laid out at once
+  and too big for the leaf.
+- Reading only. A web link shows its real address and asks before the browser opens.
+- Sideways swipes don't change files in a book, as in Office documents (`inOffice`).
+
+**Consequences.** About 0.03 s to the first page of a 365-chapter sample book, 1.5 s to count its 2,762 pages (macOS web
+view, synthetic book). Vertical Japanese is set in rows. No printing, bookmarks or notes yet; .mobi and .azw3 aren't
+planned.
+
+<a id="adr-094"></a>
+
+## ADR-094: Videos are made smaller by the system's encoder, always as a copy
+
+Accepted · 2026-12-25
+
+**Context.** Phone videos are big, and people want a lighter one to send or keep. FFmpeg would do it on every system, but
+it's large and brings patented codecs we'd have to ship ([ADR-084](#adr-084)).
+
+**Decision.**
+- `video.rs` uses what the system has; on macOS AVFoundation, a reader and a writer with a thread per track.
+  `AVAssetExportSession` was not enough: its presets don't take a bit rate, so no size could be promised. Windows and
+  Linux don't offer it yet.
+- Always a new file, "name 1080p.mp4", beside the original; there's no replace, unlike pictures: encoding loses quality,
+  and the original can't be made again. It's written as a hidden `.part` and named once whole.
+- "Plays anywhere" (H.264) is chosen at first, "Smaller file" (HEVC) when the computer can encode it; the last choice is
+  kept. HDR in H.264 is mapped to ordinary colors by the system; in HEVC it stays HDR, 10 bits.
+- The UI works out the bit rate from the picture's size, frames a second and what the original spends (`videosize.ts`), so
+  the size shown and the size asked for are one number. "Fit in N MB" picks the biggest picture that still looks fair,
+  and encodes again a little lower if it comes out over. A copy that saves under a tenth isn't offered.
+- The date and camera are kept; the place it was filmed only when ticked. AAC sound is copied as it is.
+- One video at a time: the encoder is one piece of hardware. A remote video is downloaded, encoded and uploaded.
+
+**Consequences.** On an M4 Pro (debug build) 18 s of 4K became 1080p in 2.6 s and smaller 4K in 9 s. 24 copies of three
+clips came out −7 % to +5 % from the size shown. An HDR (HLG) clip made ordinary came out about 8 levels of 255 brighter
+than the system's own still of it, with the same hues. Other sound tracks, subtitles and chapters aren't copied.

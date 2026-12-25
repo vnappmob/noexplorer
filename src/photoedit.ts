@@ -35,6 +35,7 @@ import {
 import { canEditPhoto, checkPhoto, savePhoto, type Saved } from "./photosave";
 import type { Item } from "./types";
 import { esc, IS_MAC, keys, toast } from "./util";
+import { editingVideo } from "./videoedit";
 
 const RATIOS: [string, number][] = [
   ["Free", 0],
@@ -61,8 +62,8 @@ const SIDE_MIN = 16;
 
 let open: Editor | null = null;
 
-/** The editor is open: its keys and the menu bar's Undo / Redo are its own (menubar.ts). */
-export const editingPhoto = () => open;
+/** This editor or the video one (videoedit.ts) is open: its keys and the menu bar's Undo / Redo are its own (menubar.ts). */
+export const editingPhoto = () => open ?? editingVideo();
 
 /** Around the editor: the preview (preview.ts) or a window of its own (docwin.ts). */
 export type PhotoHost = {

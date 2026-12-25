@@ -18,7 +18,8 @@ import { showInFolder } from "./search";
 import type { Pane } from "./pane";
 import { closeView, local, remote, remotes } from "./panes";
 import { splitView } from "./settings";
-import { canDocWindow, editFile, openDocWindow, openPreview } from "./preview";
+import { canDocWindow, editFile, openDocWindow, openPreview, shrinkFiles } from "./preview";
+import { canShrink } from "./videosize";
 import { copyPath } from "./palette";
 import { printPictures } from "./photoprint";
 import { canEditText } from "./files";
@@ -215,7 +216,7 @@ export const canShareLink = (p: Pane) => p.isRemote && linkDays(p) > 0;
 const SHARE_MAX = 200 * 1024 * 1024;
 
 /** Share…: `items` to the share sheet at the pointer. Remote ones are downloaded to temp first
- *  (`drag_out_prepare`, wiped at launch), since the sheet only takes files that exist. */
+ *  (`drag_out_prepare`, removed by leftovers.rs), since the sheet only takes files that exist. */
 export async function shareItems(p: Pane, items: Item[]) {
   if (!items.length) return;
   try {
@@ -469,6 +470,7 @@ export function paneAction(p: Pane, act: string) {
     preview: () => one && !one.dir && openPreview(p, one),
     "doc-window": () => canDocWindow(one) && openDocWindow(p, one),
     print: () => printPictures(p, sel),
+    shrink: () => sel.length && sel.every(canShrink) && shrinkFiles(p, sel),
     "edit-photo": () => one && (canEditPhoto(one) || canEditText(one)) && editFile(p, one),
     open: () => one && !one.dir && openItem(p, one),
     "open-dir": () => one && p.go(one.key),

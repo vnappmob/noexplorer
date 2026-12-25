@@ -75,7 +75,7 @@ const faq: [string, string][] = [
   ],
   [
     "Which files can it open without another app?",
-    "Pictures (JPEG, PNG, WebP, AVIF, TIFF, the preview inside camera RAW files, and HEIC with your system's decoder), video and audio your system can play, PDFs, text, code, Markdown and what's inside .zip, .7z, .rar and .tar archives, and Word, Excel and PowerPoint files, with no Office app. Any kind or file type can go to another app instead.",
+    "Pictures (JPEG, PNG, WebP, AVIF, TIFF, the preview inside camera RAW files, and HEIC with your system's decoder), video and audio your system can play, PDFs, EPUB books, text, code, Markdown and what's inside .zip, .7z, .rar and .tar archives, and Word, Excel and PowerPoint files, with no Office app. Any kind or file type can go to another app instead.",
   ],
   [
     "Can I edit files in it?",
@@ -129,7 +129,7 @@ const ld = {
       featureList: [
         "File explorer with tabs, windows and a folder tree",
         "Live folder sizes, faster than ncdu",
-        "Viewer for pictures, video, audio, PDF, text, Markdown, code and zip, 7z, rar and tar archives",
+        "Viewer for pictures, video, audio, PDF, EPUB books, text, Markdown, code and zip, 7z, rar and tar archives",
         "Edit pictures, text and Markdown files; print",
         "Search, rename, move, duplicate with undo, zip and unzip",
         "Remote file browser for S3, R2, B2, Wasabi, Google Cloud Storage, Azure Blob, Nextcloud, WebDAV, OneDrive and SFTP",
@@ -294,7 +294,7 @@ const ld = {
             <a href="/docs/tools/"><i aria-hidden="true">✏️</i><b>Rename, move, undo</b><span>F2, drag onto a folder, duplicate; ⌘Z undoes the last one. Nothing is overwritten.</span></a>
           </li>
           <li>
-            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">🗜️</i><b>Zip &amp; unzip</b><span>Compress to .zip or .tar.gz, extract zip, rar, tar and 7z.</span></a>
+            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">🗜️</i><b>Zip &amp; unzip</b><span>Compress to .zip or .tar.gz, extract zip, rar, 7z and tar, .tar.xz and .tar.zst too.</span></a>
           </li>
           <li>
             <a href="/docs/tools/#grid-and-gallery-views"><i aria-hidden="true">🖼️</i><b>Grid &amp; favorites</b><span>Thumbnails of photos and videos, icons in color by type; star the folders you use most.</span></a>
@@ -321,6 +321,9 @@ const ld = {
           </li>
           <li>
             <a href="/docs/tools/#pdfs"><i aria-hidden="true">📕</i><b>PDFs</b><span>Pages and outline on the side, find with a count, select, copy and print.</span></a>
+          </li>
+          <li>
+            <a href="/docs/tools/#books-epub"><i aria-hidden="true">📖</i><b>Books</b><span>EPUB books by chapter, scrolling or turning pages, back where you stopped reading.</span></a>
           </li>
           <li>
             <a href="/docs/tools/#edit-text-and-markdown"><i aria-hidden="true">📝</i><b>Text &amp; Markdown</b><span>Edit with undo, find and replace; a Markdown page beside its source, code in color.</span></a>

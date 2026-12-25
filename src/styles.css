@@ -2112,6 +2112,10 @@ button:focus-visible,
   transition: opacity 0.2s;
   background: var(--bg2);
 }
+/* A cover is read whole: its title is often at an edge. */
+.cell[data-book] .tile .thumb {
+  object-fit: contain;
+}
 .cell .tile.has-thumb .thumb {
   opacity: 1;
 }

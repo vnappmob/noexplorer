@@ -51,7 +51,9 @@ This is the deep reference. For orientation, read [AGENTS.md](../AGENTS.md) firs
 | `jobs.rs` | Background jobs | `Job` (atomic counters, errors, cancel flag), `Job::spawn` (250 ms ticker + final event), `cancel` |
 | `remote.rs` | Browsing commands | Thin wrappers over `Remote`: `list_buckets`, `list`, `remote_size`, `presign`, `media_url`, `read_text`, `mkdir`, `delete` |
 | `stream.rs` | Media stream | Loopback HTTP server on 127.0.0.1 (random port, secret token in the path) that relays a provider's ranged GET to the webview's player as bytes arrive, for video/audio previews without presigned URLs (ADR-052) |
-| `archive.rs` | Zip / unzip | `compress_local`, `extract_local`, `compress_remote`, `extract_remote`: zip and tar.gz writers, zip/tar/tgz/7z readers through `safe_rel`, temp names then rename (ADR-058) |
+| `archive.rs` | Zip / unzip | `compress_local`, `extract_local`, `compress_remote`, `extract_remote`: zip and tar.gz writers, readers for zip, tar (plain, gz, xz, bz2, zst: `unpack.rs`), one compressed file, 7z and rar through `safe_rel`, temp names then rename (ADR-058) |
+| `leftovers.rs` | Our own temporary files | `making` (written down until renamed or removed), `handed` (copies other apps were given), swept at launch and hourly while there are any |
+| `video.rs` | Videos made smaller (macOS) | `video_ready`, `video_smaller`: AVFoundation reader + writer, one at a time, a new file beside the original, here or on a remote (ADR-094) |
 | `rar.rs` | RAR, reading only | `list`, `extract` over the `rars` crate, sets of parts (ADR-086) |
 | `passwords.rs` | Passwords of locked archives | `unlock` tries until one fits, `ask` / `archive_password`: a job waits for the window's answer (ADR-087) |
 | `sync.rs` | Sync folders | Pairs + per-pair state (`sync-pairs.json`, `sync/<id>.json`: base, versions, ☁ files, mass-deletion pending), three-way `plan` → `one_way` → `apply_modes`, `execute` (full or scoped to changed files; Nextcloud folder ETags reuse the saved listing; renames as `find_moves`/`folder_moves`; per-file run log, failed files with retries, `verify`), versions vault (`vault/<id>/`, server `.noexplorer-versions/`), scheduler (watcher with paths, server watch via Client Push or folder ETag polling, every N min, daily times), autosave/open-file hold-back (ADR-059); tests in `sync/tests.rs` |
@@ -213,6 +215,7 @@ means the active account (ADR-025).
 | `office_sheet_pages` | `id, sheet` | number | office | Pages a worksheet prints on; drawn with `office_page` and `sheet` |
 | `office_close` | `id` | — | office | Closes an open document; a page being drawn stops |
 | `open_window` | `label?, init?, x?, y?` | `string` | windows | Opens another window (ADR-060): `label` brings back an earlier one, else a new `wN`; `init` = JSON starting layout (`{localPath, views, split}`) the page reads as `window.__NX_INIT`; `x`/`y` = a screen point to open it at (a torn-off tab, `tearoff.ts`), else it cascades |
+| `show_place` | `account?, bucket?, key` | – | jumpmenu | Brings the NoExplorer window that was in front forward and sends it `"show-place"`: a folder (`key` ends in `/`) or a file in its folder; used by windows with one file after an extraction |
 | `set_jump_menu` | `menu {title, panes [{pane, name, at, account, bucket, prefix, head, nodes [{label, bucket, prefix, on, kids}]}], recent [{label, pane, account, bucket, prefix, at}]}` | – | jumpmenu | The calling window's part of the Dock menu (macOS) and the tray menu (ADR-071, M7); a choice emits `"tray-open-folder"` `{pane, account, bucket, prefix}` to that window |
 | `preview_open` | `open` | — | windows | The page's preview opened or closed: while it's open, the window's close button closes the preview (emits `"close-preview"` to that window) instead of the window |
 | `restore_windows` | – | `string[]` | windows | The extra windows open at the last quit (`windows.json`), reopened |
@@ -236,6 +239,8 @@ means the active account (ADR-025).
 | `photo_info` | `account, container, key` | `{dpi, animated, hdr, taken, location}` | photoedit | What a picture's first bytes say: print size, what can be kept or would be lost |
 | `photo_check` | `account, container, key` | `{seen, jpeg, png, fixed}` | photoedit | Before saving: the file's token, free names beside it, why it can't be replaced |
 | `photo_save` | raw body + `x-photo` header (percent-encoded JSON) | `{key, name}` or null | photoedit | Writes an edited picture beside the original or over it (ADR-081); null = the original changed, ask again |
+| `video_ready` | `path?` | `{can, hevc, free, downloads}` | video | Whether this computer can encode, and room for the copy (no `path`: a remote video, the temp folder) |
+| `video_smaller` | `account?, bucket?, key, how {short, rate, sound, hevc, place, limit?, tag}, downloads` | job id | video | Saves a smaller copy as "name tag.mp4"; `downloads`: there instead of beside it (local videos) |
 | `text_part` | `account, container, key, start, max, encoding?` | `TextPart` | viewer | A text file a part at a time (512 KB first), with its encoding found from the bytes |
 | `text_edit_open` | `account, container, key` | `{text, encoding, bom, token, rid}` | textedit | All of a text file, to edit it; an error says why it can only be read (ADR-088) |
 | `text_edit_check` | `account, container, key, token` | as `office_edit_check` | textedit | Before the save question: is the file still the one read |
@@ -243,6 +248,8 @@ means the active account (ADR-025).
 | `text_edit_copy` | `draft, name, downloads` | as `text_edit_save` | textedit | Saves as a new file, never over one |
 | `text_edit_draft` · `text_edit_end` | `draft` · `rid, open` | – | textedit | Keeps what isn't saved as a recovery copy; drops it (`open`: editing goes on) |
 | `archive_list` | `account, container, key, token?` | `Listing` | viewer | What's inside an archive, nothing extracted; one on a server is downloaded to the temp folder first |
+| `epub_open` | `account, container, key, token?` | `Meta {id, title, author, publisher, published, language, uid, cover, chapters [{path, size}], toc [{title, path, anchor, depth}], fixed, rtl}` | epub | Opens a book (≤ 8 at once); one on a server is downloaded to the temp folder first. Its files are then read at `nxr://…/~epub/<id>/<path>` |
+| `epub_close` | `id` | – | epub | Lets the book go, with its temp file |
 | `viewer_cancel` | `token` | – | viewer | Stops a load the viewer started |
 | `print_window` | – | – | windows | The system's print dialog for the calling window's page (`WebviewWindow::print`; `window.print()` does nothing in WKWebView). officeui.ts fills `#ox-print` first |
 | `window_at` | `x, y` (screen, logical) | `{label, x, y} \| null` | windows | The other NoExplorer window under a screen point, with the point in its page coordinates (drags between windows); `null` on Wayland, which hides positions |
@@ -255,7 +262,7 @@ The TS mirror is `JobEvent` in `src/types.ts`.
 
 ```jsonc
 {
-  "id": "uuid", "kind": "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup" | "zip" | "unzip" | "sync" | "lcopy" | "lmove" | "ldelete", "label": "a.txt, b.txt +3 more",
+  "id": "uuid", "kind": "up" | "down" | "copy" | "delete" | "move" | "dup" | "backup" | "zip" | "unzip" | "video" | "sync" | "lcopy" | "lmove" | "ldelete", "label": "a.txt, b.txt +3 more",
   "account": "profile-id", "bucket": "demo", "prefix": "backups/",   // remote side (copy: the destination)
   "src_account": null, "src_bucket": null,         // copy: the source view (for the beam)
   "src_dir": "/Users/me/Projects",                 // upload: local folder; copy: source prefix (route in the ring's panel)
@@ -264,6 +271,9 @@ The TS mirror is `JobEvent` in `src/types.ts`.
   "status": "running" | "done" | "error" | "cancelled",
   "error": null | "2 errors. First: x.bin: …",     // per-file failures don't stop the job
   "dest": "/Users/me/Downloads/x.bin",             // download: what "Show" reveals
+  "made": "/Users/me/Downloads/Photos/",           // unzip and video, when done: what came out (path or key; a folder ends in "/")
+  "step": "make",                                  // video: "wait" | "get" | "make" | "put"
+  "made_size": 0,                                  // video, when done: the copy's bytes
   "local_dir": "/Users/me/Downloads"               // download: refresh the left pane if it shows this folder
 }
 ```
@@ -340,7 +350,8 @@ Remote image/video/audio/pdf: `presign(inline=true)` → a media element's `src`
 Local media: `localSrc(path)` (`nxr://localhost/~local/f/…`, served by `proxy.rs`; Tauri's asset
 protocol is off, ADR-035). Pictures the web view can't read (HEIC, TIFF, AVIF, RAW previews) come from
 `nxr://…/~img/…` as JPEG or PNG (`pictures.rs`, ADR-083; HEIC through the system's decoder, `heicsys.rs`, ADR-084). Text: `text_part`, put in through
-`textContent`. Archives: `archive_list`. Anything else shows a card with Open with….
+`textContent`. Archives: `archive_list`. Books: `epub_open`, then
+`nxr://…/~epub/…` for chapters, styles, fonts and pictures (`bookview.ts`, `epubpage.ts`, ADR-093). Anything else shows a card with Open with….
 The frame, commands and keys are the same for every kind and in one-file windows (ADR-082).
 
 **Accounts (profiles)**
@@ -468,7 +479,8 @@ Imports go one way to avoid cycles: `main → (actions, dnd, keyboard, menu, set
 | Secret keys | OS credential store: Keychain / Credential Manager / Secret Service, `service = <app identifier>`, `account = <profile id>` |
 | Open extra windows (ADR-060) | `<app config dir>/windows.json`: labels reopened at the next start |
 | UI preferences (`localStorage`) | Per window (`<label>:` prefix for `w2`, `w3`…): `localPath`, `views`, `split`. Shared: `bucket@<profileId>`, `prefix@<profileId>`, `hidden`, `local.sortBy`, `local.sortDir`, `remote.sortBy`, `remote.sortDir`, `theme`, `textSize`, `split` |
-| "Open" temp files | `$TMP/noexplorer/` (wiped at startup) |
+| "Open", drag-out and Share temp files | `$TMP/noexplorer/` (wiped at startup; while running, a copy goes a day after its last use unless an app has it open or it was changed: `leftovers.rs`) |
+| Temporary files being made beside the user's | `<app data dir>/making.json`: their paths, so those a killed app left are removed at the next start (`leftovers.rs`) |
 | Private folders opened in the app (macOS) | `<app config dir>/granted.json`: lets automatic size scans enter them (ADR-022) |
 | Remote folder listings (ADR-063, ADR-067) | Memory (300 folders) and IndexedDB `listings` in the webview's storage (1,000 folders, ≤ 5,000 entries each) (`listcache.ts`) |
 | Folder tree (ADR-069) | IndexedDB `trees`, one record per root: the newest 2,000 folder listings + folders unfolded by hand (`tree.ts`) |

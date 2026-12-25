@@ -115,7 +115,7 @@ pub struct Drive {
     /// "internal", "external", "removable" (SD cards, USB sticks, discs) or "network".
     kind: &'static str,
     total: u64,
-    available: u64,
+    pub(crate) available: u64,
     /// It can be ejected (or unmounted) from the drives menu.
     eject: bool,
 }
@@ -503,7 +503,7 @@ pub struct VolumeInfo {
     name: String,
     total: u64,
     /// What the OS calls available (macOS: including purgeable space, as System Settings shows).
-    available: u64,
+    pub(crate) available: u64,
 }
 
 #[tauri::command]
@@ -515,7 +515,7 @@ pub async fn volume_info(path: String) -> Result<VolumeInfo, String> {
 
 /// macOS: the same numbers as System Settings → Storage (NSURL volume resource values).
 #[cfg(target_os = "macos")]
-fn volume(p: &Path) -> Result<VolumeInfo, String> {
+pub(crate) fn volume(p: &Path) -> Result<VolumeInfo, String> {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2_foundation::{
@@ -546,7 +546,7 @@ fn volume(p: &Path) -> Result<VolumeInfo, String> {
 }
 
 #[cfg(windows)]
-fn volume(p: &Path) -> Result<VolumeInfo, String> {
+pub(crate) fn volume(p: &Path) -> Result<VolumeInfo, String> {
     use std::os::windows::ffi::OsStrExt;
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -593,7 +593,7 @@ fn volume(p: &Path) -> Result<VolumeInfo, String> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn volume(p: &Path) -> Result<VolumeInfo, String> {
+pub(crate) fn volume(p: &Path) -> Result<VolumeInfo, String> {
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())?;

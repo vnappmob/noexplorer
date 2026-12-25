@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, maxBuffer: 1 << 30 }).toString();
 const OK =
-  /^(MIT|MIT-0|Apache-2\.0|0BSD|BSD-[23]-Clause|ISC|Zlib|Unlicense|Unicode-3\.0|CC0-1\.0|BSL-1\.0|MPL-2\.0|CDLA-Permissive-2\.0|OFL-1\.1)$/;
+  /^(MIT|MIT-0|Apache-2\.0|0BSD|BSD-[23]-Clause|ISC|Zlib|Unlicense|Unicode-3\.0|CC0-1\.0|BSL-1\.0|MPL-2\.0|CDLA-Permissive-2\.0|OFL-1\.1|bzip2-1\.0\.6)$/;
 /** "A OR B" is fine when one side is; "A AND B" needs both. */
 const allowed = (l) =>
   l

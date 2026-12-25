@@ -1,6 +1,7 @@
 //! Zip and unzip (ADR-058): make a `.zip` or `.tar.gz` from files and
-//! folders, and extract `.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z` and `.rar` (rar.rs, ADR-086: reading
-//! only, with sets of parts).
+//! folders, and extract what `KINDS` lists: `.zip` and files that are one (`.jar`, `.apk`, `.cbz`…), `.tar`
+//! plain or compressed (unpack.rs), one compressed file (`access.log.gz`), `.7z` and `.rar` (rar.rs,
+//! ADR-086: reading only, with sets of parts).
 //!
 //! - Nothing is overwritten (ADR-006): a new archive gets a free name (`Archive (1).zip`), and an
 //!   archive is extracted into a new folder. Both are written under a temporary name first and
@@ -28,19 +29,53 @@ use crate::provider::Remote;
 use crate::rar;
 use crate::state::AppState;
 use crate::transfer::SKIP_NAMES;
+use crate::unpack;
 use crate::util::{file_name, job_label, safe_rel};
 
-/// Archive formats this module can extract, by name (lowercase). Mirrors `isArchive` in files.ts.
-pub fn kind_of(name: &str) -> Option<&'static str> {
+/// Archives this module can extract, by the end of their name; a longer ending comes before the one it ends
+/// with. Mirrors `isArchive` in archives.ts.
+const KINDS: [(&str, &str); 23] = [
+    (".tar.gz", "tgz"),
+    (".tar.xz", "txz"),
+    (".tar.bz2", "tbz"),
+    (".tar.zst", "tzst"),
+    (".tgz", "tgz"),
+    (".txz", "txz"),
+    (".tbz2", "tbz"),
+    (".tbz", "tbz"),
+    (".tzst", "tzst"),
+    (".tar", "tar"),
+    (".gz", "gz"),
+    (".xz", "xz"),
+    (".bz2", "bz2"),
+    (".zst", "zst"),
+    (".zip", "zip"),
+    (".jar", "zip"),
+    (".apk", "zip"),
+    (".ipa", "zip"),
+    (".cbz", "zip"),
+    (".7z", "7z"),
+    (".cb7", "7z"),
+    (".rar", "rar"),
+    (".cbr", "rar"),
+];
+
+fn ending(name: &str) -> Option<&'static (&'static str, &'static str)> {
     let n = name.to_lowercase();
-    [(".tar.gz", "tgz"), (".tgz", "tgz"), (".tar", "tar"), (".zip", "zip"), (".7z", "7z"), (".rar", "rar")]
-        .into_iter()
-        .find(|(ext, _)| n.ends_with(ext) && n.len() > ext.len())
-        .map(|(_, k)| k)
+    KINDS.iter().find(|(ext, _)| n.ends_with(ext) && n.len() > ext.len())
+}
+
+pub fn kind_of(name: &str) -> Option<&'static str> {
+    ending(name).map(|(_, kind)| *kind)
+}
+
+/// One compressed file, not an archive of several: what's inside has no name but the archive's own.
+pub fn single(kind: &str) -> bool {
+    matches!(kind, "gz" | "xz" | "bz2" | "zst")
 }
 
 /// `name` without its archive extension ("Trip.part01.rar" is one of the parts of "Trip").
-fn stem_of(name: &str) -> String {
+pub fn stem_of(name: &str) -> String {
     let n = name.to_lowercase();
     if let Some(base) = n.strip_suffix(".rar") {
         let digits = base.len() - base.trim_end_matches(|c: char| c.is_ascii_digit()).len();
@@ -50,12 +85,8 @@ fn stem_of(name: &str) -> String {
         let cut = name.len() - (n.len() - end);
         return if end > 0 { name[..cut].to_string() } else { name.to_string() };
     }
-    for ext in [".tar.gz", ".tgz", ".tar", ".zip", ".7z"] {
-        if n.ends_with(ext) && n.len() > ext.len() {
-            return name[..name.len() - ext.len()].to_string();
-        }
-    }
-    name.to_string()
+    // Cut from the end, which is ASCII (as above).
+    ending(name).map_or(name, |(ext, _)| &name[..name.len() - ext.len()]).to_string()
 }
 
 /// `base + ext`, or `base (n) + ext` when `taken` says so (".tar.gz" stays whole).
@@ -359,11 +390,8 @@ fn read_archive(archive: &Path, kind: &str, dest: &Path, job: &Job, ask: &Ask) -
     let skip = |e: &io::Error| e.kind() == io::ErrorKind::AlreadyExists;
     match kind {
         "zip" => unlock(ask, |p| read_zip(archive, dest, job, p)),
-        "tar" | "tgz" => {
-            let input = Counted { inner: io::BufReader::new(File::open(archive)?), job };
-            let reader: Box<dyn Read> =
-                if kind == "tgz" { Box::new(flate2::read::MultiGzDecoder::new(input)) } else { Box::new(input) };
-            let mut t = tar::Archive::new(reader);
+        "tar" | "tgz" | "txz" | "tbz" | "tzst" => {
+            let mut t = tar::Archive::new(unpack::reader(kind, Counted { inner: File::open(archive)?, job }));
             for entry in t.entries()? {
                 let mut entry = entry?;
                 let name = entry.path()?.to_string_lossy().to_string();
@@ -388,6 +416,15 @@ fn read_archive(archive: &Path, kind: &str, dest: &Path, job: &Job, ask: &Ask) -
                     _ => {} // links, devices, fifos: never created
                 }
             }
+            Ok(())
+        }
+        _ if single(kind) => {
+            job.files_total.store(1, Ordering::Relaxed);
+            let name = archive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let rel = entry_path(&stem_of(&name)).ok_or_else(|| io::Error::other("This file has no name"))?;
+            let mut from = unpack::reader(kind, Counted { inner: File::open(archive)?, job });
+            io::copy(&mut from, &mut create_file(dest, &rel)?)?;
+            job.files_done.fetch_add(1, Ordering::Relaxed);
             Ok(())
         }
         "7z" => unlock(ask, |p| read_seven(archive, dest, job, p)),
@@ -417,6 +454,7 @@ fn extract_beside(archive: &Path, job: &Job, ask: &Ask) -> io::Result<PathBuf> {
     let kind = kind_of(&name).ok_or_else(|| io::Error::other("Not an archive NoExplorer can extract"))?;
     let parent = archive.parent().ok_or_else(|| io::Error::other("No parent folder"))?;
     let tmp = parent.join(format!(".{}.nxextract-{}", stem_of(&name), uuid::Uuid::new_v4().simple()));
+    let _made = crate::leftovers::making(&tmp);
     std::fs::create_dir(&tmp)?;
     let r = read_archive(archive, kind, &tmp, job, ask).and_then(|()| settle(&tmp, parent, &stem_of(&name)));
     if r.is_err() {
@@ -447,6 +485,7 @@ fn compress_beside(items: &[PathBuf], format: &str, job: &Job) -> io::Result<Pat
     let names: Vec<String> = items.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into()).collect();
     let ext = ext_for(format).map_err(io::Error::other)?;
     let tmp = parent.join(format!(".nxarchive-{}{ext}", uuid::Uuid::new_v4().simple()));
+    let _made = crate::leftovers::making(&tmp);
     let r = write_archive(items, &tmp, format, job).and_then(|()| {
         let to = parent.join(free_name(&archive_base(&names), ext, |n| parent.join(n).exists()));
         std::fs::rename(&tmp, &to).map(|()| to)
@@ -495,6 +534,11 @@ pub async fn compress_local(app: AppHandle, paths: Vec<String>, format: String) 
     Ok(id)
 }
 
+/// `Job::made` for what an archive became.
+fn made(path: &str, dir: bool) -> String {
+    format!("{path}{}", if dir { "/" } else { "" })
+}
+
 /// Extracts a local archive beside itself.
 #[tauri::command]
 pub async fn extract_local(app: AppHandle, window: WebviewWindow, path: String) -> Result<String, String> {
@@ -507,19 +551,20 @@ pub async fn extract_local(app: AppHandle, window: WebviewWindow, path: String) 
     let id = job.id.clone();
     let j = job.clone();
     job.spawn(app, async move {
-        blocking(&j, "Extract", move |j| extract_beside(&p, j, &passwords::asker(&window, j))).await;
+        let out = blocking(&j, "Extract", move |j| extract_beside(&p, j, &passwords::asker(&window, j))).await;
+        *j.made.lock().unwrap() = out.map(|p| made(&p.to_string_lossy(), p.is_dir()));
     });
     Ok(id)
 }
 
 /// Names already used in remote folder `prefix`.
-async fn taken_names(remote: &Remote, bucket: &str, prefix: &str) -> Result<Vec<String>, String> {
+pub(crate) async fn taken_names(remote: &Remote, bucket: &str, prefix: &str) -> Result<Vec<String>, String> {
     Ok(remote.list(bucket, prefix).await?.into_iter().map(|e| e.name).collect())
 }
 
 /// Downloads `keys` (files and folders ending in `/`, all in `prefix`) into `into`, keeping the
 /// structure below `prefix`. Returns the local top items.
-async fn fetch(
+pub(crate) async fn fetch(
     remote: &Remote,
     bucket: &str,
     prefix: &str,
@@ -558,7 +603,14 @@ async fn fetch(
 }
 
 /// Uploads local `path` (a file or a folder) to `prefix` + `name` (+ the structure below it).
-async fn put(remote: &Remote, bucket: &str, prefix: &str, path: &Path, name: &str, job: &Job) -> Result<(), String> {
+pub(crate) async fn put(
+    remote: &Remote,
+    bucket: &str,
+    prefix: &str,
+    path: &Path,
+    name: &str,
+    job: &Job,
+) -> Result<(), String> {
     let files: Vec<(PathBuf, String, u64)> = if path.is_dir() {
         walkdir::WalkDir::new(path)
             .follow_links(false)
@@ -589,7 +641,7 @@ async fn put(remote: &Remote, bucket: &str, prefix: &str, path: &Path, name: &st
 }
 
 /// A fresh temp folder for one remote archive job.
-fn scratch() -> Result<PathBuf, String> {
+pub(crate) fn scratch() -> Result<PathBuf, String> {
     let d = crate::transfer::temp_root().join(format!("archive-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
@@ -683,7 +735,9 @@ pub async fn extract_remote(
                 _ => (base.clone(), String::new()),
             };
             let free = free_name(&stem, &ext, |n| taken.iter().any(|t| t == n));
-            put(&remote, &bucket, &prefix, &out, &free, &j).await
+            put(&remote, &bucket, &prefix, &out, &free, &j).await?;
+            *j.made.lock().unwrap() = Some(made(&format!("{prefix}{free}"), out.is_dir()));
+            Ok::<(), String>(())
         }
         .await;
         if let Err(e) = r
@@ -712,6 +766,19 @@ mod tests {
         assert_eq!(kind_of("a.TAR.GZ"), Some("tgz"));
         assert_eq!(kind_of("a.zip"), Some("zip"));
         assert_eq!(kind_of(".zip"), None);
+        for (name, kind, stem) in [
+            ("a.tar.xz", "txz", "a"),
+            ("a.TBZ2", "tbz", "a"),
+            ("a.tar.zst", "tzst", "a"),
+            ("access.log.gz", "gz", "access.log"),
+            ("dump.sql.zst", "zst", "dump.sql"),
+            ("app.apk", "zip", "app"),
+            ("Comic 1.cbr", "rar", "Comic 1"),
+            ("İ.tar.bz2", "tbz", "İ"),
+        ] {
+            assert_eq!((kind_of(name), stem_of(name).as_str()), (Some(kind), stem), "{name}");
+        }
+        assert_eq!((kind_of("a.svgz"), kind_of(".gz"), kind_of("a.xlsx")), (None, None, None));
         assert_eq!(stem_of("Photos.tar.gz"), "Photos");
         assert_eq!(stem_of("Trip.part01.RAR"), "Trip");
         assert_eq!(stem_of("Trip.rar"), "Trip");
@@ -720,9 +787,49 @@ mod tests {
         assert_eq!(stem_of("part1.rar"), "part1");
         assert_eq!(free_name("A", ".tar.gz", |n| n == "A.tar.gz"), "A (1).tar.gz");
         assert_eq!(archive_base(&["a.txt".into()]), "a.txt");
+        assert_eq!((made("/a/b", true), made("p/b.txt", false)), ("/a/b/".into(), "p/b.txt".into()));
         assert_eq!(entry_path("../../etc/passwd"), Some(PathBuf::from("etc/passwd")));
         assert_eq!(entry_path("..\\x"), Some(PathBuf::from("x")));
         assert_eq!(entry_path(".."), None);
+    }
+
+    /// A .tar.xz / .bz2 / .zst, and one compressed file: extracted beside the archive, over nothing.
+    #[test]
+    fn extracts_compressed() {
+        let d = tmpdir();
+        let run =
+            |name: &str| extract_beside(&d.join(name), &Job::untracked("unzip", "t".into(), "", "", ""), &|_| None);
+        let mut t = tar::Builder::new(vec![]);
+        for (name, body) in [("top/a.txt", b"hello".as_slice()), ("top/sub/b.bin", &[7; 100_000])] {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(body.len() as u64);
+            h.set_mode(0o644);
+            t.append_data(&mut h, name, body).unwrap();
+        }
+        let tar = t.into_inner().unwrap();
+        let bz = |b: &[u8]| {
+            let mut out = vec![];
+            bzip2::read::BzEncoder::new(b, bzip2::Compression::best()).read_to_end(&mut out).unwrap();
+            out
+        };
+        std::fs::write(d.join("x.tar.bz2"), bz(&tar)).unwrap();
+        let zst = ruzstd::encoding::compress_to_vec(&tar[..], ruzstd::encoding::CompressionLevel::Fastest);
+        std::fs::write(d.join("y.tzst"), zst).unwrap();
+        for (name, top) in [("x.tar.bz2", "top"), ("y.tzst", "top (1)")] {
+            assert_eq!(run(name).unwrap(), d.join(top), "{name}");
+            assert_eq!(std::fs::read(d.join(top).join("a.txt")).unwrap(), b"hello");
+            assert_eq!(std::fs::read(d.join(top).join("sub/b.bin")).unwrap(), [7; 100_000]);
+        }
+        std::fs::write(d.join("notes.txt"), b"mine").unwrap();
+        std::fs::write(d.join("notes.txt.bz2"), bz(b"from the archive")).unwrap();
+        assert_eq!(run("notes.txt.bz2").unwrap(), d.join("notes (1).txt"));
+        assert_eq!(std::fs::read(d.join("notes.txt")).unwrap(), b"mine");
+        assert_eq!(std::fs::read(d.join("notes (1).txt")).unwrap(), b"from the archive");
+        // Broken: an error, and nothing left behind.
+        std::fs::write(d.join("bad.txt.xz"), b"nope").unwrap();
+        assert!(run("bad.txt.xz").is_err());
+        assert!(!std::fs::read_dir(&d).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with('.')));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     /// zip and tar.gz round trips: a folder and a file go in, the same bytes come out beside the

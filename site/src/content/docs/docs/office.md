@@ -11,7 +11,7 @@ Read Word, Excel and PowerPoint files in NoExplorer. It draws them
 itself: nothing is uploaded and no Office app is needed. Fonts come from
 your system, so fonts and layout can differ from Office. It reads .docx, .xlsx and .pptx, their macro
 and template twins (.docm, .xlsm, .pptm, .dotx, .xltx, .potx, .ppsx…; macros never run), .xlsb, and
-the Office 97–2003 formats (.doc, .xls, .ppt). .csv and .tsv files open as a sheet too, showing their
+the Office 97–2003 formats (.doc, .xls, .ppt). LibreOffice spreadsheets (.ods) can be read, not edited. .csv and .tsv files open as a sheet too, showing their
 text exactly as written.
 
 **Settings → Office files** has the switches, all on: **Open Office files in NoExplorer** (off: a double-click opens them

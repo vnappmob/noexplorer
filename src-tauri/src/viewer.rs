@@ -6,7 +6,7 @@
 //! downloaded to the temp folder, read, and removed again.
 
 use std::collections::HashMap;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -282,9 +282,10 @@ pub async fn archive_list(
     let name = crate::util::file_name(&key);
     let kind = crate::archive::kind_of(&name).ok_or("NoExplorer can't look inside this kind of archive")?;
     let id = token.clone().unwrap_or_default();
+    let inside = crate::archive::stem_of(&name);
     let run = move |p: PathBuf| async move {
         let ask = move |last| crate::passwords::ask(&window, &id, &name, last, &|| false);
-        tokio::task::spawn_blocking(move || list(&p, kind, &ask))
+        tokio::task::spawn_blocking(move || list(&p, &inside, kind, &ask))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())
@@ -308,7 +309,8 @@ pub async fn archive_list(
     r
 }
 
-fn list(path: &Path, kind: &str, ask: &crate::passwords::Ask) -> io::Result<Listing> {
+/// `inside`: the name of the one file in a .gz, .xz…, which doesn't say its own.
+fn list(path: &Path, inside: &str, kind: &str, ask: &crate::passwords::Ask) -> io::Result<Listing> {
     let mut out = Listing::default();
     let until = Instant::now() + LIST_DEADLINE;
     match kind {
@@ -332,11 +334,8 @@ fn list(path: &Path, kind: &str, ask: &crate::passwords::Ask) -> io::Result<List
                 out.add(Row { name: f.name().to_owned(), size: f.size(), dir: f.is_dir(), modified });
             }
         }
-        "tar" | "tgz" => {
-            let input = io::BufReader::new(std::fs::File::open(path)?);
-            let reader: Box<dyn io::Read> =
-                if kind == "tgz" { Box::new(flate2::read::MultiGzDecoder::new(input)) } else { Box::new(input) };
-            for e in tar::Archive::new(reader).entries()? {
+        "tar" | "tgz" | "txz" | "tbz" | "tzst" => {
+            for e in tar::Archive::new(crate::unpack::reader(kind, std::fs::File::open(path)?)).entries()? {
                 let e = e?;
                 let h = e.header();
                 out.add(Row {
@@ -350,6 +349,24 @@ fn list(path: &Path, kind: &str, ask: &crate::passwords::Ask) -> io::Result<List
                     break;
                 }
             }
+        }
+        _ if crate::archive::single(kind) => {
+            // Its size is only known by unpacking it.
+            let mut from = crate::unpack::reader(kind, std::fs::File::open(path)?);
+            let mut buf = vec![0; 256 * 1024];
+            let mut size = 0;
+            loop {
+                match from.read(&mut buf)? {
+                    0 => break,
+                    n => size += n as u64,
+                }
+                if Instant::now() > until {
+                    out.partial = true;
+                    out.note = Some("a very big file".into());
+                    break;
+                }
+            }
+            out.add(Row { name: inside.to_owned(), size, dir: false, modified: None });
         }
         "7z" => {
             let r = crate::passwords::unlock(ask, |p| crate::archive::seven_open(std::fs::File::open(path)?, p))?;
@@ -411,10 +428,17 @@ mod tests {
         let seven = d.join("a.7z");
         sevenz_rust2::compress_to_path(d.join("docs"), &seven).unwrap();
         for (p, k) in [(&zip, "zip"), (&tar, "tar"), (&seven, "7z")] {
-            let l = list(p, k, &|_| None).unwrap();
+            let l = list(p, "", k, &|_| None).unwrap();
             assert_eq!((l.files, l.bytes, l.partial), (1, 5, false), "{k}: {l:?}");
             assert!(l.rows.iter().any(|r| r.name.ends_with("a.txt") && !r.dir), "{k}: {l:?}");
         }
+        let zst = d.join("a.zst");
+        let body = std::fs::read(&tar).unwrap();
+        let packed = ruzstd::encoding::compress_to_vec(&body[..], ruzstd::encoding::CompressionLevel::Fastest);
+        std::fs::write(&zst, packed).unwrap();
+        assert_eq!(list(&zst, "", "tzst", &|_| None).unwrap().bytes, 5);
+        let l = list(&zst, "a", "zst", &|_| None).unwrap();
+        assert_eq!((l.rows[0].name.as_str(), l.rows[0].size, l.files), ("a", body.len() as u64, 1));
         // A 7z can lock its list too: a wrong password is noticed there.
         sevenz_rust2::compress_to_path_encrypted(d.join("docs"), &seven, "password".into()).unwrap();
         let asked = std::cell::Cell::new(0);
@@ -422,9 +446,9 @@ mod tests {
             asked.set(asked.get() + 1);
             Some(if asked.get() == 1 { "nope" } else { "password" }.to_owned())
         };
-        assert_eq!((list(&seven, "7z", &ask).unwrap().files, asked.get()), (1, 2));
+        assert_eq!((list(&seven, "", "7z", &ask).unwrap().files, asked.get()), (1, 2));
         std::fs::write(&zip, b"not a zip").unwrap();
-        assert!(list(&zip, "zip", &|_| None).is_err());
+        assert!(list(&zip, "", "zip", &|_| None).is_err());
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

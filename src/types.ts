@@ -57,6 +57,8 @@ export type General = {
   edit_office: boolean;
   /** .csv / .tsv open as a sheet; off: as text. Both can be edited. */
   csv_as_sheet: boolean;
+  /** Books scroll or turn pages: Settings → Opening files, and Layout under Aa in an open book. */
+  book_layout: "scroll" | "pages";
   /** What the Dock icon's menu and the tray menu list (jumpmenu.rs). */
   jump_menu: JumpMenu;
 };
@@ -224,6 +226,7 @@ export type JobEvent = {
     | "backup"
     | "zip"
     | "unzip"
+    | "video"
     | "sync"
     | "lcopy"
     | "lmove"
@@ -240,6 +243,11 @@ export type JobEvent = {
   status: "running" | "done" | "error" | "cancelled";
   error: string | null;
   dest: string | null;
+  /** Extractions, once done: what came out, a path here or a key; a folder ends in "/". */
+  made?: string | null;
+  /** Videos made smaller: waiting its turn, downloading, encoding, uploading; at the end the copy's size. */
+  step?: "wait" | "get" | "make" | "put" | null;
+  made_size?: number;
   local_dir: string | null;
   /** Copy jobs: where the files come from. */
   src_account: string | null;
@@ -413,6 +421,7 @@ export interface OpenInApp {
   pdf: boolean;
   audio: boolean;
   text: boolean;
+  book: boolean;
   archive: boolean;
   office: boolean;
 }
@@ -439,4 +448,5 @@ export type MediaInfo = {
   codec: string | null;
   bitrate: number | null;
   audio: string | null;
+  hdr: boolean;
 };

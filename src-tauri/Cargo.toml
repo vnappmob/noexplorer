@@ -88,6 +88,11 @@ zip = { version = "4.6", default-features = false, features = ["deflate", "aes-c
 tar = "0.4"
 flate2 = "1"
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["ppmd", "aes256"] }
+# .xz, .bz2 and .zst, alone or around a .tar (unpack.rs, ADR-092): Rust ports, reading only, no C code.
+# lzma-rust2 is the one sevenz-rust2 brings.
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
+bzip2 = "0.6"
+ruzstd = "0.9"
 # RAR, reading only (rar.rs, ADR-086): pure Rust, Apache-2.0, no UnRAR code. Its "write" feature stays
 # off: NoExplorer never makes RAR files. Pinned: its API changes between minor versions.
 rars = { version = "=0.13.6", default-features = false, features = ["encryption"] }
@@ -118,7 +123,7 @@ gtk = { version = "0.18", features = ["v3_24"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # NSFileManager trashItemAtURL (trash.rs), volume capacity (local.rs); already in the tree via Tauri.
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSFileManager", "NSURL", "NSString", "NSError", "NSValue", "NSArray", "NSGeometry", "NSProcessInfo"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSFileManager", "NSURL", "NSString", "NSError", "NSValue", "NSArray", "NSGeometry", "NSProcessInfo", "NSDictionary"] }
 objc2 = { version = "0.6", features = ["exception"] }
 # Drag files out to other apps (dragout.rs, ADR-053): AppKit drag sessions, and the share sheet
 # (Share... on this computer's files); already in the tree via Tauri.
@@ -126,7 +131,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # Grid thumbnails through ImageIO (thumbs.rs, ADR-065): HEIC and RAW, decoding straight to the
 # small size, the system's own optimized code. Core Foundation / Graphics are in the tree via Tauri;
 # image-io is a few hundred lines of bindings from the same project.
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
 objc2-image-io = { version = "0.3", default-features = false, features = ["std", "objc2-core-graphics", "CGImageSource", "CGImageDestination"] }
 # Showing a restored window after macOS has finished maximizing it (winstate.rs): tao zooms on the

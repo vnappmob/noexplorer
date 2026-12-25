@@ -31,6 +31,7 @@ mod config;
 mod devices;
 mod diag;
 mod dragout;
+mod epub;
 mod fileops;
 mod framerate;
 // HEIC through Windows' or Linux's own decoder; macOS has ImageIO.
@@ -40,6 +41,7 @@ mod iphone;
 mod iphone_backup;
 mod jobs;
 mod jumpmenu;
+mod leftovers;
 mod linux;
 mod local;
 mod media;
@@ -80,7 +82,9 @@ mod tls;
 mod transfer;
 mod trash;
 mod tray;
+mod unpack;
 mod util;
+mod video;
 mod viewer;
 mod webdav;
 mod windows;
@@ -160,6 +164,7 @@ pub fn run() {
             sync::init(app.handle());
             // Clean previews left over from earlier sessions.
             let _ = std::fs::remove_dir_all(transfer::temp_root());
+            leftovers::init(app.handle());
             sizes::setup(app.handle());
             devices::setup(app.handle());
             autostart::refresh(app.handle());
@@ -251,6 +256,8 @@ pub fn run() {
             viewer::text_part,
             viewer::archive_list,
             viewer::viewer_cancel,
+            epub::epub_open,
+            epub::epub_close,
             archive::compress_local,
             archive::extract_local,
             archive::compress_remote,
@@ -284,6 +291,7 @@ pub fn run() {
             transfer::open_object,
             dragout::drag_out,
             jumpmenu::set_jump_menu,
+            jumpmenu::show_place,
             dragout::drag_foreign,
             dragout::drag_out_prepare,
             local::list_local,
@@ -335,6 +343,8 @@ pub fn run() {
             perf::perf_on,
             thumbs::thumb_cache_info,
             media::media_info,
+            video::video_ready,
+            video::video_smaller,
             office::office_open,
             office::office_page,
             office::office_text,

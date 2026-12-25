@@ -15,7 +15,7 @@ Yes: [Sync folders](/docs/sync/) keeps a folder here and one on a server the sam
 
 ### Which files can it open and edit?
 
-Pictures, video, audio, text, Markdown, code, PDFs and archives (.zip, .7z, .rar, .tar) open in NoExplorer: see [Preview](/docs/tools/#preview). You can edit pictures, text and Markdown. Word, Excel and PowerPoint files open too, and can be edited: see [Office files](/docs/office/).
+Pictures, video, audio, text, Markdown, code, PDFs, EPUB books and archives (.zip, .7z, .rar, .tar) open in NoExplorer: see [Preview](/docs/tools/#preview). You can edit pictures, text and Markdown. Word, Excel and PowerPoint files open too, and can be edited: see [Office files](/docs/office/).
 
 ### A double-click opens NoExplorer, I want my own app
 

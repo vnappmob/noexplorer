@@ -19,7 +19,7 @@ import type { Pane } from "./pane";
 import type { JobEvent, PendingJob } from "./types";
 import { $, esc, fail, fmtSize, plural, toast } from "./util";
 
-type JobView = JobEvent & { speed: number; lastBytes: number; lastAt: number; endedAt?: number };
+type JobView = JobEvent & { speed: number; lastBytes: number; lastAt: number; endedAt?: number; was?: number };
 
 const jobs = new Map<string, JobView>();
 const HIDE_AFTER = 4000; // ms the ring shows ✓ after the last transfer finishes
@@ -37,8 +37,8 @@ const ITEM_JOBS: Record<string, [doing: string, done: string]> = {
   dup: ["Duplicating", "Duplicated"],
 };
 const isItemJob = (j: { kind: string }) => j.kind in ITEM_JOBS;
-/** Jobs that make something next to their items (zip, unzip): no beam. */
-const isInPlace = (j: { kind: string }) => j.kind === "zip" || j.kind === "unzip";
+/** Jobs that make something next to their items (zip, unzip, a smaller video): no beam. */
+const isInPlace = (j: { kind: string }) => ["zip", "unzip", "video"].includes(j.kind);
 const pct = (j: JobView) => {
   const [done, total] = isItemJob(j) ? [j.files_done, j.files_total] : [j.bytes_done, j.bytes_total];
   return total ? (done / total) * 100 : j.status === "done" ? 100 : 0;
@@ -53,6 +53,7 @@ const ICON: Record<string, string> = {
   dup: "copy",
   zip: "archive",
   unzip: "archive",
+  video: "film",
   sync: "refresh",
   lcopy: "copy",
   lmove: "folder",
@@ -60,7 +61,23 @@ const ICON: Record<string, string> = {
 };
 /** Copies and moves on this computer (design F2): both ends are local folders. */
 const isLocalJob = (j: { kind: string }) => j.kind === "lcopy" || j.kind === "lmove" || j.kind === "ldelete";
+/** A video being made smaller; a remote one is also downloaded and uploaded. */
+function videoLine(j: JobView) {
+  if (j.status === "done")
+    return j.was && j.made_size ? `${fmtSize(j.was)} → ${fmtSize(j.made_size)}` : `Done · ${fmtSize(j.made_size ?? 0)}`;
+  if (j.status !== "running") return j.status === "cancelled" ? "Cancelled" : "Failed";
+  if (j.step === "wait") return "Waiting for the video before it";
+  const n = { get: 1, make: 2, put: 3 }[j.step ?? "get"];
+  const what = { get: "downloading", make: "making it smaller", put: "uploading" }[j.step ?? "get"];
+  const head = j.account ? `Step ${n} of 3, ${what}` : "Making it smaller";
+  if (j.paused) return `Paused · ${head}`;
+  if (j.step !== "make") return `${head} · ${fmtSize(j.bytes_done)} of ${fmtSize(j.bytes_total)}`;
+  const left = j.speed > 0 ? Math.ceil((j.bytes_total - j.bytes_done) / j.speed) : 0;
+  const time = !left ? "" : left < 90 ? ` · ${left} s left` : ` · ${Math.round(left / 60)} min left`;
+  return `${head} · ${Math.floor(pct(j))}%${time}`;
+}
 const numbersOf = (j: JobView) => {
+  if (j.kind === "video") return videoLine(j);
   if (isItemJob(j)) {
     const [doing, done] = ITEM_JOBS[j.kind];
     if (j.status === "running")
@@ -89,7 +106,10 @@ const numbersOf = (j: JobView) => {
 
 /** Pause / resume for a running transfer. */
 const pauseBtn = (j: JobView) =>
-  j.status === "running" && !isItemJob(j) && !isInPlace(j) && j.kind !== "backup"
+  j.status === "running" &&
+  !isItemJob(j) &&
+  (!isInPlace(j) || (j.kind === "video" && j.step !== "wait")) &&
+  j.kind !== "backup"
     ? `<button class="ib" data-pause="${j.id}" data-on="${!j.paused}" title="${j.paused ? "Resume" : "Pause"}" aria-label="${j.paused ? "Resume" : "Pause"} transfer">${icon(j.paused ? "play" : "pause")}</button>`
     : "";
 
@@ -252,7 +272,7 @@ function renderList(all: JobView[]) {
             ? `${pauseBtn(j)}<button class="ib" data-cancel="${j.id}" title="Cancel" aria-label="Cancel">${icon("x")}</button>`
             : `${j.kind === "down" && j.dest && j.files_done ? `<button class="t" data-reveal="${esc(j.dest)}">Show</button>` : ""}<button class="ib" data-forget="${j.id}" title="Remove from the list" aria-label="Remove from the list">${icon("x")}</button>`;
         const files =
-          j.status === "running" && j.files_total && !isItemJob(j)
+          j.status === "running" && j.files_total && !isItemJob(j) && j.kind !== "video"
             ? `${j.files_done.toLocaleString()} / ${plural(j.files_total, "file")} · `
             : "";
         const [from, to] = route(j);
@@ -546,7 +566,7 @@ function onJob(ev: JobEvent) {
   const now = performance.now();
   const prev = jobs.get(ev.id);
   // Smoothed speed from byte deltas, sampled at most every 200 ms.
-  let speed = prev?.speed ?? 0;
+  let speed = prev?.step === ev.step ? (prev?.speed ?? 0) : 0;
   if (prev && now - prev.lastAt > 200) {
     const inst = ((ev.bytes_done - prev.lastBytes) * 1000) / (now - prev.lastAt);
     speed = speed ? speed * 0.6 + inst * 0.4 : inst;
@@ -558,6 +578,7 @@ function onJob(ev: JobEvent) {
     speed,
     lastBytes: keepTiming ? prev!.lastBytes : ev.bytes_done,
     lastAt: keepTiming ? prev!.lastAt : now,
+    was: ev.step === "make" && ev.bytes_total ? ev.bytes_total : prev?.was,
     endedAt: ended ? (prev?.endedAt ?? Date.now()) : undefined,
   });
   if (ended && prev?.status === "running") showUntil = Date.now() + HIDE_AFTER;
@@ -591,7 +612,8 @@ function onJob(ev: JobEvent) {
       lmove: "Moved",
     };
     const verb = ITEM_JOBS[ev.kind]?.[1] ?? verbs[ev.kind];
-    if (ev.status === "done") toast(`${verb}: ${ev.label}`);
+    // The window that asked for a smaller video says so itself (videoedit.ts).
+    if (ev.status === "done" && ev.kind !== "video") toast(`${verb}: ${ev.label}`);
   }
   scheduleRender();
 }

@@ -22,7 +22,7 @@ pub const FILE_CONCURRENCY: usize = 6;
 /// Junk files never uploaded from folders.
 pub const SKIP_NAMES: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
-/// Temp folder for "Open with default app" downloads; wiped at startup.
+/// Temp folder for "Open with default app" downloads; wiped at startup, and see leftovers.rs.
 pub fn temp_root() -> PathBuf {
     std::env::temp_dir().join("noexplorer")
 }
@@ -534,9 +534,14 @@ pub async fn open_object(
     key: String,
 ) -> Result<(), String> {
     let c = state.remote(account.as_deref())?;
-    let path = temp_root().join(uuid::Uuid::new_v4().to_string()).join(safe_rel(&file_name(&key)));
+    let dir = temp_root().join(uuid::Uuid::new_v4().to_string());
+    let path = dir.join(safe_rel(&file_name(&key)));
     let job = Job::untracked("open", file_name(&key), c.account(), &bucket, "");
-    c.download_file(&bucket, &key, &path, &job).await?;
+    if let Err(e) = c.download_file(&bucket, &key, &path, &job).await {
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        return Err(e);
+    }
+    crate::leftovers::handed(dir);
     app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 

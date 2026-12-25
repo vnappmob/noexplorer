@@ -7,7 +7,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyAppearance } from "./appearance";
-import { answerPasswords, extractFile, isArchive } from "./archives";
+import { answerPasswords, askGo, extractFile, isArchive } from "./archives";
 import { holdDoc, type Held } from "./dochold";
 import { docUrl, readsAsDoc, viewKind } from "./files";
 import { bindBars, bindFull, renameField } from "./frame";
@@ -29,6 +29,7 @@ import { app } from "./state";
 import type { Item, Settings } from "./types";
 import { $, IS_MAC, IS_WIN, listenHere, toast } from "./util";
 import { familyOf, moreItems, openLabel, type FileActs } from "./viewcmds";
+import { editVideo } from "./videoedit";
 import { Viewer } from "./viewer";
 import { viewerKey, type KeyHost } from "./viewkeys";
 import { copyShown, nativeMenus, runNative, viewerMenus } from "./viewmenu";
@@ -131,7 +132,7 @@ async function boot() {
   await askBeforeClosing();
   // Which app opens this type (opening.ts); this window has no settings of its own otherwise.
   const learn = (s: Settings) => (app.settings = s);
-  void invoke<Settings>("get_settings").then(learn, () => {});
+  const learned = invoke<Settings>("get_settings").then(learn, () => {});
   void listen<Settings>("settings", (ev) => learn(ev.payload));
   document.addEventListener("keydown", (ev) => {
     if (document.querySelector("dialog[open]") || editingPhoto()) return;
@@ -160,6 +161,7 @@ async function boot() {
   });
   const k = viewKind(e.name);
   $("own").classList.toggle("dark-stage", k === "image" || k === "video");
+  if (k === "book") await learned; // whether it scrolls or turns pages
   await show(p, e, init);
   sendMenu();
 }
@@ -276,6 +278,18 @@ function editNow() {
   if (!init) return;
   if (held) return held.chrome.command("edit");
   if (viewer.content.text) return void viewer.content.text.startEdit();
+  const video = viewer.content.player?.m;
+  if (video) {
+    if (!(video instanceof HTMLVideoElement && viewer.content.editable)) return;
+    const { account, container: bucket } = init;
+    return editVideo(paneOf(init), item(init), video, {
+      root: $("own"),
+      closed: () => sendMenu(),
+      // This window has no folders: a NoExplorer window goes there.
+      show: (key, downloads) =>
+        void invoke("show_place", account === LOCAL || downloads ? { key } : { account, bucket, key }).catch(fail),
+    });
+  }
   void editPhoto(paneOf(init), item(init), {
     root: $("own"),
     closed: () => sendMenu(),
@@ -335,9 +349,13 @@ function acts(): FileActs | null {
   };
   run["open-with"] = (anchor) => openWith(p, e, anchor);
   a.sub = { "open-with": () => openWithItems(p, e) };
-  if (isArchive(d.name))
-    run.extract = () =>
-      void extractFile(local ? { key: d.key } : { account: d.account, bucket: d.container, key: d.key });
+  if (isArchive(d.name)) {
+    const where = local ? { key: d.key } : { account: d.account, bucket: d.container, key: d.key };
+    // This window has no folders: a NoExplorer window goes there.
+    const go = async (made: string) =>
+      (await askGo(made)) && (await invoke("show_place", { ...where, key: made }).catch(fail));
+    run.extract = () => void extractFile(where, go);
+  }
   if (!local) return a;
   run.copy = () =>
     invoke("clip_files_set", { paths: [d.key], cut: false }).then(() => toast(`Copied “${d.name}”`), fail);
@@ -405,5 +423,5 @@ async function sendMenu() {
 }
 
 // The document's memory goes with the window (office.rs also closes the oldest past six).
-window.addEventListener("pagehide", drop);
+window.addEventListener("pagehide", () => (drop(), viewer?.leave()));
 void boot();

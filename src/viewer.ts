@@ -6,12 +6,16 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArchiveView, type Listing } from "./archiveview";
 import { askInPlace, extracting, isArchive, onExtracting } from "./archives";
+import { divide } from "./bookcut";
+import { BookView } from "./bookview";
 import { lockedCarton } from "./carton";
+import type { Meta } from "./epubpage";
 import {
   PLAYS_HTTP_ONLY,
   decodedUrl,
   docUrl,
   ext,
+  isBook,
   isMarkdown,
   isRaw,
   kindOf,
@@ -55,6 +59,7 @@ import { type Saved, TextView } from "./textview";
 import { fullUrl, posterUrl } from "./thumbs";
 import type { Item } from "./types";
 import { esc, fmtDate, fmtSize, IS_MAC, keys, listenHere, toast } from "./util";
+import { canShrink } from "./videosize";
 import { attachZoom, detachZoom, onZoom, zoomAt, zoomed, zoomFit, zoomPct, zoomState, zoomStep } from "./zoom";
 
 /** Where a video handed over from the gallery carries on: its time, and whether it was playing. */
@@ -83,11 +88,23 @@ type Content = {
   player?: Player;
   text?: TextView;
   zip?: ArchiveView;
+  book?: BookView;
   /** Short facts at the left of the bar below. */
   facts?: string;
   chip?: string;
   editable?: boolean;
 };
+
+/** Whether a file of a type we don't know is text, from its first 8 KB: no control characters in it. */
+async function looksLikeText(p: Pane, e: Item) {
+  if (!e.size) return false;
+  try {
+    const { text } = await invoke<{ text: string }>("text_part", { ...at(p, e), start: 0, max: 8192 });
+    return !!text && !/[\0-\x08\x0e-\x1a\x1c-\x1f\x7f-\x9f]/.test(text);
+  } catch {
+    return false; // the card says what kind of file it is
+  }
+}
 
 const CARD_MS = 300;
 /** Text files without a known ending are tried as text up to this size. */
@@ -137,6 +154,25 @@ export function failCard(
       title: "Too big to preview",
       text: text.replace(/^Too big to preview:? ?/i, "").replace(/^this/, "This"),
       buttons: [withApp, info],
+    };
+  if (/locked by its store/i.test(text))
+    return {
+      name: e.name,
+      icon: "lock",
+      title: "This book is locked by its store",
+      text: "Only an app that has your account with that store can open it.",
+      buttons: [withApp, info],
+    };
+  if (isBook(e.name) && /damaged/i.test(text))
+    return {
+      name: e.name,
+      icon: "alert",
+      title: "This file is damaged",
+      text: "Part of the book is missing. It may not have finished copying.",
+      buttons: [
+        { ...again, primary: true },
+        { ...withApp, primary: false },
+      ],
     };
   if (/password|encrypted/i.test(text))
     return {
@@ -227,6 +263,12 @@ export class Viewer {
   private slide: HTMLElement | null = null;
   private made = new WeakMap<HTMLElement, Content>();
   private stop: (() => void) | null = null;
+  /** What a book's slide showed before it: shown again when it's left. */
+  private light = "";
+  /** What has tools, facts and a zoom of its own. */
+  private get doc() {
+    return this.content.text ?? this.content.book;
+  }
 
   constructor(private host: ViewerHost) {
     this.mid = host.root.querySelector<HTMLElement>(".vf-mid")!;
@@ -288,6 +330,14 @@ export class Viewer {
     c.player?.m.pause();
     c.text?.closeFindQuietly();
     c.text?.shown(false);
+    if (c.book && this.slide) {
+      // Read again when it's come back to: its place is kept.
+      c.book.close();
+      this.made.delete(this.slide);
+      delete this.slide.dataset.full;
+      this.slide.classList.remove("book");
+      this.slide.innerHTML = this.light;
+    }
     this.slide = null;
     this.e = null;
   }
@@ -301,8 +351,9 @@ export class Viewer {
     const k = this.kind;
     const at0 = this.p!;
     c.zip?.working(extracting(at0.isRemote ? { ...at0.where(), key: e.key } : { key: e.key }));
-    const tools: (Tool | "|")[] = c.text
-      ? c.text.tools()
+    const doc = c.text ?? c.book;
+    const tools: (Tool | "|")[] = doc
+      ? doc.tools()
       : c.zip
         ? c.zip.busy
           ? [{ id: "stop-extract", icon: "x", text: "Cancel", label: "Stop extracting" }]
@@ -319,11 +370,7 @@ export class Viewer {
       if (c.player.el.parentElement !== this.foot) this.foot.replaceChildren(c.player.el);
       return;
     }
-    const facts = c.text
-      ? c.text.facts()
-      : c.zip
-        ? c.zip.facts()
-        : `<span>${esc(c.facts ?? this.kindLine(k, e))}</span>`;
+    const facts = doc ? doc.facts() : c.zip ? c.zip.facts() : `<span>${esc(c.facts ?? this.kindLine(k, e))}</span>`;
     const seg = c.image
       ? {
           label: "Size",
@@ -347,7 +394,7 @@ export class Viewer {
     const was = this.top.classList.contains("on-edit");
     this.top.classList.toggle("on-edit", !!on);
     const edit = q<HTMLButtonElement>('.vf-edit[data-a="edit"]');
-    edit.hidden = !!on || !(t || (c.image && c.editable));
+    edit.hidden = !!on || !(t || c.editable);
     edit.disabled = !!t?.why;
     edit.title = t?.why || keys("Edit (E)");
     q(".ox-editing").hidden = !on;
@@ -390,13 +437,13 @@ export class Viewer {
   }
   private kindLine(k: string, e: Item) {
     const x = ext(e.name).toUpperCase();
-    const what = { image: "picture", video: "video", audio: "audio", archive: "archive" }[k];
+    const what = { image: "picture", video: "video", audio: "audio", archive: "archive", book: "book" }[k];
     return [x && what ? `${x} ${what}` : x, fmtDate(e.modified)].filter(Boolean).join(" · ");
   }
 
   private zoomNow(): Zoom | null {
     const c = this.content;
-    if (c.text) return c.text.zoom();
+    if (this.doc) return this.doc.zoom();
     const z = c.image && zoomState();
     return z ? { pct: z.pct, at: z.at, to: zoomAt } : null;
   }
@@ -420,7 +467,7 @@ export class Viewer {
     b?.classList.toggle("on", on);
     b?.setAttribute("aria-pressed", String(on));
     if (!on || !this.p || !this.e) return;
-    this.rail = infoRail(this.p, this.e, () => this.toggleInfo());
+    this.rail = infoRail(this.p, this.e, () => this.toggleInfo(), this.content.book?.info());
     this.mid.append(this.rail);
   }
   toggleInfo() {
@@ -442,10 +489,10 @@ export class Viewer {
     else if (a === "stop-extract") void invoke("cancel", { id: c.zip?.busy?.id });
     else if (a === "zmenu") this.zoomMenu(anchor);
     else if (a === "print" && c.text) c.text.run("print");
-    else if (!c.text?.run(a)) this.host.command(a, anchor);
+    else if (!this.doc?.run(a)) this.host.command(a, anchor);
   }
   private zoomMenu(anchor: HTMLElement) {
-    const t = this.content.text;
+    const t = this.doc;
     const now = Math.round(this.zoomNow()?.pct ?? 100);
     const steps = t ? [50, 75, 100, 125, 150, 200, 300] : [25, 50, 100, 200, 400];
     openMenu(anchor, [
@@ -458,7 +505,7 @@ export class Viewer {
     ]);
   }
   zoomStep(d: 1 | -1 | 0) {
-    const t = this.content.text;
+    const t = this.doc;
     if (t) t.zoomStep(d);
     else zoomStep(d);
   }
@@ -475,7 +522,13 @@ export class Viewer {
     if (mod && ev.key === "0") return (this.zoomStep(0), true);
     return !!this.content.text?.editKey(ev);
   }
-  private parts = () => [this.top, this.content.text?.el.querySelector<HTMLElement>(".vf-fmt"), this.rail, this.foot];
+  private parts = () => [
+    this.top,
+    this.content.book?.side,
+    this.content.text?.el.querySelector<HTMLElement>(".vf-fmt"),
+    this.rail,
+    this.foot,
+  ];
 
   /** The keys of what's shown; true when taken. */
   key(ev: KeyboardEvent) {
@@ -486,7 +539,7 @@ export class Viewer {
       return true;
     }
     if (barKey(ev, () => this.focus())) return true;
-    if (c.text?.key(ev) || c.zip?.key(ev)) return true;
+    if (c.text?.key(ev) || c.zip?.key(ev) || c.book?.key(ev)) return true;
     if (c.player?.key(ev)) return true;
     if (!ev.altKey && (ev.key === "+" || ev.key === "=")) return (this.zoomStep(1), true);
     if (!ev.altKey && ev.key === "-") return (this.zoomStep(-1), true);
@@ -497,7 +550,7 @@ export class Viewer {
       return true;
     }
     if (mod && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "a") {
-      c.text?.run("select-all");
+      this.doc?.run("select-all");
       return true;
     }
     return false;
@@ -505,7 +558,7 @@ export class Viewer {
   focus() {
     const c = this.content;
     const el = c.zip?.list;
-    if (c.text) c.text.focus();
+    if (this.doc) this.doc.focus();
     else if (el) el.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -551,6 +604,7 @@ export class Viewer {
       if (have.image) attachZoom(have.image);
       have.text?.shown(true);
       this.draw();
+      if (have.book) this.drawInfo();
       return;
     }
     slide.dataset.full = "1";
@@ -559,8 +613,10 @@ export class Viewer {
     try {
       if (k === "image") return await this.image(p, e, slide, same);
       if (k === "video" || k === "audio") return await this.media(p, e, slide, k, same, hand);
+      if (k === "book") return await this.book(p, e, slide, same);
       if (isArchive(e.name)) return await this.archive(p, e, slide, false);
-      if (k === "text" || (k === "other" && e.size < SMALL && !ext(e.name))) {
+      if (k === "text" || (k === "other" && ((e.size < SMALL && !ext(e.name)) || (await looksLikeText(p, e))))) {
+        if (!slide.isConnected) return;
         const done = loadCard(p, e, slide, newToken(), () => this.host.close());
         this.stop = done;
         const t = new TextView({ ...at(p, e), name: e.name, size: e.size }, () => same() && this.draw(), {
@@ -706,7 +762,10 @@ export class Viewer {
       );
       if (play) pace.start();
     }
-    this.set(slide, { player });
+    this.set(slide, {
+      player,
+      editable: k === "video" && canShrink(e) && !p.onDevice && !(p.isRemote && p.account === SAMPLE_ID),
+    });
     let retried = false;
     el.addEventListener("error", async () => {
       if (!slide.isConnected) return;
@@ -759,6 +818,45 @@ export class Viewer {
     delete slide.dataset.full;
     this.made.delete(slide);
     return this.fill(p, e, slide);
+  }
+
+  private async book(p: Pane, e: Item, slide: HTMLElement, same: () => boolean) {
+    const light = slide.innerHTML;
+    const token = newToken();
+    const cancel = () => void invoke("viewer_cancel", { token });
+    const done = loadCard(p, e, slide, token, () => (cancel(), this.host.close()));
+    this.stop = () => (done(), cancel());
+    let meta: Meta;
+    try {
+      meta = await divide(await invoke<Meta>("epub_open", { ...at(p, e), token }));
+    } catch (err) {
+      if (!same()) return void delete slide.dataset.full;
+      throw err;
+    } finally {
+      done();
+      if (same()) this.stop = null;
+    }
+    if (!same()) {
+      delete slide.dataset.full;
+      return void invoke("epub_close", { id: meta.id });
+    }
+    const book = new BookView(meta, {
+      own: this.host.own,
+      changed: () => same() && this.draw(),
+      moved: () => {
+        const f = same() && this.foot.querySelector(".vf-facts");
+        if (f) f.innerHTML = book.facts();
+      },
+    });
+    this.light = light;
+    slide.classList.remove("media");
+    slide.classList.add("book");
+    slide.replaceChildren(book.el);
+    this.set(slide, { book });
+    this.drawInfo();
+    this.host.menus();
+    await book.start();
+    if (same()) (this.draw(), book.focus());
   }
 
   private async archive(p: Pane, e: Item, slide: HTMLElement, yes: boolean): Promise<void> {
@@ -828,4 +926,5 @@ async function reason(url: string, err: unknown) {
 }
 
 /** Text, by its name or because it's a page of it (arrows then scroll). */
-export const scrolls = (e: Item) => kindOf(e.name) === "text" || isMarkdown(e.name) || isArchive(e.name);
+export const scrolls = (e: Item) =>
+  kindOf(e.name) === "text" || isBook(e.name) || isMarkdown(e.name) || isArchive(e.name);

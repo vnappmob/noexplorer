@@ -33,6 +33,11 @@ pub struct Job {
     cancel: Arc<AtomicBool>,
     /// Path to reveal when the user clicks "Show" (downloads only).
     pub dest: Mutex<Option<String>>,
+    /// Extractions and smaller videos: what came out, a path here or a key; a folder ends in `/`.
+    pub made: Mutex<Option<String>>,
+    /// A video made smaller: what it's doing ("wait", "get", "make", "put"), and in the end the new size.
+    pub step: Mutex<Option<&'static str>>,
+    pub made_size: AtomicU64,
     /// Local folder a download writes into; the UI refreshes the left pane when it matches.
     pub local_dir: Mutex<Option<String>>,
     /// Copy jobs (`kind = "copy"`): where the files come from (`account`/`bucket` are the target).
@@ -100,6 +105,9 @@ pub struct JobEvent {
     status: &'static str,
     error: Option<String>,
     dest: Option<String>,
+    made: Option<String>,
+    step: Option<&'static str>,
+    made_size: u64,
     local_dir: Option<String>,
     /// Copy jobs: source account and bucket.
     src_account: Option<String>,
@@ -127,6 +135,9 @@ impl Job {
             errors: Mutex::new(vec![]),
             cancel: Arc::new(AtomicBool::new(false)),
             dest: Mutex::new(None),
+            made: Mutex::new(None),
+            step: Mutex::new(None),
+            made_size: AtomicU64::new(0),
             local_dir: Mutex::new(None),
             src: Mutex::new(None),
             src_dir: Mutex::new(None),
@@ -195,6 +206,10 @@ impl Job {
         self.cancel.load(Ordering::Relaxed)
     }
 
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Relaxed)
+    }
+
     /// Records a per-file failure; the job keeps going with the other files.
     pub fn fail(&self, what: &str, e: String) {
         self.errors.lock().unwrap().push(format!("{what}: {e}"));
@@ -230,6 +245,9 @@ impl Job {
                 n => Some(format!("{} errors. First: {}", n, errors[0])),
             },
             dest: self.dest.lock().unwrap().clone(),
+            made: self.made.lock().unwrap().clone(),
+            step: *self.step.lock().unwrap(),
+            made_size: self.made_size.load(Ordering::Relaxed),
             local_dir: self.local_dir.lock().unwrap().clone(),
             src_account,
             src_bucket,

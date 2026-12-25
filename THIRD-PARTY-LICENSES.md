@@ -1,6 +1,6 @@
 # Third-party licenses
 
-NoExplorer is MIT licensed. The app also contains these 701 open-source libraries, each under its own
+NoExplorer is MIT licensed. The app also contains these 705 open-source libraries, each under its own
 license. Not every one is in every build: some are for one system only. Made by `scripts/licenses.mjs`.
 
 | Library | Version | License |
@@ -115,6 +115,7 @@ license. Not every one is in every build: some are for one system only. Made by 
 | [byteorder-lite](https://github.com/image-rs/byteorder-lite) | 0.1.0 | Unlicense OR MIT |
 | [bytes](https://github.com/tokio-rs/bytes) | 1.12.1 | MIT |
 | [bytes-utils](https://github.com/vorner/bytes-utils) | 0.1.4 | Apache-2.0/MIT |
+| [bzip2](https://github.com/trifectatechfoundation/bzip2-rs) | 0.6.1 | MIT OR Apache-2.0 |
 | [cairo-rs](https://github.com/gtk-rs/gtk-rs-core) | 0.18.5 | MIT |
 | [cairo-sys-rs](https://github.com/gtk-rs/gtk-rs-core) | 0.18.2 | MIT |
 | [calamine](https://github.com/tafia/calamine) | 0.39.0 | MIT |
@@ -321,6 +322,7 @@ license. Not every one is in every build: some are for one system only. Made by 
 | [kqueue-sys](https://gitlab.com/rust-kqueue/rust-kqueue-sys) | 1.1.2 | MIT |
 | libappindicator | 0.9.0 | Apache-2.0 OR MIT |
 | libappindicator-sys | 0.9.0 | Apache-2.0 OR MIT |
+| [libbz2-rs-sys](https://github.com/trifectatechfoundation/libbzip2-rs) | 0.2.8 | bzip2-1.0.6 |
 | [libc](https://github.com/rust-lang/libc) | 0.2.192 | MIT OR Apache-2.0 |
 | [libdbus-sys](https://github.com/diwic/dbus-rs) | 0.2.7 | Apache-2.0/MIT |
 | [libloading](https://github.com/nagisa/rust_libloading/) | 0.7.4 | ISC |
@@ -462,6 +464,7 @@ license. Not every one is in every build: some are for one system only. Made by 
 | [rustls-webpki](https://github.com/rustls/webpki) | 0.103.15 | ISC |
 | [rustversion](https://github.com/dtolnay/rustversion) | 1.0.23 | MIT OR Apache-2.0 |
 | [rustybuzz](https://github.com/RazrFalcon/rustybuzz) | 0.14.1 | MIT |
+| [ruzstd](https://github.com/KillingSpark/zstd-rs) | 0.9.1 | MIT |
 | [ryu](https://github.com/dtolnay/ryu) | 1.0.23 | Apache-2.0 OR BSL-1.0 |
 | [same-file](https://github.com/BurntSushi/same-file) | 1.0.6 | Unlicense/MIT |
 | [schannel](https://github.com/steffengy/schannel-rs) | 0.1.29 | MIT |
@@ -579,6 +582,7 @@ license. Not every one is in every build: some are for one system only. Made by 
 | [try-lock](https://github.com/seanmonstar/try-lock) | 0.2.5 | MIT |
 | [ttf-parser](https://github.com/RazrFalcon/ttf-parser) | 0.20.0 | MIT OR Apache-2.0 |
 | [ttf-parser](https://github.com/RazrFalcon/ttf-parser) | 0.21.1 | MIT OR Apache-2.0 |
+| [twox-hash](https://github.com/shepmaster/twox-hash) | 2.1.5 | MIT |
 | [typed-path](https://github.com/chipsenkbeil/typed-path) | 0.13.0 | MIT OR Apache-2.0 |
 | [typeid](https://github.com/dtolnay/typeid) | 1.0.3 | MIT OR Apache-2.0 |
 | [typenum](https://github.com/paholg/typenum) | 1.20.1 | MIT OR Apache-2.0 |
@@ -1595,7 +1599,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### aes, amba-office, amba-office-render, arbitrary, arc-swap, arrayvec, async-channel, async-executor, async-io, async-lock, async-process, async-recursion, async-signal, async-task, atomic-waker, base64, bit-set, bit-vec, bitflags, block-buffer, block-padding, blocking, bumpalo, bytemuck, bytemuck_derive, bytes-utils, camino, cbc, cfg-if, chacha20, cipher, cmov, codepage, concurrent-queue, const-oid, core_detect, core-foundation, core-foundation-sys, core-graphics, core-graphics-types, cpubits, cpufeatures, crc-fast, crossbeam-channel, crossbeam-utils, crypto-common, ctutils, derive_arbitrary, digest, displaydoc, either, embed_plist, encoding_rs, equivalent, errno, event-listener, event-listener-strategy, fastrand, filetime, flate2, fnv, form_urlencoded, futures-lite, gif, glob, hashbrown, hashlink, heck, heifer, heifer-av1-dec, heifer-isobmff, hermit-abi, hkdf, hmac, html5ever, httparse, hybrid-array, hyper-rustls, idna, idna_adapter, indexmap, inout, jni, js-sys, keyboard-types, libappindicator, linux-raw-sys, lock_api, log, lzma-rust2, markup5ever, md-5, mime, muda, multiversion_no_op, num, num-bigint, num-complex, num-integer, num-iter, num-rational, num-traits, once_cell, openssl-probe, ordered-stream, parking, parking_lot, parking_lot_core, pbkdf2, percent-encoding, piper, png, polling, rars, regex, regex-automata, regex-lite, regex-syntax, roxmltree, russh-sftp, rustc-hash, rustix, rustls, rustls-native-certs, rustls-platform-verifier, scopeguard, secret-service, security-framework, security-framework-sys, self_cell, serde_with, serde_with_macros, serialize-to-javascript, serialize-to-javascript-impl, servo_arc, sevenz-rust2, sha1, sha2, signal-hook-registry, simd_cesu8, siphasher, smallvec, smol_str, socket2, stable_deref_trait, string_cache, swash, syn, sys-locale, system-configuration, system-configuration-sys, tao-macros, tar, tempfile, tendril, tinyvec, toml_datetime, tray-icon, ttf-parser, unicase, unicode-bidi, unicode-bidi-mirroring, unicode-ccc, unicode-linebreak, unicode-normalization, unicode-properties, unicode-segmentation, url, utf8_iter, uuid, wasi, wasip2, wasm-bindgen, wasm-bindgen-futures, wasm-bindgen-macro, wasm-bindgen-macro-support, wasm-bindgen-shared, web_atoms, web-sys, weezl, window-vibrancy, wit-bindgen, wry, xattr, xmlparser, yazi, zeno, zeroize, zeroize_derive, zune-core, zune-jpeg
+### aes, amba-office, amba-office-render, arbitrary, arc-swap, arrayvec, async-channel, async-executor, async-io, async-lock, async-process, async-recursion, async-signal, async-task, atomic-waker, base64, bit-set, bit-vec, bitflags, block-buffer, block-padding, blocking, bumpalo, bytemuck, bytemuck_derive, bytes-utils, bzip2, camino, cbc, cfg-if, chacha20, cipher, cmov, codepage, concurrent-queue, const-oid, core_detect, core-foundation, core-foundation-sys, core-graphics, core-graphics-types, cpubits, cpufeatures, crc-fast, crossbeam-channel, crossbeam-utils, crypto-common, ctutils, derive_arbitrary, digest, displaydoc, either, embed_plist, encoding_rs, equivalent, errno, event-listener, event-listener-strategy, fastrand, filetime, flate2, fnv, form_urlencoded, futures-lite, gif, glob, hashbrown, hashlink, heck, heifer, heifer-av1-dec, heifer-isobmff, hermit-abi, hkdf, hmac, html5ever, httparse, hybrid-array, hyper-rustls, idna, idna_adapter, indexmap, inout, jni, js-sys, keyboard-types, libappindicator, linux-raw-sys, lock_api, log, lzma-rust2, markup5ever, md-5, mime, muda, multiversion_no_op, num, num-bigint, num-complex, num-integer, num-iter, num-rational, num-traits, once_cell, openssl-probe, ordered-stream, parking, parking_lot, parking_lot_core, pbkdf2, percent-encoding, piper, png, polling, rars, regex, regex-automata, regex-lite, regex-syntax, roxmltree, russh-sftp, rustc-hash, rustix, rustls, rustls-native-certs, rustls-platform-verifier, scopeguard, secret-service, security-framework, security-framework-sys, self_cell, serde_with, serde_with_macros, serialize-to-javascript, serialize-to-javascript-impl, servo_arc, sevenz-rust2, sha1, sha2, signal-hook-registry, simd_cesu8, siphasher, smallvec, smol_str, socket2, stable_deref_trait, string_cache, swash, syn, sys-locale, system-configuration, system-configuration-sys, tao-macros, tar, tempfile, tendril, tinyvec, toml_datetime, tray-icon, ttf-parser, unicase, unicode-bidi, unicode-bidi-mirroring, unicode-ccc, unicode-linebreak, unicode-normalization, unicode-properties, unicode-segmentation, url, utf8_iter, uuid, wasi, wasip2, wasm-bindgen, wasm-bindgen-futures, wasm-bindgen-macro, wasm-bindgen-macro-support, wasm-bindgen-shared, web_atoms, web-sys, weezl, window-vibrancy, wit-bindgen, wry, xattr, xmlparser, yazi, zeno, zeroize, zeroize_derive, zune-core, zune-jpeg
 
 ````text
 Apache License
@@ -4080,6 +4084,36 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 ````text
 Copyright (c) 2018 Carl Lerche
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+````
+
+### bzip2
+
+````text
+Copyright (c) 2014-2025 Alex Crichton and Contributors
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -11202,6 +11236,58 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
+### libbz2-rs-sys
+
+````text
+--------------------------------------------------------------------------
+
+The original program, "bzip2", the associated library "libbzip2", and all
+documentation, are
+
+Copyright (C) 1996-2021 Julian R Seward.
+Copyright (C) 2019-2020 Federico Mena Quintero
+Copyright (C) 2021 Micah Snyder
+
+This Rust translation, "libbzip2-rs" is a derived work based on "bzip2" and
+"libbzip2", and is Copyright (C) 2024-2025 Trifecta Tech Foundation and contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. The origin of this software must not be misrepresented; you must
+   not claim that you wrote the original software.  If you use this
+   software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+3. Altered source versions must be plainly marked as such, and must
+   not be misrepresented as being the original software.
+
+4. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Julian Seward, jseward@acm.org
+bzip2/libbzip2 version 1.1.0 of 6 September 2010
+
+--------------------------------------------------------------------------
+````
+
 ### libc
 
 ````text
@@ -16481,6 +16567,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
+### ruzstd
+
+````text
+MIT License
+
+Copyright (c) 2019 Moritz Borcherding
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
 ### ryu
 
 ````text
@@ -18910,6 +19022,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+````
+
+### twox-hash
+
+````text
+The MIT License (MIT)
+
+Copyright (c) 2015 Jake Goulding
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ````
 
 ### typenum

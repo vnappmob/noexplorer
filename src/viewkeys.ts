@@ -73,7 +73,7 @@ export function viewerKey(ev: KeyboardEvent, h: KeyHost) {
     return;
   }
 
-  const { text, zip } = h.viewer.content;
+  const { text, zip, book } = h.viewer.content;
   if (k === "Escape") return h.own ? undefined : (take(), h.leave());
   if (k === " " && !mod) {
     if (!h.own) return (take(), h.leave());
@@ -87,7 +87,7 @@ export function viewerKey(ev: KeyboardEvent, h: KeyHost) {
     return (take(), void acts?.run.copy?.(document.body));
   }
   // Text and lists scroll with the arrows; elsewhere they go to the file beside this one.
-  if (plain && !text && !zip) {
+  if (plain && !text && !zip && !book) {
     if (side) return (take(), h.step?.(side));
     if (k === "ArrowDown" || k === "ArrowUp") return (take(), h.step?.(k === "ArrowDown" ? 1 : -1));
   }

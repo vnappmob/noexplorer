@@ -20,11 +20,12 @@ type File = { name: string; size: number };
 /** Its switch in Settings → Opening files; null: a kind the viewer doesn't show. */
 export function groupOf(e: File): keyof OpenInApp | null {
   if (readsAsOffice(e)) return "office";
+  // These have an app of their own (an installer, Java, a comic reader) or are run: a double-click stays
+  // the system's. A web page is for a browser: here it would be its source. Space shows all of them.
+  if (/^(jar|apk|ipa|cb[zr7]|bat|cmd|html?)$/.test(ext(e.name))) return null;
   if (isArchive(e.name)) return "archive";
-  // A web page is for a browser: here it would be its source.
-  if (/^html?$/.test(ext(e.name))) return null;
   const k = viewKind(e.name);
-  return k === "image" || k === "video" || k === "audio" || k === "pdf" || k === "text" ? k : null;
+  return k === "image" || k === "video" || k === "audio" || k === "pdf" || k === "text" || k === "book" ? k : null;
 }
 
 const own = (name: string): string | undefined => {

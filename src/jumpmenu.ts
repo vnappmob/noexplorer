@@ -13,10 +13,12 @@ import { invoke } from "./ipc";
 import { openFavorite } from "./favorites";
 import type { Pane } from "./pane";
 import { local, remotes } from "./panes";
+import { leavePreview } from "./preview";
+import { goMade } from "./search";
 import { isSample } from "./state";
 import { foldersOf, known, rootOf } from "./tree";
 import { windowTitle } from "./windows";
-import { listenHere } from "./util";
+import { fail, listenHere } from "./util";
 
 /** Levels of folders under the starting level. */
 const DEPTH = 3;
@@ -145,4 +147,13 @@ export function setupJumpMenu() {
       void openFavorite({ account: t.account, bucket: t.bucket, path: t.prefix, name: "" }, v);
     },
   );
+  // A window with one file extracted its archive (docwin.ts): the folder, or the file in its folder.
+  listenHere<{ account: string | null; bucket: string | null; key: string }>("show-place", async ({ payload: t }) => {
+    if (!(await leavePreview())) return;
+    if (!t.account || !t.bucket) return void goMade(local, t.key, false).catch(fail);
+    const dir = t.key.slice(0, t.key.lastIndexOf("/") + 1);
+    const v = [local, ...remotes].find((r) => r.isRemote && r.account === t.account && r.bucket === t.bucket);
+    if (v) return void goMade(v, t.key).catch(fail);
+    void openFavorite({ account: t.account, bucket: t.bucket, path: dir, name: "" });
+  });
 }

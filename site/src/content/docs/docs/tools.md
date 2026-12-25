@@ -1,6 +1,6 @@
 ---
 title: Compare, sizes & more
-description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, the viewer, editing pictures and text, PDFs, printing, share links and the command palette.
+description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, the viewer, editing pictures and text, PDFs, EPUB books, printing, share links and the command palette.
 sidebar:
   order: 4
 ---
@@ -24,9 +24,11 @@ The folder's item count and total size sit beside **Name** in the column header;
 
 ## Zip and unzip
 
-Right-click files or folders → **Compress to .zip** (for **.tar.gz**: <kbd>⌘ K</kbd> → **Compress selection to .tar.gz**). Right-click an archive → **Extract here** (`.zip`, `.tar`, `.tar.gz`/`.tgz`, `.7z`, `.rar`). Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive.
+Right-click files or folders → **Compress to .zip** (for **.tar.gz**: <kbd>⌘ K</kbd> → **Compress selection to .tar.gz**). Right-click an archive → **Extract here** (`.zip`, `.7z`, `.rar`, `.tar`, and `.tar` compressed as `.gz`, `.xz`, `.bz2` or `.zst`). A single compressed file, like `access.log.gz`, gives back the file inside. Both work on this computer and on remotes (remote archives go through a temporary folder on this computer). Nothing is overwritten: a name that's taken gets ` (1)`, ` (2)`, …. An archive with one top folder extracts as that folder; anything else goes into a folder named after the archive.
 
 **Password-protected** `.zip`, `.7z` and `.rar` files ask for their password when it's needed; NoExplorer doesn't save it. It doesn't make protected archives.
+
+**Files that are archives inside** (`.jar`, `.apk`, `.ipa`, and comic books: `.cbz`, `.cbr`, `.cb7`): press Space to see what's in them. A double-click opens them in their own app.
 
 **RAR files** can be opened and extracted, not made. A RAR split into parts (`.part1.rar`, `.part2.rar`… or `.rar`, `.r00`…) needs all of them in the same folder: right-click any `.rar` part → **Extract here**.
 
@@ -44,7 +46,7 @@ Between two remotes the data goes the way a copy between them goes: on the serve
 
 The **List · Grid · Gallery** switch in each pane's line (⌥⌘1, ⌥⌘2, ⌥⌘3) changes how a folder looks, on this computer and remote; each side remembers its own.
 
-- **Grid** shows square tiles with thumbnails of images and videos. Right-click the switch for the **tile size**: Small, Medium, Large or Extra large (⌘+ and ⌘−, or pinch on a trackpad, do the same). The tiles stay square and as many columns fit as the pane allows. Arrow keys move around the grid. Name, Size and Modified above the tiles sort them, as in the list.
+- **Grid** shows square tiles with thumbnails of images and videos, and the covers of books. Right-click the switch for the **tile size**: Small, Medium, Large or Extra large (⌘+ and ⌘−, or pinch on a trackpad, do the same). The tiles stay square and as many columns fit as the pane allows. Arrow keys move around the grid. Name, Size and Modified above the tiles sort them, as in the list.
 - **Gallery** shows only the folder's pictures and videos (other files are counted as "+N in List"). It shows the chosen one big, with its kind, size, date and a picture's dimensions beside it, over a strip of the folder's thumbnails in one row that scrolls sideways (with a mouse wheel too; the name shows when you rest the pointer on one). ← → go to the previous or next file, Space opens the full preview and double-clicking the picture does too. Click ▶ on a video to play it right there; until then it shows a sharp still from the video (macOS). Double-click it while it plays to carry on in the full preview from the same moment. Drag the edge between the picture and its details to make the details wider, and the edge above the strip to make its thumbnails bigger; double-click an edge to reset it. Each side remembers its own.
   - **Moving between folders:** a folder that has folders inside gets a folder tile at the start of the strip. With just one inside, the tile shows its name and a click (or ⌥↓) opens it. With more, it shows a stack of folders: rest the pointer on it or click it, and its folders pop up above it as a grid of cards with how many pictures each has. ⌥↓ opens that list, ⌥↑ goes up a level, ⌥← ⌥→ go to the folders beside this one. With the side expanded, the folder tree works too.
   - **A folder with no pictures** shows its folders in the strip instead, each as a folder icon with its name, at the same height; one click (or ↵) opens one. The big picture area then only says there are no pictures: folders aren't previewed and nothing slides.
@@ -90,7 +92,7 @@ Press <kbd>Space</kbd> to look at a file on either side without downloading it f
 | Video, audio | A player with 10-second steps, volume and speed. A format your system can't play offers **Open with…**; on Linux, [adding a decoder](/docs/linux/#video-and-sound) is usually enough |
 | Text and code | Line numbers, wrapping, find, zoom, print, colors for common languages. Long files load a part at a time. [Edit](#edit-text-and-markdown) |
 | Markdown | As a page, or its source. [Edit](#edit-text-and-markdown) |
-| Archives | The files inside, and **Extract here** with its progress |
+| Archives | The files inside, and **Extract here** with its progress; when it's done, NoExplorer asks whether to go to the new folder |
 | PDF, Office | Below, and [Office files](/docs/office/) |
 
 On Windows and Linux, <kbd>Alt</kbd> or <kbd>F10</kbd> shows the menus while a file is open.
@@ -121,6 +123,20 @@ HEVC, the compression inside HEIC, is patented, so NoExplorer doesn't include a 
 
 A PDF opens with its pages on the left (and its outline, when it has one), **Fit width**, **Whole page**, **Two pages** and a zoom slider below. <kbd>⌘</kbd><kbd>F</kbd> finds text and counts the matches; select text to copy it; <kbd>⌘</kbd><kbd>P</kbd> prints. **Open in new window** keeps it beside your folders. A PDF with a password asks for it each time: NoExplorer doesn't save it. Links ask before they open your browser, and scripts in a PDF never run.
 
+### Books (EPUB)
+
+Double-click an `.epub`, or press **Space** on it, to read it here, from this computer or a remote. NoExplorer never changes the file.
+
+- **Contents** opens the chapter list at the side. In a narrow window it lies over the text and closes when you pick a chapter.
+- **Aa** has the font (the book's own, serif or sans), line spacing, page color (like the app, white, sepia or dark) and **Layout**: scroll, or turn pages, two side by side when the window is wide. Pages turn like paper: swipe sideways with two fingers and the page follows them, or use the arrow keys (with reduced motion on, they change at once). The slider below sets the text size. These choices are for all books; the layout is also in **Settings → Opening files → Read books by**.
+- **Find** (<kbd>⌘ F</kbd>) looks through the whole book and lists what it finds by chapter.
+- **It remembers where you stopped**, on this computer, for the last 500 books. **Go to the start** shows when you come back to one.
+- A footnote or a link inside the book jumps there, and **Back** at the bottom left returns. A web link shows its address and asks before your browser opens.
+- **ⓘ** shows the cover, author, publisher and language.
+- Books made of fixed pages (picture books, some textbooks) show whole pages, and the slider zooms them.
+
+A book locked by the store that sold it (DRM) opens only in an app that has your account there; NoExplorer says so. Kindle files (`.mobi`, `.azw3`) aren't supported, and books can't be printed or marked yet.
+
 ### Print pictures
 
 Select one or more pictures and press <kbd>⌘</kbd><kbd>P</kbd> (or right-click → **Print…**). Choose 1, 2, 4 or 9 on a page, the whole picture, filling the space, or its actual size, portrait or landscape, with or without file names.
@@ -134,6 +150,18 @@ Press <kbd>E</kbd> or **Edit** in the preview, or right-click a picture → **Ed
 - <kbd>⌘</kbd><kbd>Z</kbd> undoes, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> does it again.
 
 **Save…** makes a new picture beside the original, as JPEG or PNG (HEIC and TIFF pictures too). You can replace a JPEG or PNG instead; NoExplorer then asks where the old one goes: kept for 30 days (⋯ → **Old versions…** in the preview), or the Trash. Date and camera are kept when ticked, and the location only if you tick it. Animated pictures can't be edited.
+
+### Make videos smaller
+
+On macOS. Open a video and press **Edit** (<kbd>E</kbd>), or right-click one or several and choose **Reduce size…**. Each choice shows about how big the copy will be:
+
+- **Full HD, HD…** a smaller picture. Only sizes below the video's own are offered.
+- **Keep the picture size** packs the same picture tighter.
+- **Fit in … MB** (one video) picks the biggest picture that still looks right in that many megabytes, for an email or a chat with a limit.
+
+**Plays anywhere** makes an H.264 MP4 every phone, computer and website can play. **Smaller file** uses HEVC, which older computers and some websites can't play; it also keeps the colors of an HDR video, which become ordinary ones otherwise.
+
+It saves a copy beside the original, `trip 1080p.mp4`, and never changes the original. The date, camera and sound are kept; the place it was filmed only when you tick it. The work goes on in the background, one video at a time, with its progress in the transfer ring. A video on a server is downloaded, made smaller and uploaded beside the original.
 
 ## Share links
 

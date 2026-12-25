@@ -195,10 +195,13 @@ async fn make_new(
     // A picture too big to read whole, or a camera RAW (not decodable here, and many MB a tile on a
     // remote): the preview JPEG the camera stored in it, from a ranged read (design F12).
     let big = if account == crate::proxy::LOCAL {
-        size > LOCAL_MAX || (!cfg!(target_os = "macos") && crate::media::is_raw(key))
+        (size > LOCAL_MAX && !crate::epub::is_book(key)) || (!cfg!(target_os = "macos") && crate::media::is_raw(key))
     } else {
         size > REMOTE_MAX || crate::media::is_raw(key)
     };
+    if big && crate::epub::is_book(key) {
+        return Err("Too big for a thumbnail".into()); // Not downloaded whole for its cover.
+    }
     if big {
         let _turn = NET.acquire().await.map_err(|e| e.to_string())?;
         let (jpg, o) = crate::media::embedded_preview(app, account, container, key).await?;
@@ -220,7 +223,13 @@ async fn make_new(
     let mb = u32::try_from(size.div_ceil(1 << 20)).unwrap_or(ORIGINALS_MB).clamp(1, ORIGINALS_MB);
     let _memory = ORIGINALS.acquire_many(mb).await.map_err(|e| e.to_string())?;
     let mut cpu = None;
-    let src = if account == crate::proxy::LOCAL {
+    let book = crate::epub::is_book(key);
+    let src = if book && account == crate::proxy::LOCAL {
+        // Only its cover is read, however big the book.
+        cpu = Some(CPU.acquire().await.map_err(|e| e.to_string())?);
+        let path = key.to_owned();
+        tokio::task::spawn_blocking(move || crate::epub::cover(&path, None)).await.map_err(|e| e.to_string())??
+    } else if account == crate::proxy::LOCAL {
         cpu = Some(CPU.acquire().await.map_err(|e| e.to_string())?);
         let (b, total) = crate::proxy::read_local(key, 0, None, LOCAL_MAX).await?;
         too_big(total, LOCAL_MAX)?;
@@ -243,7 +252,9 @@ async fn make_new(
         Some(t) => t,
         None => CPU.acquire().await.map_err(|e| e.to_string())?,
     };
+    let far = book && account != crate::proxy::LOCAL;
     let thumb = tokio::task::spawn_blocking(move || {
+        let src = if far { crate::epub::cover("", Some(src))? } else { src };
         let t = make(&src)?;
         if let Some(f) = file {
             save(&f, &t);

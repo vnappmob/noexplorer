@@ -52,64 +52,34 @@ export function placeOf(r: { name: string }) {
 
 export const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
 
-/** Extension lists per preview kind. `text` must match `util::is_text_like` in Rust. */
+const words = (s: string) => s.split(" ");
+
+/** Extension lists per preview kind. `text` must match `TEXT` in util.rs (a test there compares them). */
 export const KIND: Record<string, string[]> = {
   image: ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico", "avif", "heic", "heif", "tif", "tiff"],
-  video: ["mp4", "m4v", "mov", "webm", "ogv"],
-  audio: ["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus"],
+  video: ["mp4", "m4v", "mov", "webm", "ogv", "3gp", "3g2"],
+  audio: ["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus", "m4b", "aif", "aiff"],
   pdf: ["pdf"],
-  text: [
-    "txt",
-    "md",
-    "markdown",
-    "log",
-    "json",
-    "yaml",
-    "yml",
-    "toml",
-    "ini",
-    "conf",
-    "cfg",
-    "env",
-    "csv",
-    "tsv",
-    "xml",
-    "sql",
-    "sh",
-    "bash",
-    "zsh",
-    "py",
-    "js",
-    "ts",
-    "tsx",
-    "jsx",
-    "rs",
-    "go",
-    "java",
-    "kt",
-    "swift",
-    "c",
-    "h",
-    "cpp",
-    "hpp",
-    "cs",
-    "php",
-    "rb",
-    "html",
-    "css",
-    "scss",
-    "vue",
-    "dart",
-    "gradle",
-    "properties",
-    "dockerfile",
-    "gitignore",
-  ],
-  archive: ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "dmg", "iso"],
+  text: words(
+    "txt md markdown log json yaml yml toml ini conf cfg env csv tsv xml sql sh bash zsh py js ts tsx jsx " +
+      "rs go java kt swift c h cpp hpp cs php rb html css scss vue dart gradle properties dockerfile " +
+      "gitignore srt vtt ass ssa lrc htm mjs cjs jsonc json5 jsonl ndjson geojson webmanifest bat cmd ps1 " +
+      "psm1 fish lua svelte astro less sass styl tex bib sty diff patch rst adoc org nfo pl pm r jl kts m " +
+      "mm cc cxx hh hxx scala groovy clj ex exs erl hs ml fs vb pas asm proto graphql gql tf tfvars hcl nix " +
+      "cmake mk editorconfig gitattributes gitmodules dockerignore npmrc m3u m3u8 cue opml rss atom xsl xsd " +
+      "kml gpx csproj sln",
+  ),
+  book: ["epub"],
+  archive: words("zip rar 7z tar gz tgz bz2 tbz tbz2 xz txz zst tzst jar apk ipa cbz cbr cb7 dmg iso"),
 };
+
+/** Text files known by their whole name. */
+const TEXT_NAMES =
+  /^(dockerfile|makefile|readme|licen[cs]e|copying|changelog|authors|gemfile|rakefile|procfile|jenkinsfile)$/i;
 
 export function kindOf(name: string) {
   const e = ext(name);
+  if (!e && TEXT_NAMES.test(name)) return "text";
   for (const [k, list] of Object.entries(KIND)) if (list.includes(e)) return k;
   return "other";
 }
@@ -129,11 +99,12 @@ export const isMarkdown = (name: string) => ["md", "markdown"].includes(ext(name
 /** Any picture as a JPEG or PNG the web view reads (pictures.rs). */
 export const decodedUrl = (f: Parameters<typeof docUrl>[0]) => docUrl(f).replace(`${NXR}/`, `${NXR}/~img/`);
 
-/** Office files amba reads (office.rs `EXTS`): OOXML, its macro / template twins, Office 97–2003. */
+/** Office files amba reads (office.rs `EXTS`): OOXML, its macro / template twins, Office 97–2003,
+ *  and LibreOffice's spreadsheets. */
 const OFFICE = [
   ...["docx", "docm", "dotx", "dotm", "doc", "dot"],
   ...["pptx", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt", "pot", "pps"],
-  ...["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb"],
+  ...["xlsx", "xlsm", "xltx", "xltm", "xls", "xlsb", "ods"],
 ];
 export const isOfficeDoc = (name: string) => OFFICE.includes(ext(name));
 /** Text files read as a sheet (officesheet.rs). */
@@ -146,6 +117,9 @@ export const readsAsOfficeName = (name: string): "word" | "slides" | "sheet" | "
 /** A file the Office viewer opens (a .csv unless Settings → Office files shows them as text). */
 export const readsAsOffice = (e: { name: string; size: number }) =>
   isOfficeDoc(e.name) || (isCsv(e.name) && e.size <= OFFICE_MAX && app.settings.general.csv_as_sheet !== false);
+
+/** A book (bookview.ts). */
+export const isBook = (name: string) => kindOf(name) === "book";
 
 /** Read in the Office viewer's frame: an Office document, or a PDF (pdf.ts). */
 export const readsAsDoc = (e: { name: string; size: number }) => readsAsOffice(e) || kindOf(e.name) === "pdf";
@@ -172,7 +146,7 @@ for (const [icon, list] of Object.entries({
     "js mjs cjs ts tsx jsx py rb rs go java kt kts swift c h cc cpp hpp cs php html htm css scss sass less vue svelte dart lua pl r sh bash zsh fish ps1 bat cmd json jsonc yaml yml toml ini conf cfg env xml gradle properties dockerfile gitignore makefile",
   fData: "sqlite sqlite3 db sql parquet arrow mdb accdb",
   fFont: "ttf otf woff woff2 ttc",
-  fBook: "epub mobi azw azw3 fb2",
+  fBook: "epub mobi azw azw3 fb2 cbz cbr cb7",
   fDesign: "psd psb ai fig sketch xd afdesign afphoto indd",
   fModel: "stl obj fbx glb gltf usdz blend 3mf step stp",
   fDisk: "dmg iso img vhd vhdx vmdk",
@@ -181,7 +155,7 @@ for (const [icon, list] of Object.entries({
   key: "pem p12 pfx cer crt der asc gpg",
   link: "url webloc lnk desktop",
   // Known by their icon only: nothing here plays or shows them as they are.
-  film: "avi mkv wmv flv mpg mpeg 3gp mts",
+  film: "avi mkv wmv flv mpg mpeg mts",
   image: RAW.join(" "),
 }))
   for (const e of list.split(" ")) TYPE_ICON[e] = icon;
@@ -196,6 +170,7 @@ export const KIND_ICON: Record<string, string> = {
   audio: "music",
   pdf: "doc",
   text: "doc",
+  book: "fBook",
   archive: "archive",
   other: "doc",
 };
@@ -222,6 +197,9 @@ export const canEditText = (e: Item) =>
 /** The language a text's colors come from (textlang.ts); "" for none. */
 const LANG: Record<string, string> = {
   json: "json",
+  jsonc: "json",
+  geojson: "json",
+  webmanifest: "json",
   yml: "yaml",
   yaml: "yaml",
   js: "js",
@@ -236,6 +214,14 @@ const LANG: Record<string, string> = {
   py: "py",
   sql: "sql",
   xml: "xml",
+  xsl: "xml",
+  xsd: "xml",
+  kml: "xml",
+  gpx: "xml",
+  rss: "xml",
+  atom: "xml",
+  opml: "xml",
+  csproj: "xml",
   sh: "sh",
   bash: "sh",
   zsh: "sh",

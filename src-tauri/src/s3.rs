@@ -408,7 +408,7 @@ impl S3 {
         let c = self.client_for(bucket).await;
         let mut req = c.get_object().bucket(bucket).key(key);
         if inline {
-            let mime = mime_guess::from_path(key).first_or_octet_stream().to_string();
+            let mime = crate::util::view_mime(key);
             let mime = if mime.starts_with("text/") {
                 format!("{mime}; charset=utf-8")
             } else if is_text_like(key) {
