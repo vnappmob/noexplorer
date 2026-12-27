@@ -3502,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "noexplorer"
-version = "0.6.6"
+version = "0.6.7"
 dependencies = [
  "amba-office",
  "auto-launch",

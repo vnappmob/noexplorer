@@ -5,6 +5,8 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-27
+
 ### Added
 - HTML files open as a page, with **Page** and **Source** at the bottom; the last choice is kept. Find, zoom, print and
   copy work on the page, and editing shows the source and the page side by side.
