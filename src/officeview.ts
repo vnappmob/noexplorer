@@ -154,21 +154,6 @@ type FontRef = {
   synthetic_italic: boolean;
 };
 
-// A canvas that was just sized may read its letter spacing as "". amba's drawRunText (0.3.0) puts
-// back what it read after a spaced run, and setting "" is ignored: every text after it was drawn
-// spaced too, and found words were marked beside themselves. Read as what it is, 0.
-{
-  const at = CanvasRenderingContext2D.prototype;
-  const d = Object.getOwnPropertyDescriptor(at, "letterSpacing");
-  if (d?.get && d.set && d.configurable)
-    Object.defineProperty(at, "letterSpacing", {
-      ...d,
-      get(this: CanvasRenderingContext2D) {
-        return d.get!.call(this) || "0px";
-      },
-    });
-}
-
 /** Faces this window has registered (or is registering), by CSS identity: each goes across once. */
 const faces = new Map<string, Promise<unknown>>();
 function ensureFonts(doc: number, refs: FontRef[]) {
@@ -520,7 +505,13 @@ export class OfficeView {
       label: this.names[i],
       fetchTile: (rows, cols, signal) => {
         if (signal.aborted) return Promise.reject(aborted());
-        return invoke<ArrayBuffer>("office_tile", { id: d.id, sheet: this.sheet, rows, cols });
+        const sheet = this.sheet;
+        const turn = this.turn;
+        return invoke<ArrayBuffer>("office_tile", { id: d.id, sheet, rows, cols }).then((b) => {
+          // Now: the grid hands the bytes over to its worker.
+          if (turn === this.turn) this.noteAged(b, `${sheet}:${rows}:${cols}`);
+          return b;
+        });
       },
       findCells: async (query, o) => {
         const hits = await invoke<[number, number][]>("office_find", {
@@ -645,6 +636,7 @@ export class OfficeView {
     this.tiles.clear();
     this.columns.clear();
     this.noteSets.clear();
+    this.aged.clear();
     this.filterSets.clear();
     this.cuts.clear();
     const [s, filters] = await Promise.all([
@@ -1175,6 +1167,39 @@ export class OfficeView {
     return noteCorners(w.geo, w.v, notes)
       .filter((m) => m.width * z > 8 && m.height * z > 6)
       .map((m) => ({ left: m.left * z, top: m.top * z, width: m.width * z, height: m.height * z, done: m.done }));
+  }
+
+  /** Cells whose value may be out of date, by the tile they came in (`<sheet>:<rows>:<cols>`). */
+  private aged = new Map<string, [number, number][]>();
+  private noteAged(b: ArrayBuffer, k: string) {
+    let at: [number, number][] = [];
+    try {
+      at = decodeTile(b)
+        .cells.filter((c) => c.amba?.outdated)
+        .map((c) => [c.row, c.col]);
+    } catch {
+      return; // The grid says what's wrong with it.
+    }
+    if (!at.length && !this.aged.get(k)?.length) return;
+    this.aged.set(k, at);
+    this.hooks.onMove?.();
+  }
+
+  /** The cells on screen whose value may be out of date, in px from the grid's corner. */
+  agedMarks() {
+    const w = this.where();
+    if (!w || !this.aged.size) return [];
+    const z = w.z;
+    const out: { left: number; top: number; height: number }[] = [];
+    for (const [k, cells] of this.aged) {
+      if (!k.startsWith(`${this.sheet}:`)) continue;
+      for (const [row, col] of cells) {
+        const b = w.geo.boxes({ firstRow: row, lastRow: row, firstCol: col, lastCol: col }, w.v)[0];
+        if (b && b.width * z > 8 && b.height * z > 6)
+          out.push({ left: b.left * z, top: b.top * z, height: b.height * z });
+      }
+    }
+    return out;
   }
 
   /** Where a cell (with its merge) is on screen, in px from the grid's corner; null when it isn't. */

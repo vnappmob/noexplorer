@@ -48,7 +48,15 @@ type Session = Cell & {
   /** What the cell says is still on its way, and nothing was typed yet. */
   loading: boolean;
 };
-type Copied = { text: string; sheet: string; from: Bounds; rows: number[] | null; cut: boolean };
+type Copied = {
+  text: string;
+  /** The name its HTML carries on the clipboard; null when it went there as text alone. */
+  name: string | null;
+  sheet: string;
+  from: Bounds;
+  rows: number[] | null;
+  cut: boolean;
+};
 
 /** What the hidden field holds: with something selected in it, Cut and Copy stay on. */
 const IDLE = " ";
@@ -57,6 +65,14 @@ const same = (a: Bounds, b: Bounds) =>
   a.firstRow === b.firstRow && a.lastRow === b.lastRow && a.firstCol === b.firstCol && a.lastCol === b.lastCol;
 const cells = (b: Bounds) => (b.lastRow - b.firstRow + 1) * (b.lastCol - b.firstCol + 1);
 const lines = (t: string) => t.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+/** Whether the clipboard still holds this copy. The same text copied somewhere else isn't it: pasted as ours, it
+ * would bring a formula nobody copied. `alone`: nothing else can have been copied since (for a clipboard that
+ * drops the name). */
+const holds = (c: Copied, text: string, html: string, alone: boolean) => {
+  if (lines(text) !== (c.text || IDLE)) return false;
+  const name = /<table[^>]*\sdata-nx-copy="([^"]*)"/i.exec(html)?.[1];
+  return name ? name === c.name : !c.name || alone;
+};
 export const colName = (c: number): string =>
   (c >= 26 ? colName(Math.floor(c / 26) - 1) : "") + String.fromCharCode(65 + (c % 26));
 
@@ -76,6 +92,8 @@ export class Cells {
   /** What was typed into cells whose edit is still running. */
   private sent: (Cell & { sheet: string; text: string })[] = [];
   private copied: Copied | null = null;
+  /** Nothing was copied in this window, and it wasn't left, since `copied`. */
+  private alone = false;
   private keepCopy = false;
   private valuesOnly = false;
   private painter: { sheet: string; from: Bounds } | null = null;
@@ -148,6 +166,8 @@ export class Cells {
     const signal = this.off.signal;
     const on = <E extends Event>(el: EventTarget, type: string, fn: (ev: E) => void, capture = false) =>
       el.addEventListener(type, fn as (ev: Event) => void, { signal, capture });
+    on(window, "blur", () => (this.alone = false));
+    for (const type of ["copy", "cut"]) on(document, type, () => (this.alone = false), true);
     // A click on the grid gives its element the focus: the keys are here.
     on(grid, "focus", () => this.focus());
     for (const f of [this.field, this.bar]) {
@@ -574,15 +594,19 @@ export class Cells {
         true,
       );
     const rows = cut ? null : v.shownRows(from);
-    const block = v.copyBlock(from).then(
-      (x) =>
-        x ?? {
-          tsv: Array(from.lastRow - from.firstRow + 1)
-            .fill("\t".repeat(from.lastCol - from.firstCol))
-            .join("\n"),
-          html: "",
-        },
-    );
+    let name: string | null = crypto.randomUUID();
+    const block = v.copyBlock(from).then((x) => {
+      if (x) return { tsv: x.tsv, html: x.html.replace("<table", `<table data-nx-copy="${name}"`) };
+      name = null;
+      const row = "\t".repeat(from.lastCol - from.firstCol);
+      return {
+        tsv: Array(from.lastRow - from.firstRow + 1)
+          .fill(row)
+          .join("\n"),
+        html: "",
+      };
+    });
+    this.alone = true;
     // The clipboard is asked for now, while the key press still counts as the user's; its text follows.
     const part = (type: string, f: (x: { tsv: string; html: string }) => string) =>
       block.then((x) => new Blob([f(x)], { type }));
@@ -599,8 +623,9 @@ export class Cells {
         () => false,
       );
       if (!ok) return toast("The clipboard couldn't be written", true);
+      name = null;
     }
-    this.copied = { text: lines((await block).tsv), sheet, from, rows, cut };
+    this.copied = { text: lines((await block).tsv), name, sheet, from, rows, cut };
     this.draw();
   }
 
@@ -620,7 +645,7 @@ export class Cells {
     let w: number;
     let r;
     this.keepCopy = true;
-    if (c && lines(text) === (c.text || " ")) {
+    if (c && holds(c, text, html, this.alone)) {
       h = c.rows?.length ?? c.from.lastRow - c.from.firstRow + 1;
       w = c.from.lastCol - c.from.firstCol + 1;
       const { sheet: fromSheet, from, rows, cut } = c;

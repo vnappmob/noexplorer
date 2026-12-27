@@ -10,7 +10,8 @@
 //! instead of Tauri's asset protocol: that one answers from a worker thread, see [`respond`].
 //! Grid thumbnails are `nxr://localhost/~thumb/…` (thumbs.rs), and pictures the webview may not know
 //! (HEIC, TIFF, AVIF, camera RAW) are `nxr://localhost/~img/<account|~local>/<container>/<key>?<size>-<modified>`:
-//! the whole picture as a JPEG, or a PNG when it has transparency.
+//! the whole picture as a JPEG, or a PNG when it has transparency. What an HTML page shows from its own
+//! folder is `nxr://localhost/~page/<id>/<path>` (webpage.rs).
 
 use std::sync::Mutex;
 
@@ -170,8 +171,18 @@ async fn serve(app: &AppHandle, req: &Request<Vec<u8>>) -> Result<Response<Vec<u
             .body(b)
             .map_err(|e| e.to_string());
     }
-    let mut parts = path.splitn(3, '/');
-    let (account, container, key) = (dec(parts.next()), dec(parts.next()), dec(parts.next()));
+    // A picture, style or font of a page being read (webpage.rs).
+    let page = path.strip_prefix("~page/");
+    let (account, container, key) = if let Some(rest) = page {
+        let (id, part) = rest.split_once('/').ok_or("Not a part of a page")?;
+        crate::webpage::part(id.parse().map_err(|_| "Not a page")?, &dec(Some(part)))?
+    } else {
+        let mut parts = path.splitn(3, '/');
+        (dec(parts.next()), dec(parts.next()), dec(parts.next()))
+    };
+    if page.is_some() && !crate::webpage::allowed(&crate::util::view_mime(&key)) {
+        return Err("A page can't read this kind of file".into());
+    }
     let range = req.headers().get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(parse_range);
     let (start, end, cap) = match range {
         Some((a, b)) => (a, b, RANGE_CAP),
@@ -215,9 +226,16 @@ async fn serve(app: &AppHandle, req: &Request<Vec<u8>>) -> Result<Response<Vec<u
         .header(header::CONTENT_TYPE, mime)
         .header(header::ACCEPT_RANGES, "bytes")
         // Previews aren't kept by the webview's disk cache (thumbnails have their own, thumbs.rs).
-        .header(header::CACHE_CONTROL, "no-store")
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range, Content-Length, Accept-Ranges");
+        .header(header::CACHE_CONTROL, "no-store");
+    if page.is_some() {
+        res = res.header("X-Content-Type-Options", "nosniff");
+    }
+    // A page's own scripts may show what's beside it, not read it; a font isn't drawn without this.
+    if page.is_none() || crate::util::view_mime(&key).contains("font") {
+        res = res
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range, Content-Length, Accept-Ranges");
+    }
     res = if range.is_some() && !bytes.is_empty() {
         let last = start + bytes.len() as u64 - 1;
         let total = total.map(|t| t.to_string()).unwrap_or_else(|| "*".into());

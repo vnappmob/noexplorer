@@ -239,3 +239,47 @@ fn scattered_cells_become_few_rectangles() {
     let a: Vec<String> = rects(&[(0, 0), (0, 1), (1, 0), (1, 1), (3, 2)]).iter().map(Area::a1).collect();
     assert_eq!(a, ["A1:B2", "C4"]);
 }
+
+#[test]
+fn copied_formulas_stay_as_they_were_stored() {
+    let array = |b: &[u8], a1: &str| {
+        let r = CellRange::parse(a1).unwrap();
+        let wb = ViewWorkbook::from_bytes(b.to_vec()).unwrap();
+        wb.sheet("Data").unwrap().holds_array(r.first_row, r.first_col)
+    };
+    // Typed, it needs an array; an older Excel stored the same formula plain.
+    assert!(array(&typed(&book(), "D1", "=SUM(A1:A2*2)"), "D1"));
+    let cells = json!([{ "ref": "D1", "formula": "=SUM(A1:A2*2)", "plain": true }]);
+    let b = run(&book(), vec![json!({ "op": "set_cells", "sheet": "Data", "cells": cells })]);
+    assert!(!array(&b, "D1"));
+
+    let c = done(&b, paste("E1", "D1", false, "all"));
+    assert_eq!((at(&c, "E1").as_str(), array(&c, "E1")), ("=SUM(B1:B2*2)", false), "pasted");
+    let c = done(&b, paste("E5", "D1", true, "all"));
+    assert_eq!((at(&c, "E5").as_str(), array(&c, "E5")), ("=SUM(A1:A2*2)", false), "moved");
+    let c = done(
+        &b,
+        json!({ "do": "fill", "sheet": "Data", "source": area("D1:D1"), "target": area("D1:D3"), "toggle": false }),
+    );
+    assert_eq!((at(&c, "D2").as_str(), array(&c, "D2")), ("=SUM(A2:A3*2)", false), "filled");
+    let act = json!({ "do": "replace", "sheet": "Data", "find": "*2", "with": "*3", "case": false, "whole": false, "allSheets": false });
+    let c = done(&b, act);
+    assert_eq!((at(&c, "D1").as_str(), array(&c, "D1")), ("=SUM(A1:A2*3)", false), "replaced in");
+}
+
+#[test]
+fn errors_are_errors() {
+    let b = typed(&book(), "B1", "#n/a");
+    let is_error = |b: &[u8], a1: &str| {
+        let r = CellRange::parse(a1).unwrap();
+        let wb = ViewWorkbook::from_bytes(b.to_vec()).unwrap();
+        let s = wb.sheet("Data").unwrap();
+        let c = s.cell(r.first_row, r.first_col).unwrap();
+        c.formula.is_none() && matches!(c.value, CellValue::Error("#N/A"))
+    };
+    assert!(is_error(&b, "B1"));
+    assert_eq!(at(&b, "B1"), "#N/A");
+    assert!(is_error(&done(&b, paste("C2", "B1", false, "all")), "C2"));
+    // Meant as words.
+    assert_eq!(at(&typed(&book(), "B1", "'#N/A"), "B1"), "'#N/A");
+}

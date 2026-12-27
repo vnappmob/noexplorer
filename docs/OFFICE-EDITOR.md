@@ -9,7 +9,7 @@ prototype (`src/officepages.ts`, `src-tauri/src/officetext.rs`). Answers (design
 O): Q26 an Edit button; Q27 always ask where the old file goes; Q28 Excel, Word and PowerPoint; Q29 ask what
 an .xls becomes.
 It continues ADR-078 and design O5–O11 (the light viewer). Based on amba-office
-0.9.0 and amba-office-render 0.3.0.
+0.10.2 and amba-office-render 0.4.1.
 
 **Goal.** Someone used to Office opens a file here, moves around it, filters it and fixes a number without
 leaving the app, and never loses a file to us.

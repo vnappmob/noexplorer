@@ -223,6 +223,24 @@ fn cell(key: &str, v: Value) -> Map<String, Value> {
     Map::from_iter([(key.to_string(), v)])
 }
 
+/// The errors Excel takes when they're typed.
+const ERRORS: [&str; 7] = ["#N/A", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#NULL!"];
+
+fn error(e: &str) -> Map<String, Value> {
+    let mut c = cell("value", json!(e));
+    c.insert("error".into(), json!(true));
+    c
+}
+
+/// A formula that is a copy of the one in `from`, not typed: one stored plain stays plain, where a typed
+/// one could become an array formula and spill.
+fn copied(mut c: Map<String, Value>, s: &ViewSheet, from: (u32, u32)) -> Map<String, Value> {
+    if c.contains_key("formula") && !s.holds_array(from.0, from.1) {
+        c.insert("plain".into(), json!(true));
+    }
+    c
+}
+
 /// Text, whatever it looks like.
 fn words(s: &str) -> Typed {
     let mut c = cell("value", json!(s));
@@ -252,6 +270,9 @@ fn read(text: &str, code: &str, date1904: bool, dmy: bool) -> Typed {
     }
     if t.len() > 1 && t.starts_with('=') {
         return Typed { cell: cell("formula", json!(t)), code: None };
+    }
+    if let Some(e) = ERRORS.iter().find(|e| t.eq_ignore_ascii_case(e)) {
+        return Typed { cell: error(e), code: None };
     }
     if t.eq_ignore_ascii_case("true") || t.eq_ignore_ascii_case("false") {
         return plain(json!(t.eq_ignore_ascii_case("true")));
@@ -505,7 +526,7 @@ impl Book<'_> {
                 if let Some(c) = &first {
                     let away = (c.row, c.col) != (area.first_row, area.first_col);
                     if away {
-                        let v = value_of(c.value, c.formula.as_deref());
+                        let v = copied(value_of(c.value, c.formula.as_deref()), &s, (c.row, c.col));
                         let mut w = Writes::default();
                         w.raw(area.first_row, area.first_col, v);
                         ops.extend(w.ops(&sheet));
@@ -616,6 +637,7 @@ impl Book<'_> {
                                 bad += 1;
                                 continue;
                             }
+                            let t = Typed { cell: copied(t.cell, &s, (h.row, h.col)), ..t };
                             by.entry(h.sheet.clone()).or_default().put(h.row, h.col, t);
                             done += 1;
                         }
@@ -742,7 +764,8 @@ impl Book<'_> {
                         refs::edit_formula(f, &by, None)
                     }
                 });
-                let mut v = value_of(at.as_ref().map_or(CellValue::Empty, |c| c.value), formula.as_deref());
+                let value = value_of(at.as_ref().map_or(CellValue::Empty, |c| c.value), formula.as_deref());
+                let mut v = copied(value, &src, (sr, sc));
                 // Nothing on nothing: no empty cells are made.
                 if v.get("value") == Some(&Value::Null) && style == 0 && dst.cell(dr, dc).is_none() {
                     continue;
@@ -879,7 +902,7 @@ impl Book<'_> {
                 continue;
             }
             let mut v = match &f.out {
-                FillOut::Formula(t) => cell("formula", json!(t)),
+                FillOut::Formula(t) => copied(cell("formula", json!(t)), &s, (f.src_row, f.src_col)),
                 FillOut::Value(v) => match v {
                     FillValue::Empty => cell("value", Value::Null),
                     FillValue::Number(n) => cell("value", json!(n)),
@@ -1045,7 +1068,8 @@ impl Book<'_> {
                 (None, CellValue::Empty) => String::new(),
                 // Text that typing would turn into something else keeps its '.
                 (None, CellValue::Text(t)) => {
-                    if read(t, &format.num_format, opts.date1904, self.dmy).cell.get("value") == Some(&json!(t)) {
+                    let again = read(t, &format.num_format, opts.date1904, self.dmy).cell;
+                    if again.get("value") == Some(&json!(t)) && !again.contains_key("error") {
                         t.into()
                     } else {
                         format!("'{t}")
@@ -1071,8 +1095,7 @@ fn value_of(v: CellValue, formula: Option<&str>) -> Map<String, Value> {
             c.insert("text".into(), json!(true));
             c
         }
-        // There's no plain way to write an error: a formula that says it gives the same.
-        CellValue::Error(e) => cell("formula", json!(e)),
+        CellValue::Error(e) => error(e),
     }
 }
 

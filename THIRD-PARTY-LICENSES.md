@@ -48,8 +48,8 @@ license. Not every one is in every build: some are for one system only. Made by 
 | [aho-corasick](https://github.com/BurntSushi/aho-corasick) | 1.1.5 | Unlicense OR MIT |
 | [alloc-no-stdlib](https://github.com/dropbox/rust-alloc-no-stdlib) | 3.0.0 | BSD-3-Clause |
 | [alloc-stdlib](https://github.com/dropbox/rust-alloc-no-stdlib) | 0.3.0 | BSD-3-Clause |
-| [amba-office](https://github.com/ltdangkhoa/amba-office) | 0.9.0 | MIT OR Apache-2.0 |
-| [amba-office-render](https://github.com/ltdangkhoa/amba-office) | 0.3.0 | MIT OR Apache-2.0 |
+| [amba-office](https://github.com/ltdangkhoa/amba-office) | 0.10.2 | MIT OR Apache-2.0 |
+| [amba-office-render](https://github.com/ltdangkhoa/amba-office) | 0.4.1 | MIT OR Apache-2.0 |
 | [android_system_properties](https://github.com/nical/android_system_properties) | 0.1.6 | MIT OR Apache-2.0 |
 | [anyhow](https://github.com/dtolnay/anyhow) | 1.0.104 | MIT OR Apache-2.0 |
 | [apple-native-keyring-store](https://github.com/open-source-cooperative/apple-native-keyring-store) | 1.0.2 | MIT OR Apache-2.0 |

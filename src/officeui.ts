@@ -1098,8 +1098,15 @@ export class OfficeChrome {
     }
     f.textContent = text;
     f.title = text;
-    calc.hidden = !c?.amba;
-    if (c?.amba?.note) calc.title = `NoExplorer couldn't work this out: ${c.amba.note}`;
+    const a = c?.amba;
+    calc.hidden = !a;
+    calc.classList.toggle("unsure", !!(a?.outdated || a?.note));
+    calc.textContent = a?.outdated ? "May be out of date" : a?.note ? "Not calculated" : "Calculated";
+    calc.title = a?.outdated
+      ? "This is the value saved in the file, or rests on one: NoExplorer can't work this formula out again. Excel does when it opens the file."
+      : a?.note
+        ? `NoExplorer couldn't work this out: ${a.note}`
+        : "The file stored no value for this formula: NoExplorer worked it out";
   }
 
   /** Average · Count · Sum (and what the user added) for a selection of two or more cells. */

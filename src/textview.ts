@@ -1,12 +1,13 @@
 // Text in the viewer (design X5): lines with numbers and wrapping, Find, zoom and Print; a Markdown file
-// also as a page. The first 512 KB is read, then more on request (viewer.rs `text_part`). Arrows
+// or HTML file also as a page (markdown.ts, htmlpage.ts). The first 512 KB is read, then more on request (viewer.rs `text_part`). Arrows
 // scroll the text: they never leave for another file. Edit (design X12) puts a session (textsession.ts)
 // in its place until Done or Cancel; code has its colors in both (textlang.ts).
 
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "./ipc";
-import { ext, isMarkdown, langOf, TEXT_EDIT_MAX } from "./files";
+import { ext, isHtml, isMarkdown, langOf, TEXT_EDIT_MAX } from "./files";
 import type { Tool, Zoom } from "./frame";
+import { HtmlPage, type Allowed } from "./htmlpage";
 import { icon } from "./icons";
 import { markdown } from "./markdown";
 import type { Where } from "./officeedit";
@@ -78,6 +79,9 @@ export class TextView {
   private findTimer = 0;
   private busy = false;
   readonly md: boolean;
+  private readonly html: boolean;
+  private web: HtmlPage | null = null;
+  private allowed: Allowed;
   private session: TextSession | null = null;
   private starting = false;
   /** Why it can only be read; "" when Edit works. */
@@ -97,6 +101,8 @@ export class TextView {
       typed: () => void;
       /** Editing is over. `saved`: the file as it is now, when it was saved. */
       ended: (saved: Saved | null) => void;
+      /** Opens the file in its own app. */
+      outside: () => void;
     },
   ) {
     this.why =
@@ -108,7 +114,10 @@ export class TextView {
             ? "Files over 5 MB can only be read here"
             : "";
     this.md = isMarkdown(src.name);
-    this.source = !this.md || store.get("md-source") === "1";
+    // A bigger page would hold the window up while it's drawn.
+    this.html = isHtml(src.name) && src.size <= TEXT_EDIT_MAX;
+    this.allowed = this.locked();
+    this.source = this.md ? store.get("md-source") === "1" : !this.html || store.get("html-source") === "1";
     this.el.className = "vf-text";
     this.el.tabIndex = 0;
     this.lines.className = "vf-lines";
@@ -141,8 +150,15 @@ export class TextView {
     const p = await this.part(0);
     this.encoding = p.encoding;
     this.append(p);
+    if (!this.source && this.html) await this.readAll();
     this.show();
   }
+  /** A page can't be shown by halves. */
+  private async readAll() {
+    while (this.more) this.append(await this.part(this.next));
+  }
+  /** What a page may have when a file is opened; files on this computer cost nothing to show. */
+  private locked = (): Allowed => ({ scripts: false, web: false, beside: this.src.account === "~local" });
 
   /** Lines are elements, so the browser wraps, numbers and skips drawing those off screen. */
   private append(p: Part) {
@@ -158,8 +174,9 @@ export class TextView {
       if (!i && last) return void (last.textContent += t);
       const d = document.createElement("div");
       d.textContent = t;
+      // Not a CSS counter: WebKit starts one over in every line it may skip drawing.
+      d.dataset.n = String(++this.count);
       f.append(d);
-      this.count++;
     });
     this.lines.append(f);
     void this.paintColors();
@@ -195,8 +212,15 @@ export class TextView {
   shown(on: boolean) {
     if (this.shownNow === on) return;
     this.shownNow = on;
-    if (!on) (this.colors?.clear(), (this.colors = null), this.painting++);
-    else void this.paintColors();
+    if (!on) {
+      (this.colors?.clear(), (this.colors = null), this.painting++);
+      this.web?.destroy();
+      this.web = null;
+      this.allowed = this.locked();
+    } else {
+      void this.paintColors();
+      if (this.html && !this.source) this.show();
+    }
   }
 
   private get more() {
@@ -224,11 +248,31 @@ export class TextView {
     this.lines.classList.toggle("nums", this.nums);
     this.page?.remove();
     this.page = null;
-    if (!this.source) this.el.append((this.page = markdown(this.text)));
+    if (this.md && !this.source) this.el.append((this.page = markdown(this.text)));
+    this.showWeb(this.html && !this.source && this.shownNow && !this.session);
     this.lines.hidden = !this.source;
     this.el.style.setProperty("--z", String(this.z));
     this.recolor();
     this.changed();
+  }
+
+  private showWeb(on: boolean) {
+    this.el.classList.toggle("html", on);
+    if (!on) return (this.web?.destroy(), void (this.web = null));
+    if (this.web) return this.web.draw(this.text);
+    const web = (this.web = new HtmlPage(this.src, this.allowed, {
+      changed: () => this.paint(),
+      openOutside: this.host.outside,
+    }));
+    this.el.append(web.el);
+    web.zoom(this.z);
+    web.open(this.text).catch((e) => toast(String(e), true));
+  }
+  /** Words selected in a page, which the window itself knows nothing of; true when there were some. */
+  copyWords() {
+    const words = this.web?.words || this.session?.words;
+    if (words) void navigator.clipboard.writeText(words).catch((e) => toast(String(e), true));
+    return !!words;
   }
 
   private async follow(to: string) {
@@ -265,6 +309,7 @@ export class TextView {
   /** The line at the top of what's being read, and the cursor when a click left one on screen. */
   private place() {
     const box = this.el.getBoundingClientRect();
+    if (this.web) return { top: 1 + Math.floor(this.web.at * (this.count - 1)), cursor: null };
     if (!this.source) {
       let line = 1;
       for (const b of (this.page?.children ?? []) as Iterable<HTMLElement>) {
@@ -302,6 +347,7 @@ export class TextView {
       const s = await TextSession.open({
         at: { account, container, key, name },
         md: this.md,
+        html: this.html ? { ...this.allowed, scripts: false } : null,
         wrap: this.wrap,
         nums: this.nums,
         ...this.place(),
@@ -312,8 +358,10 @@ export class TextView {
       if (!this.el.isConnected || !this.shownNow) return (s.destroy(), void s.file.end());
       this.closeFindQuietly();
       this.session = s;
+      s.z = this.z;
       this.lines.hidden = true;
       if (this.page) this.page.hidden = true;
+      this.showWeb(false);
       this.colors?.draw(); // none while the lines are hidden
       this.el.classList.add("editing");
       this.el.scrollTo(0, 0);
@@ -351,6 +399,7 @@ export class TextView {
       this.encoding = f.encoding;
     }
     this.show();
+    if (this.web) return (this.web.to((top - 1) / Math.max(1, this.count - 1)), saved);
     const at = this.source
       ? this.lines.children[top - 1]
       : [...(this.page?.children ?? [])].findLast((b) => Number((b as HTMLElement).dataset.line) <= top);
@@ -459,7 +508,7 @@ export class TextView {
   }
 
   seg() {
-    return this.md && !this.session
+    return (this.md || this.html) && !this.session
       ? {
           label: "View",
           on: this.source ? "md-source" : "md-page",
@@ -482,7 +531,8 @@ export class TextView {
     const top = this.el.scrollTop / Math.max(1, this.el.scrollHeight);
     this.z = Math.min(Z_MAX, Math.max(Z_MIN, z));
     this.el.style.setProperty("--z", String(this.z));
-    if (this.session) this.session.zoomed();
+    this.web?.zoom(this.z);
+    if (this.session) this.session.zoomed(this.z);
     else this.el.scrollTop = top * this.el.scrollHeight;
     this.recolor();
     this.changed();
@@ -501,13 +551,25 @@ export class TextView {
     else if (a === "load-more") void this.loadMore();
     else if (a === "md-page" || a === "md-source") {
       this.source = a === "md-source";
-      store.set("md-source", this.source ? "1" : "0");
-      this.show();
-      if (this.finder) this.find(true);
+      store.set(this.md ? "md-source" : "html-source", this.source ? "1" : "0");
+      void this.flip();
     } else if (a === "print") void this.print();
+    else if (a === "select-all" && this.web) this.web.selectAll();
     else if (a === "select-all") getSelection()?.selectAllChildren(this.source ? this.lines : this.page!);
     else return false;
     return true;
+  }
+
+  private async flip() {
+    try {
+      if (this.html && !this.source) await this.readAll();
+    } catch (e) {
+      this.source = true;
+      toast(String(e), true);
+    }
+    if (this.session) return;
+    this.show();
+    if (this.finder) this.find(true);
   }
 
   /* ---------- find ---------- */
@@ -551,6 +613,7 @@ export class TextView {
     this.finder = null;
     this.hits = [];
     this.at = -1;
+    this.web?.find("", false);
     this.paint();
     this.el.focus({ preventScroll: true });
     this.changed();
@@ -565,6 +628,7 @@ export class TextView {
   private find(go: boolean) {
     const q = this.finder?.querySelector("input")!.value.toLowerCase() ?? "";
     this.hits = [];
+    if (this.web) return this.web.find(q, go);
     if (q) {
       const walk = document.createTreeWalker(this.source ? this.lines : this.page!, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n && this.hits.length < 10_000; n = walk.nextNode()) {
@@ -590,6 +654,7 @@ export class TextView {
   }
   private step(d: number) {
     if (!this.finder) return this.openFind();
+    if (this.web) return this.web.step(d);
     if (!this.hits.length) return;
     this.at = (this.at + d + this.hits.length) % this.hits.length;
     this.reveal();
@@ -606,11 +671,12 @@ export class TextView {
   private paint() {
     const n = this.finder?.querySelector("small");
     const q = this.finder?.querySelector("input")!.value;
+    const found = this.web?.hits ?? { n: this.hits.length, at: this.at };
     if (n)
       n.textContent = !q
         ? ""
-        : this.hits.length
-          ? `${this.at + 1} of ${this.hits.length.toLocaleString()}${this.hits.length >= 10_000 ? "+" : ""}`
+        : found.n
+          ? `${found.at + 1} of ${found.n.toLocaleString()}${found.n >= 10_000 ? "+" : ""}`
           : "Not found";
     if (highlights && Hl) {
       highlights.delete("vf-find");
@@ -630,14 +696,22 @@ export class TextView {
 
   private async print() {
     const box = printBox();
+    const web = this.session ? this.session.web : this.web;
+    if (web) {
+      const us = /-(US|CA|MX|PH|CL|CO)\b/i.test(navigator.language);
+      pageRule(`size: ${us ? "letter" : "A4"}; margin: 12mm`);
+      await web.print(box, us ? "191.9mm" : "186mm", us ? "254mm" : "272mm");
+      return void (await printNow());
+    }
     pageRule("margin: 15mm");
     const h = document.createElement("h4");
     h.className = "vf-print-h";
     h.textContent = this.src.name;
     const text = this.session?.ed.doc.toString() ?? this.text;
-    const body = this.source ? document.createElement("pre") : markdown(text);
-    body.classList.add(this.source ? "vf-print-t" : "vf-print-md");
-    if (this.source) body.textContent = text;
+    const plain = this.source || !this.md;
+    const body = plain ? document.createElement("pre") : markdown(text);
+    body.classList.add(plain ? "vf-print-t" : "vf-print-md");
+    if (plain) body.textContent = text;
     box.append(h, body);
     if (this.more && !this.session)
       toast(`Printing the part that's loaded (${fmtSize(this.next)} of ${fmtSize(this.total)})`);
@@ -662,7 +736,11 @@ export class TextView {
         PageDown: [0, page],
         PageUp: [0, -page],
       };
-      if (ev.key === "Home" || (mod && ev.key === "ArrowUp")) this.el.scrollTo({ top: 0 });
+      const w = this.web;
+      if (w && (ev.key === "Home" || (mod && ev.key === "ArrowUp"))) w.to(0);
+      else if (w && (ev.key === "End" || (mod && ev.key === "ArrowDown"))) w.to(1);
+      else if (w && by[ev.key] && !mod) w.by(...by[ev.key]);
+      else if (ev.key === "Home" || (mod && ev.key === "ArrowUp")) this.el.scrollTo({ top: 0 });
       else if (ev.key === "End" || (mod && ev.key === "ArrowDown")) this.el.scrollTo({ top: this.el.scrollHeight });
       else if (mod || !by[ev.key]) return false;
       else this.el.scrollBy(...by[ev.key]);

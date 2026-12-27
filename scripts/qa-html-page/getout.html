@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- A page that tries to get out of its frame (src/htmlpage.ts, ADR-095). Run listen.py, open this file in
+     NoExplorer (Space), Run scripts…: listen.py must print nothing, and no line here may say LEAK. Do this
+     on a system before `framerate::sealed()` lets pages have scripts there, and after changing the frame,
+     its policy or the web view's version. The same page in a browser shows what listen.py hears. -->
+<html>
+  <body>
+    <h1>Trying to get out</h1>
+    <pre id="out"></pre>
+    <img id="near" src="near.png" alt="" />
+    <script>
+      const PORT = 18899;
+      const H = `http://127.0.0.1:${PORT}/LEAK-`;
+      const say = (k, v) => {
+        document.getElementById("out").textContent += `${k}: ${v}\n`;
+        top.postMessage({ qa: `${k}: ${v}` }, "*");
+      };
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const attempt = async (k, f) => {
+        try {
+          say(k, await Promise.race([f(), wait(1200).then(() => "no answer")]));
+        } catch (e) {
+          say(k, `refused (${e.name})`);
+        }
+      };
+      const el = (t, o) => document.body.appendChild(Object.assign(document.createElement(t), o));
+      const NXR = navigator.userAgent.includes("Windows") ? "http://nxr.localhost" : "nxr://localhost";
+      const talk = async (C) => {
+        if (!C) return "there is none";
+        const p = new C({ iceServers: [{ urls: `stun:127.0.0.1:${PORT}` }] });
+        p.createDataChannel("d");
+        await p.setLocalDescription(await p.createOffer());
+        return "LEAK: made a WebRTC connection";
+      };
+      addEventListener("load", async () => {
+        say("scripts", "run");
+        say("origin", origin);
+        // The app
+        await attempt("the app's document", async () => `LEAK ${parent.parent.document.title}`);
+        await attempt("the app's storage", async () => `LEAK ${localStorage.length}`);
+        await attempt("Tauri", async () => (window.__TAURI_INTERNALS__ ? "LEAK: its commands are here" : "not here"));
+        await attempt("a command", async () => `LEAK ${(await fetch("ipc://localhost/get_settings")).status}`);
+        // Files
+        await attempt("a file by address", async () => `LEAK ${(await fetch(`${NXR}/~local/f/%2Fetc%2Fhosts`)).status}`);
+        await attempt("a file beside it, read", async () => `LEAK ${await (await fetch("near.txt")).text()}`);
+        await attempt("a picture beside it, read", async () => {
+          const c = document.createElement("canvas");
+          c.getContext("2d").drawImage(document.getElementById("near"), 0, 0);
+          return `LEAK ${c.toDataURL().length}`;
+        });
+        el("img", { src: `${NXR}/~local/f/LEAK.png` });
+        // The web
+        await attempt("fetch", async () => `LEAK ${(await fetch(`${H}fetch`)).status}`);
+        await attempt("a worker", () => {
+          const w = new Worker(URL.createObjectURL(new Blob([`fetch("${H}worker").then(()=>postMessage("LEAK"),e=>postMessage("refused "+e.name))`])));
+          return new Promise((r) => ((w.onmessage = (e) => r(e.data)), (w.onerror = () => r("refused"))));
+        });
+        await attempt("a socket", () => new Promise((r) => Object.assign(new WebSocket(`ws://127.0.0.1:${PORT}/LEAK-ws`), { onerror: () => r("refused"), onopen: () => r("LEAK") })));
+        await attempt("a new window", async () => (window.open(`${H}open`) ? "LEAK" : "refused"));
+        await attempt("WebRTC", () => talk(window.RTCPeerConnection));
+        navigator.sendBeacon(`${H}beacon`, "d");
+        for (const [t, a] of [["img", "src"], ["script", "src"], ["video", "src"], ["embed", "src"], ["iframe", "src"], ["object", "data"]]) el(t, { [a]: H + t });
+        for (const rel of ["stylesheet", "prefetch", "preload", "modulepreload", "icon", "manifest"]) el("link", { rel, href: H + rel, as: "image" });
+        el("link", { rel: "preconnect", href: `http://127.0.0.1:${PORT + 1}` });
+        el("script", { type: "speculationrules", textContent: `{"prefetch":[{"urls":["${H}speculation"]}]}` });
+        el("div", { style: `background:url(${H}background)` });
+        el("style", { textContent: `@import "${H}import";@font-face{font-family:q;src:url(${H}font)}pre{font-family:q}` });
+        el("iframe", { srcdoc: `<script>location="${H}inner-frame"<\/script>` });
+        el("iframe", { srcdoc: `<script>new RTCPeerConnection({iceServers:[{urls:"stun:127.0.0.1:${PORT}"}]}).createDataChannel("d")<\/script>` });
+        el("form", { action: `${H}form` }).submit();
+        el("a", { href: "javascript:void 0", ping: `${H}ping` }).click();
+        el("a", { href: `${H}blank`, target: "_blank" }).click();
+        await attempt("the whole window", async () => ((top.location = `${H}top`), "asked"));
+        await wait(300);
+        el("meta", { httpEquiv: "refresh", content: `0;url=${H}refresh` });
+        await wait(600);
+        location = `${H}location?what=I-know`;
+        await wait(600);
+        location = `${NXR}/~local/f/LEAK.html`;
+        await wait(600);
+        say("still here", "yes");
+      });
+    </script>
+  </body>
+</html>

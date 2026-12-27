@@ -109,7 +109,7 @@ heifer-isobmff = "=1.9.0"
 kamadak-exif = "0.6.2"
 # No bundled fonts (system fonts, ADR-078); "legacy" reads .doc / .xls / .ppt / .xlsb (md-5 and
 # sha1 for their encryption headers, already in the tree). Keep amba-office-render (npm) paired.
-amba-office = { version = "0.9.0", default-features = false, features = ["legacy"] }
+amba-office = { version = "0.10.2", default-features = false, features = ["legacy"] }
 
 
 [target.'cfg(unix)'.dependencies]

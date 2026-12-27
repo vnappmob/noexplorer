@@ -2599,3 +2599,33 @@ it's large and brings patented codecs we'd have to ship ([ADR-084](#adr-084)).
 **Consequences.** On an M4 Pro (debug build) 18 s of 4K became 1080p in 2.6 s and smaller 4K in 9 s. 24 copies of three
 clips came out −7 % to +5 % from the size shown. An HDR (HLG) clip made ordinary came out about 8 levels of 255 brighter
 than the system's own still of it, with the same hues. Other sound tracks, subtitles and chapters aren't copied.
+
+<a id="adr-095"></a>
+
+## ADR-095: An HTML file is shown as a page behind two frames, its scripts only where nothing gets out
+
+Accepted · 2026-12-27
+
+**Context.** An HTML file was shown as code. People want to see the page, but an HTML file is a program by someone else,
+and our window can read the user's files (`nxr://`) and call our commands. A page can also tell its maker it was opened.
+
+**Decision.**
+- A page opens as **Page**, with **Source** beside it, and the choice is kept. While it's edited, both are side by side.
+- `htmlpage.ts` makes the page again from its text: our `<base>` and policy first in the head, then the page's own. It
+  goes into a sandboxed frame inside another sandboxed frame, both `srcdoc`, without `allow-same-origin`. The outer one's
+  `frame-src about:` refuses any address the inner one is sent to: that's what stops `location = "https://…?secrets"`,
+  which a page's own policy can't.
+- Off at first: **scripts** (ours alone runs, with a nonce) and **the web**. Of the files beside the page, a local one
+  gets pictures, styles, fonts and sound; for one on a server they're downloaded after **Load them**. `webpage.rs`
+  serves only those kinds, from that folder down, without CORS, so a page can show a file but not read it.
+- **Run scripts…** asks first, for this one opening of this file. Together with the web it asks again, because then the
+  page can send away what it shows and what's typed in it.
+- Scripts are offered only where `framerate::sealed()` is true. WebKit's WebRTC and early connections ignore the
+  policy, so five of its features are turned off in every web view; on Windows and Linux there's no such switch yet,
+  and on Windows Tauri's key is put into every frame. There the page is shown without its scripts.
+- `scripts/qa-html-page` is a page that tries every way out we know of and a listener that hears it.
+
+**Consequences.** On macOS (WebKit, real frontend, 2026-12-27) nothing got out with scripts on; without the frames and
+switches about eighteen ways did. Whether a page can make the system look up a name (DNS) could not be shown either
+way. With scripts on, a page can't `fetch` the files beside it or load modules from them, as when a browser opens it
+from the disk. A page over 5 MB is shown as source only.

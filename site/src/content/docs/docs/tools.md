@@ -92,10 +92,20 @@ Press <kbd>Space</kbd> to look at a file on either side without downloading it f
 | Video, audio | A player with 10-second steps, volume and speed. A format your system can't play offers **Open with…**; on Linux, [adding a decoder](/docs/linux/#video-and-sound) is usually enough |
 | Text and code | Line numbers, wrapping, find, zoom, print, colors for common languages. Long files load a part at a time. [Edit](#edit-text-and-markdown) |
 | Markdown | As a page, or its source. [Edit](#edit-text-and-markdown) |
+| HTML | As a page, or its source. [Scripts and the web](#html-pages) are off until you turn them on |
 | Archives | The files inside, and **Extract here** with its progress; when it's done, NoExplorer asks whether to go to the new folder |
 | PDF, Office | Below, and [Office files](/docs/office/) |
 
 On Windows and Linux, <kbd>Alt</kbd> or <kbd>F10</kbd> shows the menus while a file is open.
+
+### HTML pages
+
+An `.html` file opens as a page. **Page** and **Source** at the bottom switch between the page and its code; the last one you used is kept. While you edit it, both are side by side.
+
+- **Scripts are off.** On macOS, **Run scripts…** turns them on after a warning, until you close the file. The page still can't reach your files, your accounts or the web. On Windows and Linux scripts don't run yet.
+- **Nothing is loaded from the web** until you choose **Load them**: the site would learn that you opened the page. With scripts on as well, the page could send away what it shows and what you type in it, so NoExplorer asks again.
+- **Files beside it** (pictures, styles, fonts) are shown at once on your computer. For a page on a remote, **Load them** downloads them.
+- A link to the web asks before it opens in your browser. Pages over 5 MB show their source only.
 
 ### Edit text and Markdown
 

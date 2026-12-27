@@ -621,6 +621,7 @@ export class Viewer {
         this.stop = done;
         const t = new TextView({ ...at(p, e), name: e.name, size: e.size }, () => same() && this.draw(), {
           typed: () => same() && this.typed(),
+          outside: () => this.host.command("open", this.top),
           ended: (saved) => same() && (this.draw(), this.host.edited(saved)),
         });
         try {

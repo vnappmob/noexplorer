@@ -95,6 +95,8 @@ export const needsDecoder = (name: string) =>
   isRaw(name) || (!navigator.userAgent.includes("Mac") && /^(heic|heif|tiff?)$/.test(ext(name)));
 /** What the viewer shows a file as: like `kindOf`, with RAW files as pictures. */
 export const viewKind = (name: string) => (isRaw(name) ? "image" : kindOf(name));
+/** Shown as a page or as its source (htmlpage.ts). */
+export const isHtml = (name: string) => ["html", "htm", "xhtml"].includes(ext(name));
 export const isMarkdown = (name: string) => ["md", "markdown"].includes(ext(name));
 /** Any picture as a JPEG or PNG the web view reads (pictures.rs). */
 export const decodedUrl = (f: Parameters<typeof docUrl>[0]) => docUrl(f).replace(`${NXR}/`, `${NXR}/~img/`);

@@ -5,6 +5,33 @@ versions: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- HTML files open as a page, with **Page** and **Source** at the bottom; the last choice is kept. Find, zoom, print and
+  copy work on the page, and editing shows the source and the page side by side.
+- Scripts in an HTML file are off, and nothing is fetched from the web until you say so. On macOS **Run scripts…** turns
+  them on for that opening, after a warning; Windows and Linux show the page without them for now.
+- Excel files: a cell whose value may be out of date, because NoExplorer can't work its formula out again after an
+  edit, has an amber corner, and says so beside the formula when it's selected. Excel calculates it when it opens the
+  file.
+- Typing `#N/A` or another of Excel's errors into a cell writes the error itself, no longer a formula.
+
+### Changed
+- The Office engine is amba-office 0.10. After an edit it recalculates more formulas and gets several right that it
+  had wrong: percentages (`=A1%`), numbers stored as text in a sum, dates and percentages in `COUNTIF` / `SUMIF`,
+  empty cells as a criterion, rounding (`=ROUND(2.4999999999,0)` is 2), and dates in workbooks that count from 1904.
+
+### Fixed
+- Text files on macOS: every line had the number 0.
+- Excel files: a formula from an older file that is copied, moved, filled or changed by a replace keeps its form. It
+  could turn into an array formula and fill the cells beside it.
+- Office files: a damaged or crafted file of a few megabytes could take gigabytes of memory when it was opened. Both
+  its size in memory and the time it takes are now limited.
+- A very large .ods file could open with its last sheets empty.
+- Excel files: text copied in another app that happened to be the same as the last copied cells was pasted as those
+  cells, formulas and formats included. It's pasted as what it is.
+- PowerPoint files: a slide with a video or a button to the next slide can be edited, and changing a slide's text
+  keeps its animations. Bold and links in speaker notes stay when the notes are edited.
+
 ## [0.6.6] - 2026-12-25
 
 ### Added

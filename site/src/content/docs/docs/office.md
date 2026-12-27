@@ -24,7 +24,9 @@ the way Office frames it:
   **Print**, **Info**, **⋯** (Open in the default app, Rename, Copy…), and its own window.
 - **A workbook** shows Excel's cell bar under the toolbar: the name box (type `B12`, `A1:C9` or
   `Sheet2!A1` and ↵ to go there), **fx** and the selected cell's formula or value. A value NoExplorer
-  worked out itself because the file stored none is marked **Calculated**. Below the grid are the
+  worked out itself because the file stored none is marked **Calculated**. A cell with an amber corner **may be
+  out of date**: the file was edited and NoExplorer can't calculate that formula again, so it shows the last value until
+  Excel opens the file. Below the grid are the
   sheet tabs (‹ › for the previous and next sheet, ≡ for the list) and, for two or more cells,
   **Average · Count · Sum**; ▾ adds Numerical count, Minimum and Maximum, and a click on a figure
   copies it. Its charts, pictures and shapes are drawn over the cells. ⌘C copies the selection as a

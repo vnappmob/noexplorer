@@ -45,6 +45,8 @@ const words = () => !getSelection()?.isCollapsed;
 /** ⌘C on what's shown: selected words or cells; nothing selected copies the file, except in a document. */
 export function copyShown(h: MenuHost) {
   const c = h.chrome();
+  // An HTML page's frame keeps its selection to itself (htmlpage.ts).
+  if (!c && h.viewer.content.text?.copyWords()) return;
   if (inField() || (!c && words())) return void document.execCommand("copy");
   if (c) c.view.copy();
   else void h.acts()?.run.copy?.(document.body);

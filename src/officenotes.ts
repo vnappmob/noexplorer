@@ -1,4 +1,5 @@
-// A sheet's notes and links over its cells (design O14): the red corner of a cell with a note, and a
+// A sheet's notes and links over its cells (design O14): the red corner of a cell with a note (and
+// the amber one, on the left, of a value that may be out of date), and a
 // small card with the note's thread or the link's address, under the pointer or on the selected cell.
 // A link is followed from its card or with ⌘-click; a web address asks first and shows itself whole.
 // The notes come from office.rs `office_notes` through officeview.ts.
@@ -47,12 +48,17 @@ export class NoteLayer {
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
+      const size = (h: number) => Math.max(4, Math.min(8, h / 3));
+      const aged = this.view()
+        .agedMarks()
+        .map((m) => `<i class="aged" style="left:${m.left}px;top:${m.top}px;--s:${size(m.height)}px"></i>`);
       this.el.innerHTML = this.view()
         .noteMarks()
         .map(
           (m) =>
-            `<i class="${m.done ? "done" : ""}" style="left:${m.left + m.width}px;top:${m.top}px;--s:${Math.max(4, Math.min(8, m.height / 3))}px"></i>`,
+            `<i class="${m.done ? "done" : ""}" style="left:${m.left + m.width}px;top:${m.top}px;--s:${size(m.height)}px"></i>`,
         )
+        .concat(aged)
         .join("");
     });
   }

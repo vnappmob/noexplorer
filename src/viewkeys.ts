@@ -84,6 +84,7 @@ export function viewerKey(ev: KeyboardEvent, h: KeyHost) {
   if (mod && !ev.altKey && !ev.shiftKey && k === "c") {
     // Selected words are copied by the webview; nothing selected: the file.
     if (!getSelection()?.isCollapsed) return;
+    if (text?.copyWords()) return take();
     return (take(), void acts?.run.copy?.(document.body));
   }
   // Text and lists scroll with the arrows; elsewhere they go to the file beside this one.

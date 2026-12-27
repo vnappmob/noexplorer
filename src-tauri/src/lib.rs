@@ -87,6 +87,7 @@ mod util;
 mod video;
 mod viewer;
 mod webdav;
+mod webpage;
 mod windows;
 mod winstate;
 
@@ -258,6 +259,8 @@ pub fn run() {
             viewer::viewer_cancel,
             epub::epub_open,
             epub::epub_close,
+            webpage::page_open,
+            webpage::page_close,
             archive::compress_local,
             archive::extract_local,
             archive::compress_remote,

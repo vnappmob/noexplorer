@@ -249,6 +249,8 @@ means the active account (ADR-025).
 | `text_edit_draft` · `text_edit_end` | `draft` · `rid, open` | – | textedit | Keeps what isn't saved as a recovery copy; drops it (`open`: editing goes on) |
 | `archive_list` | `account, container, key, token?` | `Listing` | viewer | What's inside an archive, nothing extracted; one on a server is downloaded to the temp folder first |
 | `epub_open` | `account, container, key, token?` | `Meta {id, title, author, publisher, published, language, uid, cover, chapters [{path, size}], toc [{title, path, anchor, depth}], fixed, rtl}` | epub | Opens a book (≤ 8 at once); one on a server is downloaded to the temp folder first. Its files are then read at `nxr://…/~epub/<id>/<path>` |
+| `page_open` | `account, container, key` | `{id, scripts}` | webpage | Lets an HTML page have the files of its folder as `nxr://…/~page/<id>/…` (pictures, styles, fonts, sound, scripts; never outside the folder); `scripts`: may its own run on this system |
+| `page_close` | `id` | – | webpage | Lets that folder go |
 | `epub_close` | `id` | – | epub | Lets the book go, with its temp file |
 | `viewer_cancel` | `token` | – | viewer | Stops a load the viewer started |
 | `print_window` | – | – | windows | The system's print dialog for the calling window's page (`WebviewWindow::print`; `window.print()` does nothing in WKWebView). officeui.ts fills `#ox-print` first |
@@ -351,7 +353,8 @@ Local media: `localSrc(path)` (`nxr://localhost/~local/f/…`, served by `proxy.
 protocol is off, ADR-035). Pictures the web view can't read (HEIC, TIFF, AVIF, RAW previews) come from
 `nxr://…/~img/…` as JPEG or PNG (`pictures.rs`, ADR-083; HEIC through the system's decoder, `heicsys.rs`, ADR-084). Text: `text_part`, put in through
 `textContent`. Archives: `archive_list`. Books: `epub_open`, then
-`nxr://…/~epub/…` for chapters, styles, fonts and pictures (`bookview.ts`, `epubpage.ts`, ADR-093). Anything else shows a card with Open with….
+`nxr://…/~epub/…` for chapters, styles, fonts and pictures (`bookview.ts`, `epubpage.ts`, ADR-093). HTML: `text_part`, then `page_open` and two sandboxed
+frames (`htmlpage.ts`, `htmlbridge.ts`, ADR-095). Anything else shows a card with Open with….
 The frame, commands and keys are the same for every kind and in one-file windows (ADR-082).
 
 **Accounts (profiles)**
@@ -454,7 +457,7 @@ split (%) in localStorage. It applies them as `<html data-theme>`, the `--fs` CS
 | `preview.ts` | Modal state `pv`, `openPreview`, `previewStep`, `closePreview`; an Office document's viewer (`showOffice`, one open at a time), `openDocWindow` |
 | `officeedit.ts` | Editing in a document window: `Editing` (state, one edit after another), every question about saving, closing, old formats and recovered changes, the ⌘S / ⌘Z keys |
 | `officeview.ts` | Office documents (design O): `openDoc` / `closeDoc` over office.rs and `OfficeView`, which puts amba-office-render's `PageViewer` (pages) or `GridViewer` + `SheetTabs` (a workbook) in the preview or a document window, registers the faces pages and sheets ask for (once per window), and reports the bar's "Page n of N" / sheet · cell, zoom and Simplified |
-| `amba-office-render` (npm, pinned) | amba-office's canvas viewers, the version paired with the crate's (0.9.0 ↔ 0.3.0; no dependencies of its own): AMBD page painter with select / copy / find, AMBT grid |
+| `amba-office-render` (npm, pinned) | amba-office's canvas viewers, the version paired with the crate's (0.10.2 ↔ 0.4.1; no dependencies of its own): AMBD page painter with select / copy / find, AMBT grid |
 | `docwin.ts` | A document window (doc.html): one Office document's pages and bar, its own macOS menu while in front, Open with default app; closing it closes the document |
 | `jobs.ts` | `"job"` listener, speed smoothing, the transfer ring (#hub, middle of the tab row) and its panel (#activity: each job with its route, a click on either end opens that folder; #hub-dim greys the panes), the transfer beam (#beam, only between panes that show the job's folders, gliding ends) |
 | `settings.ts` | Settings dialog (Accounts / General / Appearance / About tabs), account picker and bucket picker, `applySettings()`, autostart toggle |

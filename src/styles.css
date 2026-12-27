@@ -3803,6 +3803,10 @@ body:has(#preview:not([hidden])) #popover {
   border-radius: 999px;
   padding: 1px 8px;
 }
+.ox-calc.unsure {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
 .ox-goto {
   position: absolute;
   z-index: 6;
@@ -4649,6 +4653,11 @@ body:has(#preview:not([hidden])) #popover {
   margin-left: calc(-1 * var(--s));
   background: #d13438;
   clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.ox-marks i.aged {
+  margin-left: 0;
+  background: #e08600;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
 }
 .ox-marks i.done {
   background: #9a9a9a;

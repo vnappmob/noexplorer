@@ -289,6 +289,7 @@ impl Session {
         };
         let tables = officecells::table_filters(&bytes);
         let wb = amba::xlsx::view::ViewWorkbook::from_bytes(bytes.clone())?;
+        wb.marks_later(); // which values may be out of date is the viewer's to show, not needed here
         let tabs = officecells::tabs(&wb, &bytes);
         let b = Arc::new(Workbook { wb, tables, tabs });
         self.book = Some((self.rev, b.clone()));

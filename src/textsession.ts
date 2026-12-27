@@ -1,8 +1,9 @@
 // A text file being edited (design X12), what's between the frame's bars: the editor (textedit.ts), for
-// Markdown the format row over it and the page beside it, the find bar (textfind.ts) and the file
+// Markdown the format row over it, for Markdown and HTML the page beside it, the find bar (textfind.ts) and the file
 // it's saved to (textsave.ts). Loaded only when Edit is pressed; textview.ts holds it.
 
 import { segHtml, type Tool } from "./frame";
+import { HtmlPage, type Allowed } from "./htmlpage";
 import { icon } from "./icons";
 import { markdown } from "./markdown";
 import type { Where } from "./officeedit";
@@ -11,12 +12,14 @@ import { TextEditor } from "./textedit";
 import { FindBar } from "./textfind";
 import type { Format } from "./textformat";
 import { TextFile } from "./textsave";
-import { esc, keys, store } from "./util";
+import { esc, keys, store, toast } from "./util";
 
 export type Mode = "page" | "both" | "source";
 export type SessionOptions = {
   at: Where & { name: string };
   md: boolean;
+  /** An HTML file: what its page may have beside the source. Its scripts stay off here. */
+  html: Allowed | null;
   wrap: boolean;
   nums: boolean;
   /** The line at the top (its part over the edge too), and where the cursor starts. */
@@ -66,6 +69,9 @@ export class TextSession {
   private finder: FindBar | null = null;
   private size: ResizeObserver;
   private over = false;
+  /** The page of an HTML file, once it's shown. */
+  web: HtmlPage | null = null;
+  private paged: boolean;
 
   static async open(o: SessionOptions) {
     return new TextSession(await TextFile.open(o.at, o.saved), o);
@@ -74,8 +80,9 @@ export class TextSession {
     readonly file: TextFile,
     private o: SessionOptions,
   ) {
-    const had = store.get("md-edit") as Mode | null;
-    this.mode = !o.md ? "source" : had && ["page", "both", "source"].includes(had) ? had : "both";
+    this.paged = o.md || !!o.html;
+    const had = store.get(o.md ? "md-edit" : "html-edit") as Mode | null;
+    this.mode = !this.paged ? "source" : had && ["page", "both", "source"].includes(had) ? had : "both";
     this.el.className = `vf-work${o.md ? " md" : ""}`;
     this.src.className = "vf-src";
     this.page.className = "vf-page";
@@ -86,9 +93,8 @@ export class TextSession {
     if (o.md) {
       this.row = this.makeRow();
       this.el.append(this.row);
-      panes.append(this.page);
-      this.follow();
     }
+    if (this.paged) (panes.append(this.page), this.follow());
     this.el.append(panes);
     this.ed = new TextEditor(file.text, {
       name: file.at.name,
@@ -99,7 +105,7 @@ export class TextSession {
       cursor: o.cursor,
       changed: () => {
         file.touch();
-        if (o.md) this.later();
+        if (this.paged) this.later();
         this.finder?.count();
       },
       moved: () => {
@@ -119,7 +125,7 @@ export class TextSession {
   begin() {
     this.size.observe(this.el);
     this.fit();
-    if (this.o.md) this.render();
+    if (this.paged) this.render();
     this.ed.begin();
     this.o.changed(true);
   }
@@ -155,10 +161,10 @@ export class TextSession {
     }
   }
   setMode(m: Mode) {
-    if (!this.o.md) return;
+    if (!this.paged) return;
     const top = this.src.hidden ? this.pageTop() : this.ed.top;
     this.mode = m;
-    store.set("md-edit", m);
+    store.set(this.o.md ? "md-edit" : "html-edit", m);
     this.show();
     if (!this.page.hidden) this.render();
     if (!this.src.hidden) this.ed.top = top;
@@ -168,13 +174,13 @@ export class TextSession {
     this.focus();
   }
   seg() {
-    if (!this.o.md || this.narrow) return null;
+    if (!this.paged || (this.narrow && this.o.md)) return null; // Markdown's narrow row has its own
     return {
       label: "View",
       on: `md-${this.now}`,
       items: [
         { id: "md-page", text: "Page" },
-        { id: "md-both", text: "Side by side" },
+        ...(this.narrow ? [] : [{ id: "md-both", text: "Side by side" }]),
         { id: "md-source", text: "Source" },
       ],
     };
@@ -193,11 +199,39 @@ export class TextSession {
   private render() {
     if (this.over || this.page.hidden) return;
     const t = performance.now();
+    if (this.o.html) {
+      const text = this.ed.doc.toString();
+      if (this.web) this.web.put(text);
+      else this.openWeb(text);
+      this.cost = performance.now() - t;
+      return;
+    }
     const at = this.page.scrollTop;
     this.page.replaceChildren(markdown(this.ed.doc.toString()));
     this.page.scrollTop = at;
     this.cost = performance.now() - t;
     if (this.lead === this.src && this.now === "both") this.toPage();
+  }
+
+  private openWeb(text: string) {
+    const web = (this.web = new HtmlPage(this.o.at, this.o.html!, {
+      changed: () => {},
+      scrolled: (at) => {
+        if (this.lead !== this.page || this.now !== "both") return;
+        const s = this.ed.view.scrollDOM;
+        s.scrollTop = at * (s.scrollHeight - s.clientHeight);
+      },
+      editing: true,
+    }));
+    this.page.classList.add("html");
+    this.page.append(web.el);
+    web.zoom(this.z);
+    if (this.o.top > 1) web.to((this.o.top - 1) / Math.max(1, this.ed.doc.lines - 1));
+    web.open(text).catch((e) => toast(String(e), true));
+  }
+  /** Words selected in the page. */
+  get words() {
+    return this.web?.words ?? "";
   }
 
   /** The side being scrolled; the other one follows it. */
@@ -206,6 +240,8 @@ export class TextSession {
     for (const side of [this.src, this.page])
       for (const ev of ["wheel", "pointerdown", "keydown"])
         side.addEventListener(ev, () => (this.lead = side), { capture: true, passive: true });
+    // What happens in an HTML page's frame isn't heard here: the pointer being over it says enough.
+    if (this.o.html) return this.page.addEventListener("pointerenter", () => (this.lead = this.page));
     this.page.addEventListener(
       "scroll",
       () => {
@@ -219,6 +255,10 @@ export class TextSession {
   }
   private toPage() {
     if (this.now !== "both") return;
+    if (this.o.html) {
+      const s = this.ed.view.scrollDOM;
+      return this.web?.to(s.scrollTop / Math.max(1, s.scrollHeight - s.clientHeight));
+    }
     if (this.ed.atEnd) this.page.scrollTop = this.page.scrollHeight;
     else this.pageTo(this.ed.top);
   }
@@ -241,9 +281,11 @@ export class TextSession {
     return a[to] + Math.min(1, Math.max(0, part)) * (b[to] - a[to]);
   }
   private pageTo(line: number) {
+    if (this.o.html) return this.web?.to((line - 1) / Math.max(1, this.ed.doc.lines - 1));
     this.page.scrollTop = line <= 1 ? 0 : TextSession.between(this.marks(), line, 0);
   }
   private pageTop() {
+    if (this.o.html) return 1 + (this.web?.at ?? 0) * (this.ed.doc.lines - 1);
     return TextSession.between(this.marks(), this.page.scrollTop, 1);
   }
   /** The line being read or written, for reading on after. */
@@ -339,7 +381,10 @@ export class TextSession {
     this.fit();
   }
   /** Bigger or smaller letters: the same line stays at the top. */
-  zoomed() {
+  z = 1;
+  zoomed(z: number) {
+    this.z = z;
+    this.web?.zoom(z);
     const top = this.ed.top;
     this.ed.measure();
     requestAnimationFrame(() => !this.over && (this.ed.top = top));
@@ -380,6 +425,7 @@ export class TextSession {
     clearTimeout(this.timer);
     this.size.disconnect();
     this.finder?.el.remove();
+    this.web?.destroy();
     this.ed.destroy();
     this.el.remove();
   }
