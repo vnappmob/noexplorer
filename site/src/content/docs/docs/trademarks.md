@@ -1,5 +1,5 @@
 ---
-title: Trademarks
+title: "Trademarks"
 description: The names of other companies' products that NoExplorer mentions, who owns them, and how NoExplorer uses them.
 sidebar:
   order: 11

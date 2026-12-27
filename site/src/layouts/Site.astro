@@ -1,0 +1,95 @@
+---
+// The frame of every page outside the docs: head (SEO), nav, footer.
+import { guides } from "../data/guides";
+import { org, releases, repo, site } from "../data/site";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Path without the first slash, with the last one: "" or "s3-browser/". */
+  path: string;
+  /** Nodes of the page's JSON-LD graph (the organization is added here). */
+  ld: object[];
+}
+const { title, description, path, ld } = Astro.props;
+const url = site + path;
+const graph = JSON.stringify({ "@context": "https://schema.org", "@graph": [...ld, org] }).replaceAll("<", "\\u003c");
+const col = (g: string) => guides.filter((x) => x.group === g);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfbfd" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0d12" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NoExplorer" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={`${site}og.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="NoExplorer: a photo folder open in the gallery" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script is:inline type="application/ld+json" set:html={graph} />
+    <script is:inline src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <header class="nav">
+      <a class="brand" href="/"><img src="/icon.svg" width="28" height="28" alt="" />NoExplorer</a>
+      <nav aria-label="Main">
+        <a class="wide" href="/#files">Files</a>
+        <a class="wide" href="/#cloud">Cloud</a>
+        <a class="wide" href="/#sync">Sync</a>
+        <a href="/docs/">Docs</a>
+        <a href={repo}>GitHub</a>
+        <a class="get" href="/download/">Download</a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <div class="cols">
+        <div>
+          <b>NoExplorer</b>
+          <a href="/download/">Download</a><a href="/docs/">Docs</a><a href="/docs/shortcuts/">Shortcuts</a><a
+            href={`${repo}/blob/main/CHANGELOG.md`}>Changelog</a><a href={repo}>Source code</a>
+        </div>
+        <div>
+          <b>File explorer</b>
+          {col("explorer").map((g) => <a href={`/${g.slug}/`}>{g.link}</a>)}
+        </div>
+        <div>
+          <b>Your storage</b>
+          {col("cloud").map((g) => <a href={`/${g.slug}/`}>{g.link}</a>)}
+          <a href="/docs/sync/">Folder sync</a>
+        </div>
+        <div>
+          <b>Trust</b>
+          <a href="/docs/privacy/">Privacy</a><a href="/docs/code-signing/">Code signing</a><a
+            href="/docs/trademarks/">Trademarks</a><a href={`${repo}/issues`}>Report a problem</a>
+        </div>
+      </div>
+      <p>Free and open source, MIT License. Made by Kris Luu at <a href="https://github.com/vnappmob">VNAppMob</a>.</p>
+      <p class="tm">
+        Finder, macOS, iPhone and iPad are trademarks of Apple Inc. Windows, File Explorer, OneDrive, Azure, Word, Excel
+        and PowerPoint are trademarks of Microsoft. Other names belong to their owners. NoExplorer isn't affiliated with
+        or endorsed by any of them.
+      </p>
+    </footer>
+  </body>
+</html>

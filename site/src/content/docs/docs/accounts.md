@@ -1,7 +1,8 @@
 ---
-title: Connect your storage
-description: Add S3 (AWS, R2, B2, Wasabi, Google Cloud, Oracle…), Azure Blob, Nextcloud, WebDAV, SFTP and OneDrive accounts.
+title: "Connect S3, Nextcloud, WebDAV, SFTP and OneDrive"
+description: "How to add Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, Google Cloud, Oracle, Azure Blob, Nextcloud, WebDAV, SFTP and OneDrive accounts to NoExplorer."
 sidebar:
+  label: "Connect your storage"
   order: 2
 ---
 

@@ -1,7 +1,8 @@
 ---
-title: Code signing
-description: How downloads and updates are signed, and installing on Windows.
+title: "Code signing and the Windows SmartScreen warning"
+description: "How NoExplorer's downloads and updates are signed, and what to do when Windows SmartScreen asks about the installer."
 sidebar:
+  label: "Code signing"
   order: 10
 ---
 

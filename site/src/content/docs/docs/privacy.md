@@ -1,7 +1,8 @@
 ---
-title: Privacy
-description: What NoExplorer sends, and where.
+title: "Privacy: what NoExplorer sends, and where"
+description: "NoExplorer has no account and no telemetry. What it connects to, what it stores on your computer, and where your passwords are kept."
 sidebar:
+  label: "Privacy"
   order: 9
 ---
 

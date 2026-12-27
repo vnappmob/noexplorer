@@ -1,7 +1,8 @@
 ---
-title: Sync folders
+title: "Sync a folder with S3, Nextcloud, WebDAV or SFTP"
 description: Two-way or one-way sync between a folder on your computer and S3, Nextcloud, WebDAV, OneDrive, SFTP or any storage NoExplorer connects to, with 30-day versions.
 sidebar:
+  label: "Sync folders"
   order: 5
   badge:
     text: Beta

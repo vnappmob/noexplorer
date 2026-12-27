@@ -1,0 +1,16 @@
+# NoExplorer
+
+> A free, open-source (MIT) file explorer for macOS, Windows and Linux. It works beside Finder or File Explorer: two panes, tabs, live folder sizes, a viewer that opens and edits files itself, and cloud storage in the same window.
+
+Reads pictures, video, audio, PDF, Word, Excel, PowerPoint, CSV, EPUB, HTML, Markdown, code, ZIP, 7z, RAR and TAR. Connects to S3 and S3-compatible storage, Google Cloud Storage, Azure Blob, Nextcloud, WebDAV, OneDrive and SFTP. Folder sync is in beta. Files are read on the user's computer; there is no account and no telemetry.
+
+## Pages
+
+- [Download](https://noexplorer.vnappmob.com/download/)
+- [Getting started](https://noexplorer.vnappmob.com/docs/)
+- [Connect storage](https://noexplorer.vnappmob.com/docs/accounts/)
+- [Every file type it opens](https://noexplorer.vnappmob.com/file-viewer/)
+- [For Mac](https://noexplorer.vnappmob.com/finder-alternative/), [Windows](https://noexplorer.vnappmob.com/file-explorer-alternative/), [Linux](https://noexplorer.vnappmob.com/linux-file-manager/)
+- [S3](https://noexplorer.vnappmob.com/s3-browser/), [Nextcloud and WebDAV](https://noexplorer.vnappmob.com/nextcloud-client/), [SFTP](https://noexplorer.vnappmob.com/sftp-client/)
+- [Privacy](https://noexplorer.vnappmob.com/docs/privacy/)
+- [Source code](https://github.com/vnappmob/noexplorer)

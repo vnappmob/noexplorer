@@ -1,7 +1,8 @@
 ---
-title: Getting started
-description: Install NoExplorer, the free file explorer for your computer and your cloud storage, and move your first files.
+title: "Getting started with NoExplorer"
+description: "Install NoExplorer on Mac, Windows or Linux, connect your storage and move your first files."
 sidebar:
+  label: "Getting started"
   order: 1
 ---
 

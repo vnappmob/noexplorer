@@ -1,487 +1,232 @@
 ---
-// Home page (SEO-facing). The message: a fast, steady file explorer, an alternative to Finder and
-// File Explorer, that opens and edits files itself, with your cloud storage and folder sync built in.
-// Explorer first, then the viewer, then the cloud, then sync.
-// Screenshots (public/shots/*.jpg, light + dark) are the real UI in the browser mock, rendered by headless
-// Chrome; benchmarks are only numbers we measured. The FAQ text is also the FAQPage JSON-LD: one `faq` array.
-const site = "https://noexplorer.vnappmob.com/";
-const title = "NoExplorer: a fast Finder & File Explorer alternative, with cloud and sync";
-const description =
-  "A free, fast file explorer for Mac, Windows and Linux: tabs, live folder sizes, a viewer for every file and quick edits, with S3, Nextcloud, OneDrive and SFTP built in, and folder sync.";
+// Home page. It shows more than it tells: every claim has a real screenshot beside it (the app's own
+// frontend with made-up files, see docs/DEVELOPMENT.md → Website screenshots).
+// Order: the explorer, the files it opens, the cloud, sync (beta). Detail goes to the guides (src/data/guides.ts)
+// and the docs. Numbers are only ones we measured. `faq` is also the page's FAQPage data.
+import Download from "../components/Download.astro";
+import Faq from "../components/Faq.astro";
+import Shot from "../components/Shot.astro";
+import Site from "../layouts/Site.astro";
+import { faqLd, site, software, type QA } from "../data/site";
 
-const shots = [
-  {
-    id: "main",
-    tab: "Two sides",
-    title: "This computer and your cloud, side by side",
-    text: "Tabs for your folders on the left, any storage on the right. Drag to copy; the ring in the middle shows progress.",
-    alt: "NoExplorer with tabs for this computer on the left and a Nextcloud folder on the right, an upload running",
-  },
-  {
-    id: "viewer",
-    tab: "Viewer",
-    title: "Open the file right here",
-    text: "Pictures, video, PDFs, Markdown, code, archives, and Office files, from your disk or a server.",
-    alt: "A budget workbook open in NoExplorer, with a table, a chart, sheet tabs and the selected cell's formula",
-  },
-  {
-    id: "edit",
-    tab: "Editing",
-    title: "Fix it without another app",
-    text: "Text and Markdown with the page beside its source; crop, turn and recolor pictures. The old file is always kept.",
-    alt: "A Markdown file being edited: the source on the left, the finished page on the right",
-  },
-  {
-    id: "explorer",
-    tab: "Explorer",
-    title: "A full file explorer",
-    text: "Expand a side to the whole window, with a folder tree, sizes for every folder and the disk's storage bar.",
-    alt: "This computer expanded with a folder tree, folder sizes and a storage bar",
-  },
-  {
-    id: "split",
-    tab: "Three clouds",
-    title: "Up to three accounts at once",
-    text: "Split the remote side into Nextcloud, your own S3 server and AWS, each with its own color. Drag between them to copy cloud to cloud.",
-    alt: "The remote side split into three accounts: Nextcloud, a self-hosted S3 server and Amazon S3",
-  },
-  {
-    id: "sync",
-    tab: "Sync",
-    title: "Folders that stay in sync",
-    text: "Two-way or one-way pairs between a folder here and a server, with their state at a glance and 30-day versions.",
-    alt: "The Sync folders window with four pairs, all in sync",
-  },
-  {
-    id: "transfers",
-    tab: "Transfers",
-    title: "Every transfer in one place",
-    text: "Uploads, downloads and cloud-to-cloud copies with where they go, pause and resume.",
-    alt: "The transfers panel with an upload, a download and a finished copy",
-  },
-  {
-    id: "palette",
-    tab: "⌘K",
-    title: "Everything from the keyboard",
-    text: "⌘K finds tabs, folders here and on the server, and every command.",
-    alt: "The command palette searching for photos across tabs, this computer and Nextcloud",
-  },
+const title = "NoExplorer: the free file explorer that opens everything";
+const description =
+  "A free, fast alternative to Finder and File Explorer. Opens photos, video, PDF, Word, Excel, books and zips by itself, with S3, Nextcloud, OneDrive and SFTP built in.";
+
+// [screenshot, what the tab says, letters on its tile, tile color, caption, alt text]
+const kinds: [string, string, string, string, string, string][] = [
+  ["photo", "Photos", "JPG", "#7a5af0", "Zoom, swipe to the next one, see when and how it was taken.", "A sunset photo open in NoExplorer with its size, date and exposure beside it"],
+  ["crop", "Photo editing", "JPG", "#7a5af0", "Crop, turn, straighten, resize, adjust. The original stays unless you say so.", "Cropping a mountain photo in NoExplorer, with shapes, turn, straighten and size"],
+  ["video", "Video", "MP4", "#c0398f", "Plays from your disk or straight from the server.", "A video of the sea at sunset playing in NoExplorer"],
+  ["pdf", "PDF", "PDF", "#d23b34", "Pages at the side, find, zoom and print.", "A PDF trail guide open in NoExplorer with page thumbnails"],
+  ["excel", "Excel", "XLS", "#1b7a44", "Sheets, formulas, filters and charts. Fix a cell and save.", "An Excel budget open in NoExplorer with a table, a chart and the selected cell's formula"],
+  ["word", "Word", "DOC", "#2a5cc4", "Reads like the page it is, and small edits are fine.", "A Word report open in NoExplorer"],
+  ["powerpoint", "PowerPoint", "PPT", "#cf4a22", "Flip through the slides, or run the show.", "A PowerPoint slide with a revenue chart open in NoExplorer, slides at the side"],
+  ["epub", "Books", "EPUB", "#9a6b12", "Pages turn like paper, and it remembers where you stopped.", "An EPUB book open in NoExplorer with its table of contents"],
+  ["html", "Web pages", "HTML", "#c25a1c", "See the page or its source. Scripts stay off until you allow them.", "An HTML trip report shown as a page in NoExplorer"],
+  ["markdown", "Markdown", "MD", "#4b5b72", "Write on the left, see the page on the right.", "A Markdown file being edited in NoExplorer with the finished page beside it"],
+  ["code", "Code", "TS", "#4b5b72", "Colors, line numbers and find for dozens of languages.", "A TypeScript file with colored code in NoExplorer"],
+  ["zip", "Archives", "ZIP", "#a8672a", "Look inside zip, 7z, rar and tar before you extract.", "The files inside a zip archive listed in NoExplorer, drawn as an open box"],
 ];
 
-const faq: [string, string][] = [
+const clouds: [string, string?][] = [
+  ["Amazon S3", "/s3-browser/"],
+  ["Cloudflare R2", "/s3-browser/"],
+  ["Backblaze B2", "/s3-browser/"],
+  ["Wasabi", "/s3-browser/"],
+  ["Self-hosted S3", "/s3-browser/"],
+  ["Nextcloud", "/nextcloud-client/"],
+  ["WebDAV and NAS", "/nextcloud-client/"],
+  ["OneDrive", "/docs/accounts/#onedrive"],
+  ["Google Cloud", "/docs/accounts/#google-cloud-storage"],
+  ["Azure Blob", "/docs/accounts/#azure-blob-storage"],
+  ["SFTP", "/sftp-client/"],
+];
+
+// What, how, on a server, on this Mac, and each one's share of the row's longest bar. Measured: ADR-090's update.
+const race: [string, string, string, string, number, number][] = [
+  ["Next photo", "24 megapixels", "84 ms", "83 ms", 100, 99],
+  ["Open a folder again", "in daily use", "6 ms", "21 ms", 29, 100],
+  ["Show a thumbnail", "in daily use", "1 ms", "1 ms", 100, 100],
+  ["Start a 4K video", "451 MB", "1.1 s", "0.3 s", 100, 28],
+];
+
+const faq: QA[] = [
   [
     "Can I use NoExplorer instead of Finder or File Explorer?",
-    "For everyday file work, yes: tabs and windows, a folder tree, folder sizes that stay up to date, a viewer for pictures, video, PDFs, text and archives, search below any folder, rename, move, duplicate with undo, zip and unzip, favorites and Move to Trash, all from the keyboard too. It runs alongside Finder or File Explorer, so you can switch at your own pace. NoExplorer is an independent project, not affiliated with Apple or Microsoft.",
+    "For everyday file work, yes: tabs, windows, a folder tree, live folder sizes, search, rename, move, undo, zip and Move to Trash. It runs alongside Finder or File Explorer, so you can switch at your own pace. It's an independent project, not affiliated with Apple or Microsoft.",
+  ],
+  [
+    "Is it free?",
+    "Yes. NoExplorer is free and open source under the MIT license. There is no account to create, no subscription and no tracking.",
   ],
   [
     "Which files can it open without another app?",
-    "Pictures (JPEG, PNG, WebP, AVIF, TIFF, the preview inside camera RAW files, and HEIC with your system's decoder), video and audio your system can play, PDFs, EPUB books, text, code, Markdown and what's inside .zip, .7z, .rar and .tar archives, and Word, Excel and PowerPoint files, with no Office app. Any kind or file type can go to another app instead.",
+    "Pictures (JPEG, PNG, WebP, AVIF, TIFF, the preview inside camera RAW files, and HEIC with your system's decoder), the video and audio your system can play, PDF, Word, Excel, PowerPoint, CSV, EPUB books, HTML, Markdown, text, code, and what's inside zip, 7z, rar and tar archives. Any file type can open in another app instead.",
   ],
   [
-    "Can I edit files in it?",
-    "Yes, for quick fixes: crop, turn, straighten, resize and recolor pictures, edit text and Markdown files, and change cells, text and slides in Excel, Word, PowerPoint and .csv files, on your computer or on a server. Nothing is written until you save, and the old file is always kept.",
+    "Can it delete or overwrite my files by accident?",
+    "Downloads never overwrite on their own, and deleting files on this computer moves them to the Trash or Recycle Bin. Delete Immediately and deleting on a server always ask first. Saving a file you edited keeps the old one.",
   ],
   [
-    "Is NoExplorer free?",
-    "Yes. NoExplorer is free and open source (MIT license). There is no account to create, no subscription and no tracking.",
-  ],
-  [
-    "Which cloud storage does it work with?",
-    "Amazon S3 and every S3-compatible service (Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, Oracle Cloud, or your own server with VersityGW, SeaweedFS, Garage, Ceph or MinIO), Google Cloud Storage, Azure Blob Storage, Nextcloud and ownCloud, any WebDAV server or NAS, Microsoft OneDrive and SFTP.",
-  ],
-  [
-    "Can it sync a folder with S3, Nextcloud or another server?",
-    "Yes. Sync folders keeps a folder here and a folder on a server the same, both ways or one way, when files change, every few minutes or at set times. The newest edit wins and whatever a sync replaces or deletes is kept for 30 days. Sync is in beta: turn it on in Settings → Experimental.",
-  ],
-  [
-    "How fast is it?",
-    "Folder sizes for 224,000 files take 0.55 s (ncdu: 0.73 s with 8 threads, du: 3.6 s) and then stay up to date as files change. Lists draw only the rows on screen, so folders with tens of thousands of files scroll smoothly. On your storage, a folder you've opened before shows in about 5 ms, and photo thumbnails appear in a few milliseconds once made (48 s in older versions). Hidden in the menu bar or tray, it uses almost no energy.",
-  ],
-  [
-    "Can NoExplorer delete or overwrite my files?",
-    "Only when you ask for it. Downloads never overwrite on their own, and removing local files moves them to the Trash or Recycle Bin. Delete Immediately asks first, and saving a file you edited always keeps the old one. Deleting files on a server always asks first.",
-  ],
-  [
-    "Where are my keys and passwords stored?",
+    "Where are my keys and passwords kept?",
     "In your system's credential store: the macOS Keychain, Windows Credential Manager or the Linux Secret Service. They are only sent to the servers you set up.",
+  ],
+  [
+    "Do I have to download a file from my server to open it?",
+    "No. Videos stream, photos open in place and documents open in the same viewer. On a 100 Mbps line with a 30 ms delay, a 451 MB 4K video started in 1.1 seconds and played through without a stall.",
+  ],
+  [
+    "Is folder sync ready to use?",
+    "It's in beta: turn it on in Settings, Experimental. It keeps a folder here and one on a server the same, both ways or one way. The newest edit wins, and whatever a sync replaces or deletes is kept for 30 days.",
   ],
 ];
 
-const ld = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "SoftwareApplication",
-      "@id": `${site}#app`,
-      name: "NoExplorer",
-      description,
-      applicationCategory: "UtilitiesApplication",
-      applicationSubCategory: "File manager",
-      operatingSystem: "macOS, Windows, Linux",
-      url: site,
-      image: `${site}og.png`,
-      screenshot: shots.map((s) => `${site}shots/${s.id}.jpg`),
-      downloadUrl: "https://github.com/vnappmob/noexplorer/releases/latest",
-      releaseNotes: "https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md",
-      license: "https://opensource.org/licenses/MIT",
-      isAccessibleForFree: true,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-      featureList: [
-        "File explorer with tabs, windows and a folder tree",
-        "Live folder sizes, faster than ncdu",
-        "Viewer for pictures, video, audio, PDF, EPUB books, text, Markdown, code and zip, 7z, rar and tar archives",
-        "Edit pictures, text and Markdown files; print",
-        "Search, rename, move, duplicate with undo, zip and unzip",
-        "Remote file browser for S3, R2, B2, Wasabi, Google Cloud Storage, Azure Blob, Nextcloud, WebDAV, OneDrive and SFTP",
-        "Drag and drop uploads and downloads, multipart and resumable, cloud to cloud copies",
-        "Two-way and one-way folder sync with 30-day versions",
-      ],
-      author: { "@id": `${site}#org` },
-    },
-    { "@type": "Organization", "@id": `${site}#org`, name: "VNAppMob", url: "https://github.com/vnappmob" },
-    { "@type": "WebSite", "@id": `${site}#site`, name: "NoExplorer", url: site, publisher: { "@id": `${site}#org` } },
-    {
-      "@type": "FAQPage",
-      mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
-    },
-  ],
-};
+const ld = [
+  software,
+  { "@type": "WebSite", "@id": `${site}#website`, name: "NoExplorer", url: site, publisher: { "@id": `${site}#org` } },
+  faqLd(site, faq),
+];
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={site} />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content={site} />
-    <meta property="og:site_name" content="NoExplorer" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:image" content="https://noexplorer.vnappmob.com/og.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="666" />
-    <meta property="og:image:alt" content="NoExplorer: this computer with tabs on the left, a Nextcloud account on the right" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="https://noexplorer.vnappmob.com/og.png" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <meta
-      name="keywords"
-      content="file manager, file explorer, Finder alternative, File Explorer alternative, Windows Explorer alternative, dual-pane file manager, file viewer, PDF viewer, Markdown editor, RAR extractor, HEIC viewer, tabs, folder size, disk usage, S3 client, S3 browser, self-hosted S3, Nextcloud client, WebDAV client, SFTP client, OneDrive client, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, folder sync, two-way sync, macOS, Windows, Linux, open source"
-    />
-    <link rel="alternate" type="application/atom+xml" title="NoExplorer releases" href="https://github.com/vnappmob/noexplorer/releases.atom" />
-    <link rel="preload" as="image" href="/shots/main.jpg" media="(prefers-color-scheme: light)" />
-    <link rel="preload" as="image" href="/shots/main-dark.jpg" media="(prefers-color-scheme: dark)" />
-    <script type="application/ld+json" set:html={JSON.stringify(ld)} />
-    <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
-    <link rel="icon" href="/favicon.png" />
-    <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css" />
-    <script is:inline src="/app.js" defer></script>
-  </head>
-  <body>
-    <header class="nav">
-      <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28" />NoExplorer</a>
-      <nav>
-        <a href="#explorer" class="sec">Explorer</a>
-        <a href="#files" class="sec">Files</a>
-        <a href="#cloud" class="sec">Cloud</a>
-        <a href="#sync" class="sec">Sync</a>
-        <a href="/docs/">Docs</a>
-        <a href="https://github.com/vnappmob/noexplorer" class="gh">GitHub</a>
-      </nav>
-    </header>
+<Site {title} {description} {ld} path="">
+  <section class="hero">
+    <h1>The file explorer that opens <span>everything</span></h1>
+    <p class="lead">
+      A free, fast alternative to Finder and File Explorer for Mac, Windows and Linux, with your cloud storage in the
+      same window.
+    </p>
+    <Download />
+    <div class="win"><Shot id="main" alt="NoExplorer with a project folder on this computer on the left and a Nextcloud server on the right, an upload running between them" eager /></div>
+  </section>
 
-    <main id="top">
-      <section class="hero">
-        <a class="badge" id="ver-badge" href="https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md">
-          <b>What's new</b>
-        </a>
-        <h1>The file explorer you'll<br /><span>want to keep open.</span></h1>
-        <p class="lead">
-          A fast, steady alternative to <b>Finder and File Explorer</b>: tabs, a folder tree, live folder sizes and
-          instant search. It opens your <b>pictures, PDFs, Markdown and archives</b> in the same window. Your <b>S3, Nextcloud, OneDrive and SFTP</b> storage opens right beside it, and
-          folders stay in sync.
-        </p>
-        <div class="cta">
-          <a id="dl-main" class="btn primary" href="https://github.com/vnappmob/noexplorer/releases/latest">
-            <span id="dl-label">Download</span>
-            <small id="dl-meta">for macOS, Windows &amp; Linux</small>
-          </a>
-          <a class="btn" href="/docs/">Read the docs</a>
-        </div>
-        <p class="other" id="dl-other"></p>
-        <p class="trust">Free &amp; open source · no account, no tracking · macOS, Windows, Linux</p>
-      </section>
-
-      <!-- Screenshots: a scroll-snap track (works without script); app.js adds the arrows, the tabs' state,
-           keyboard and a slow autoplay that stops once you touch it (never with reduced motion). -->
-      <section class="shots" aria-roledescription="carousel" aria-label="Screenshots">
-        <div class="shot-tabs" role="tablist" aria-label="Choose a screenshot">
-          {
-            shots.map((s, i) => (
-              <button role="tab" aria-selected={i === 0 ? "true" : "false"} aria-controls={`shot-${s.id}`} data-i={i}>
-                {s.tab}
-              </button>
-            ))
-          }
-        </div>
-        <div class="shot-frame">
-          <div class="shot-track" tabindex="0">
-            {
-              shots.map((s, i) => (
-                <figure
-                  class="shot"
-                  id={`shot-${s.id}`}
-                  role="tabpanel"
-                  aria-roledescription="slide"
-                  aria-label={`${i + 1} of ${shots.length}: ${s.title}`}
-                >
-                  <picture>
-                    <source srcset={`/shots/${s.id}-dark.jpg`} media="(prefers-color-scheme: dark)" />
-                    <img
-                      src={`/shots/${s.id}.jpg`}
-                      alt={s.alt}
-                      width="1800"
-                      height="1075"
-                      loading={i === 0 ? "eager" : "lazy"}
-                      decoding="async"
-                    />
-                  </picture>
-                  <figcaption>
-                    <b>{s.title}</b>
-                    <span>{s.text}</span>
-                  </figcaption>
-                </figure>
-              ))
-            }
-          </div>
-          <button class="shot-nav prev" aria-label="Previous screenshot">‹</button>
-          <button class="shot-nav next" aria-label="Next screenshot">›</button>
-        </div>
-      </section>
-
-      <section class="block" id="explorer" aria-labelledby="explorer-title">
-        <p class="kicker">This computer</p>
-        <h2 id="explorer-title">Everything you need from a file explorer, fast</h2>
-        <p class="sub">
-          The left side is a complete file manager for your disks, built to stay quick in folders with tens of thousands of
-          files.
-        </p>
-        <ul class="features">
-          <li>
-            <a href="/docs/#4-the-window"><i aria-hidden="true">🗂️</i><b>Tabs &amp; windows</b><span>A tab per folder you work in, as many windows as you like. Drag files between them, or out to other apps (macOS, Linux).</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#folder-sizes"><i aria-hidden="true">📏</i><b>Live folder sizes</b><span>Every folder's size, scanned faster than ncdu and kept up to date as files change.</span></a>
-          </li>
-          <li>
-            <a href="/docs/#4-the-window"><i aria-hidden="true">🌳</i><b>Folder tree</b><span>Expand a side to the whole window with a resizable tree on its edge.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#preview"><i aria-hidden="true">👀</i><b>One viewer</b><span>Space or a double-click opens the file in the same window; ‹ › goes to the next one.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#search"><i aria-hidden="true">🔎</i><b>Search below any folder</b><span>Words, wildcards and <code>ext:pdf</code>; results stream in, ~5× faster than <code>find</code>.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/"><i aria-hidden="true">✏️</i><b>Rename, move, undo</b><span>F2, drag onto a folder, duplicate; ⌘Z undoes the last one. Nothing is overwritten.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">🗜️</i><b>Zip &amp; unzip</b><span>Compress to .zip or .tar.gz, extract zip, rar, 7z and tar, .tar.xz and .tar.zst too.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#grid-and-gallery-views"><i aria-hidden="true">🖼️</i><b>Grid &amp; favorites</b><span>Thumbnails of photos and videos, icons in color by type; star the folders you use most.</span></a>
-          </li>
-          <li>
-            <a href="/docs/shortcuts/"><i aria-hidden="true">⌨️</i><b>Keyboard first</b><span>⌘K for everything, ⌃Tab between tabs, Space to preview, F2 to rename.</span></a>
-          </li>
-        </ul>
-      </section>
-
-      <section class="block" id="files" aria-labelledby="files-title">
-        <p class="kicker">Your files</p>
-        <h2 id="files-title">Open it, fix it, move on</h2>
-        <p class="sub">
-          Most of the time you only want to look, or change one thing. NoExplorer does both, for files on this computer and
-          on your servers. Prefer another app? Choose it for any file type.
-        </p>
-        <ul class="features">
-          <li>
-            <a href="/docs/tools/#preview"><i aria-hidden="true">🏞️</i><b>Pictures</b><span>JPEG, PNG, WebP, AVIF, TIFF, RAW previews, and HEIC with your system's decoder.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#edit-pictures"><i aria-hidden="true">✂️</i><b>Edit pictures</b><span>Crop, turn, straighten, resize, light and color. Saved as a new picture unless you say otherwise.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#pdfs"><i aria-hidden="true">📕</i><b>PDFs</b><span>Pages and outline on the side, find with a count, select, copy and print.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#books-epub"><i aria-hidden="true">📖</i><b>Books</b><span>EPUB books by chapter, scrolling or turning pages, back where you stopped reading.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#edit-text-and-markdown"><i aria-hidden="true">📝</i><b>Text &amp; Markdown</b><span>Edit with undo, find and replace; a Markdown page beside its source, code in color.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#zip-and-unzip"><i aria-hidden="true">📦</i><b>Archives</b><span>Look inside .zip, .7z, .rar and .tar, with a password too, then extract here.</span></a>
-          </li>
-          <li>
-            <a href="/docs/office/"><i aria-hidden="true">📊</i><b>Office files</b><span>Read Word, Excel and PowerPoint with filters, find and slide shows, and fix a cell or a line of text.</span></a>
-          </li>
-        </ul>
-      </section>
-
-      <section class="speed" aria-labelledby="speed-title">
-        <h2 id="speed-title">Fast where it counts</h2>
-        <div class="bench-grid">
-          <figure class="bench">
-            <h3><span aria-hidden="true">📊</span> Folder sizes, faster than ncdu</h3>
-            <figcaption>Sizing a folder of 224,000 files (warm cache, Apple Silicon)</figcaption>
-            <div class="brow us"><span>NoExplorer</span><i style="--w: 8.6%"></i><b>0.55 s</b></div>
-            <div class="brow"><span>ncdu&nbsp;-t&nbsp;8</span><i style="--w: 11.4%"></i><b>0.73 s</b></div>
-            <div class="brow"><span>du&nbsp;-sk</span><i style="--w: 56%"></i><b>3.6 s</b></div>
-            <div class="brow"><span>ncdu</span><i style="--w: 100%"></i><b>6.4 s</b></div>
-            <p class="bnote">Then kept up to date as files change. Going back to a folder: 0.13 s.</p>
-          </figure>
-          <figure class="bench">
-            <h3><span aria-hidden="true">☁️</span> Nextcloud folders open ~9× quicker</h3>
-            <figcaption>Listing one folder on the same Nextcloud server</figcaption>
-            <div class="brow us"><span>NoExplorer</span><i style="--w: 11.3%"></i><b>13 ms</b></div>
-            <div class="brow"><span>plain&nbsp;WebDAV</span><i style="--w: 100%"></i><b>115 ms</b></div>
-            <p class="bnote">NoExplorer keeps its session, so the server doesn't re-check your app password on every request.</p>
-          </figure>
-          <figure class="bench">
-            <h3><span aria-hidden="true">🖼️</span> Photo thumbnails: 48 s → 3 ms</h3>
-            <figcaption>Time until a picture's thumbnail shows in the grid (home server: S3, WebDAV, Nextcloud)</figcaption>
-            <div class="brow us"><span>now,&nbsp;median</span><i style="--w: 0%"></i><b>3 ms</b></div>
-            <div class="brow us"><span>now,&nbsp;p90</span><i style="--w: 0.4%"></i><b>0.55 s</b></div>
-            <div class="brow"><span>0.5.7,&nbsp;median</span><i style="--w: 39%"></i><b>48 s</b></div>
-            <div class="brow"><span>0.5.7,&nbsp;p90</span><i style="--w: 100%"></i><b>124 s</b></div>
-            <p class="bnote">Each thumbnail is made once and kept on disk; the ones on screen go first. Peak memory: 1.46 GB → under 0.6 GB.</p>
-          </figure>
-          <figure class="bench">
-            <h3><span aria-hidden="true">↩️</span> Back in a folder in 5 ms</h3>
-            <figcaption>Time until a remote folder's list shows (median, same folders, same servers)</figcaption>
-            <div class="brow us"><span>been&nbsp;there</span><i style="--w: 3.9%"></i><b>5 ms</b></div>
-            <div class="brow"><span>S3</span><i style="--w: 32%"></i><b>41 ms</b></div>
-            <div class="brow"><span>WebDAV</span><i style="--w: 60%"></i><b>77 ms</b></div>
-            <div class="brow"><span>Nextcloud</span><i style="--w: 100%"></i><b>128 ms</b></div>
-            <p class="bnote">The list you saw last time shows at once; NoExplorer checks the server right after and updates it in place.</p>
-          </figure>
-        </div>
-      </section>
-
-      <section class="block steady" aria-labelledby="steady-title">
-        <h2 id="steady-title">Steady by design</h2>
-        <ul class="points">
-          <li><b>Never loses a file.</b> Downloads never overwrite, partial files never look complete, deleting moves to the Trash, and saving over a file keeps the old one.</li>
-          <li><b>Smooth in huge folders.</b> Lists draw only the rows on screen, and scans run at low priority so the rest of your computer stays quick.</li>
-          <li><b>Quiet in the background.</b> Hidden in the menu bar or tray, nothing ticks: almost no energy while transfers and sync wait.</li>
-          <li><b>Picks up where it stopped.</b> Failed files retry, and transfers cut short by a crash or a restart continue at the next launch.</li>
-          <li><b>Signed updates.</b> macOS builds are signed and notarized; every update is checked against NoExplorer's own key.</li>
-          <li><b>Private.</b> Keys stay in your system keychain; no account, no telemetry.</li>
-        </ul>
-      </section>
-
-      <section class="block split2" id="cloud" aria-labelledby="cloud-title">
-        <div>
-          <p class="kicker">Your storage</p>
-          <h2 id="cloud-title">Your cloud, in the same window</h2>
-          <p>
-            Open any storage on the right and work with it like a local folder: browse, open files where they are, drag
-            to upload or download, copy between up to three accounts. Big files go up in parallel parts and resume after a
-            restart.
-          </p>
-          <a class="go" href="/docs/accounts/">Connect your storage →</a>
-        </div>
-        <ul class="works" aria-label="Works with">
-          <li><span aria-hidden="true">🪣</span>Amazon S3</li>
-          <li><span aria-hidden="true">🗄️</span>Self-hosted S3</li>
-          <li><span aria-hidden="true">🟠</span>Cloudflare R2</li>
-          <li><span aria-hidden="true">🔥</span>Backblaze B2</li>
-          <li><span aria-hidden="true">🟢</span>Wasabi</li>
-          <li><span aria-hidden="true">☁️</span>Nextcloud &amp; ownCloud</li>
-          <li><span aria-hidden="true">🌐</span>WebDAV &amp; NAS</li>
-          <li><span aria-hidden="true">📁</span>OneDrive</li>
-          <li><span aria-hidden="true">🔷</span>Google Cloud Storage</li>
-          <li><span aria-hidden="true">🟦</span>Azure Blob</li>
-          <li><span aria-hidden="true">🔑</span>SFTP</li>
-          <li><span aria-hidden="true">🌊</span>DigitalOcean · Oracle</li>
-        </ul>
-      </section>
-
-      <section class="block split2" id="sync" aria-labelledby="sync-title">
-        <div>
-          <p class="kicker">Sync <small class="beta">beta</small></p>
-          <h2 id="sync-title">Folders that stay the same, here and on the server</h2>
-          <p>
-            Pair a folder on this computer with one on your server, both ways or one way, when files change or on a
-            schedule. It runs in NoExplorer, straight to your own storage: no third-party cloud in between.
-          </p>
-          <a class="go" href="/docs/sync/">How sync works →</a>
-        </div>
-        <ul class="checks">
-          <li>The newest edit wins; identical copies aren't conflicts</li>
-          <li>Whatever a sync replaces or deletes is kept 30 days</li>
-          <li>Big folders can live only on the server (☁)</li>
-          <li>Mass deletions wait for you</li>
-          <li>Renames and moves happen on the server, not re-uploaded</li>
-        </ul>
-      </section>
-
-      <section class="more" aria-labelledby="more-title">
-        <h2 id="more-title">And the rest</h2>
-        <ul class="features">
-          <li>
-            <a href="/docs/tools/#compare-folders"><i aria-hidden="true">✅</i><b>Compare &amp; verify</b><span>See what's missing after a backup, checked by checksum.</span></a>
-          </li>
-          <li>
-            <a href="/docs/tools/#speed-test"><i aria-hidden="true">⏱️</i><b>Speed test</b><span>Real upload and download speeds between this computer and your storage.</span></a>
-          </li>
-          <li>
-            <a href="/docs/experimental/"><i aria-hidden="true">🧪</i><b>Try what's next</b><span>iPhone and iPad by cable, bucket access policies, self-signed HTTPS.</span></a>
-          </li>
-        </ul>
-      </section>
-
-      <section class="faq" aria-labelledby="faq-title">
-        <h2 id="faq-title">Questions</h2>
+  <section class="block" id="files" aria-labelledby="files-title">
+    <h2 id="files-title">Double-click. It's open.</h2>
+    <p class="sub">No other app, no upload, even when the file is on a server.</p>
+    <div class="show">
+      <div class="show-tabs" role="tablist" aria-label="File types">
         {
-          faq.map(([q, a]) => (
-            <details>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
+          kinds.map(([id, name, letters, color], i) => (
+            <button type="button" role="tab" id={`t-${id}`} aria-controls={`s-${id}`} aria-selected={i ? "false" : "true"} tabindex={i ? -1 : 0}>
+              <i style={`--c:${color}`} aria-hidden="true">{letters}</i>
+              {name}
+            </button>
           ))
         }
-      </section>
+      </div>
+      <div class="show-track" tabindex="0" role="group" aria-label="Screenshots, one for each file type">
+        {
+          kinds.map(([id, name, , , caption, alt]) => (
+            <figure id={`s-${id}`} role="tabpanel" aria-labelledby={`t-${id}`}>
+              <div class="win">
+                <Shot id={id} alt={alt} />
+              </div>
+              <figcaption>
+                <b>{name}.</b> {caption}
+              </figcaption>
+            </figure>
+          ))
+        }
+      </div>
+    </div>
+    <p class="after"><a class="go" href="/file-viewer/">Every file type it opens</a></p>
+  </section>
 
-      <section class="final">
-        <h2>Try it on your own folders</h2>
-        <a class="btn primary" href="https://github.com/vnappmob/noexplorer/releases/latest">Download NoExplorer</a>
-      </section>
-    </main>
+  <section class="block" id="explorer" aria-labelledby="explorer-title">
+    <h2 id="explorer-title">A proper file explorer first</h2>
+    <div class="bento">
+      <figure class="b1">
+        <div class="crop"><Shot id="gallery" sizes="(max-width: 860px) 96vw, 760px" alt="A folder of landscape photos in NoExplorer's gallery view, with a folder tree, one big photo and a strip of the others" /></div>
+        <figcaption><h3>Gallery, grid or list</h3><p>Swipe through a folder of photos without opening one.</p></figcaption>
+      </figure>
+      <figure class="b2">
+        <div class="crop left"><Shot id="main" sizes="(max-width: 860px) 180vw, 760px" alt="Folder sizes next to every folder in NoExplorer's list" /></div>
+        <figcaption><h3>Folder sizes, always there</h3><p>Next to every folder, kept up to date.</p></figcaption>
+      </figure>
+      <figure class="b3">
+        <div class="crop mid"><Shot id="palette" sizes="(max-width: 860px) 180vw, 760px" alt="The command palette finding photos on this computer and on a server" /></div>
+        <figcaption><h3>One key finds it</h3><p><kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd>: files, folders, servers, commands.</p></figcaption>
+      </figure>
+      <figure class="b4">
+        <div class="crop mid"><Shot id="transfers" sizes="(max-width: 860px) 180vw, 760px" alt="The transfers panel with an upload, a download and a finished copy" /></div>
+        <figcaption><h3>Copies you can follow</h3><p>Pause them, or quit: they pick up where they stopped.</p></figcaption>
+      </figure>
+    </div>
+  </section>
 
-    <footer>
-      <p class="links">
-        <a href="/docs/">Docs</a><a href="https://github.com/vnappmob/noexplorer">GitHub</a><a
-          href="https://github.com/vnappmob/noexplorer/releases">Releases</a><a
-          href="https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md">Changelog</a><a
-          href="/docs/privacy/">Privacy</a><a href="/docs/code-signing/">Code signing</a><a
-          href="/docs/trademarks/">Trademarks</a>
-      </p>
-      <p class="muted">MIT License · Made by Kris Luu at <a href="https://github.com/vnappmob">VNAppMob</a></p>
-      <p class="muted tm">
-        Finder, macOS, iPhone and iPad are trademarks of Apple Inc. Windows, File Explorer, OneDrive, Azure, Word, Excel and PowerPoint are
-        trademarks of Microsoft. Other names belong to their owners. NoExplorer isn't affiliated with or endorsed by
-        any of them. <a href="/docs/trademarks/">Trademarks</a>
-      </p>
-    </footer>
-  </body>
-</html>
+  <section class="fast" aria-labelledby="fast-title">
+    <div class="fast-in">
+      <h2 id="fast-title">Your server feels like your own disk</h2>
+      <div class="fast-top">
+        <div class="fast-big">
+          <p class="huge">1.1<span>s</span></p>
+          <p class="what">to start a 451 MB 4K video, straight from the server</p>
+          <p class="then"><b>0 stalls</b> in the whole two minutes. Nothing to download first.</p>
+          <p class="line">Measured on a 100 Mbps line with a 30 ms delay.</p>
+        </div>
+        <div class="win"><Shot id="video" sizes="(max-width: 860px) 96vw, 640px" alt="A video playing in NoExplorer's viewer" /></div>
+      </div>
+      <table class="race">
+        <thead><tr><td></td><th scope="col">On a server</th><th scope="col">On this Mac</th></tr></thead>
+        <tbody>
+          {
+            race.map(([what, how, there, here, a, b]) => (
+              <tr>
+                <th scope="row">{what}<small>{how}</small></th>
+                <td class="there"><b>{there}</b><i style={`--w:${a}%`} aria-hidden="true" /></td>
+                <td><b>{here}</b><i style={`--w:${b}%`} aria-hidden="true" /></td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+      <ul class="why">
+        <li><b>Videos read ahead.</b> Up to six requests at once keep the next 112 MB ready.</li>
+        <li><b>Photos wait for you.</b> The next one loads while you look at this one.</li>
+        <li><b>Folders are remembered.</b> They show at once, then update if something changed.</li>
+      </ul>
+      <dl class="also">
+        <div><dt>to size a local folder of 224,000 files</dt><dd>0.55 s</dd><dd class="vs">ncdu 0.73 s, du 3.6 s</dd></div>
+        <div><dt>to list a Nextcloud folder</dt><dd>13 ms</dd><dd class="vs">115 ms when every request signs in again</dd></div>
+      </dl>
+      <details class="how">
+        <summary>How we measured</summary>
+        <p>All on one Apple Silicon Mac. Video and photos: the app's own code and macOS's web view, on a simulated line of 100 Mbps with a 30 ms delay. The video averages 30 Mbps, timed from the player opening to the first moving frame, median of five; on the Mac, median of three. Photos are 24 megapixels and about 3.2 MB, shown one after another with 0.6 s on each, median of 27. The first one, with nothing loaded ahead, took 0.40 s from the server and 0.12 s from the Mac.</p>
+        <p>Folders and thumbnails: medians from 18 days of daily use with self-hosted S3, AWS, WebDAV and Nextcloud, 1,091 folders opened again and 13,495 thumbnails. A server folder opened for the first time took 106 ms. A slower line or a busier server takes longer.</p>
+        <p>Folder sizes with a warm cache, ncdu with 8 threads. Nextcloud on a home server.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="block" id="cloud" aria-labelledby="cloud-title">
+    <h2 id="cloud-title">Your cloud, in the same window</h2>
+    <p class="sub">Drag to upload, drag back to download, or copy from one cloud to another.</p>
+    <div class="win"><Shot id="split" alt="NoExplorer with this computer on the left and three accounts on the right: Nextcloud, a self-hosted S3 server and Amazon S3" /></div>
+    <ul class="works" aria-label="Works with">
+      {clouds.map(([n, href]) => <li><a href={href}>{n}</a></li>)}
+    </ul>
+  </section>
+
+  <section class="block side" id="sync" aria-labelledby="sync-title">
+    <div>
+      <h2 id="sync-title">Folders that stay the same <small class="beta">beta</small></h2>
+      <p>Pair a folder here with one on your own server. The newest edit wins, and anything replaced or deleted is kept for 30 days.</p>
+      <a class="go" href="/docs/sync/">How sync works</a>
+    </div>
+    <div class="crop"><Shot id="sync" sizes="(max-width: 860px) 150vw, 900px" alt="Four synced folder pairs in NoExplorer, all up to date" /></div>
+  </section>
+
+  <section class="safe" aria-label="Safe by design">
+    <div><h3>Your files are safe</h3><p>Deleting goes to the Trash. Saving keeps the old file. Downloads never overwrite.</p></div>
+    <div><h3>Your keys stay yours</h3><p>Kept in your system's keychain. No account, no tracking.</p></div>
+    <div><h3>Quiet when hidden</h3><p>Nothing ticks in the background but your transfers and sync.</p></div>
+  </section>
+
+  <Faq {faq} />
+
+  <section class="final">
+    <img src="/icon.svg" width="72" height="72" alt="" loading="lazy" />
+    <h2>Try it on your own folders</h2>
+    <a class="btn primary" href="/download/">Download NoExplorer</a>
+  </section>
+</Site>

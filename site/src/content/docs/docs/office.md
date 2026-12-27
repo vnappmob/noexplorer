@@ -1,7 +1,8 @@
 ---
-title: Office files
-description: Read and edit Word, Excel and PowerPoint files in NoExplorer, with no Office app and no upload.
+title: "Open and edit Word, Excel and PowerPoint files"
+description: "Read and edit .docx, .xlsx, .pptx and .csv files in NoExplorer on Mac, Windows and Linux, with no Office app and no upload."
 sidebar:
+  label: "Office files"
   order: 4.5
 ---
 

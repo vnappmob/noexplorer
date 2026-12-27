@@ -1,0 +1,46 @@
+---
+// Every installer. The links open the latest release; app.js points each at its own file and adds the size.
+import Site from "../layouts/Site.astro";
+import { crumbs, releases, site, software, version } from "../data/site";
+
+const title = "Download NoExplorer for Mac, Windows and Linux (free)";
+const description = `Download NoExplorer ${version}, the free, open-source file explorer: .dmg for Mac, .exe or .msi for Windows, .deb, .rpm or AppImage for Linux.`;
+const url = `${site}download/`;
+const files: [os: string, name: string, needs: string, list: [kind: string, label: string, small: string][], after: string, href?: string, hrefText?: string][] = [
+  ["mac", "Mac", "macOS 11 or later", [["dmg", "Download .dmg", "Apple silicon and Intel"]], "Signed and notarized by Apple. Open the file and drag NoExplorer to Applications.", "/finder-alternative/", "NoExplorer on a Mac"],
+  ["windows", "Windows", "Windows 10 or 11", [["exe", "Download setup .exe", "For most people"], ["msi", ".msi", "For managed computers"]], "Not code-signed yet: if SmartScreen appears, choose More info, then Run anyway.", "/docs/code-signing/", "Why it asks"],
+  ["linux", "Linux", "64-bit Intel and AMD", [["deb", "Download .deb", "Ubuntu, Debian, Mint"], ["rpm", ".rpm", "Fedora, openSUSE"], ["AppImage", ".AppImage", "Anything else"]], "Take a package if you can: video and sound don't play in the AppImage.", "/docs/linux/", "How to install it"],
+];
+---
+
+<Site {title} {description} path="download/" ld={[software, crumbs(url, "Download")]}>
+  <section class="hero guide">
+    <h1>Download NoExplorer</h1>
+    <p class="lead">Free and open source. No account. Updates arrive inside the app.</p>
+  </section>
+  <section class="get3" aria-label="Installers">
+    {
+      files.map(([os, name, needs, list, after, href, t]) => (
+        <div data-os={os}>
+          <h2>{name}</h2>
+          <p class="needs">{needs}</p>
+          {list.map(([kind, label, small], i) => (
+            <a class:list={["btn", !i && "primary"]} href={releases} data-file={kind}>
+              <span>{label}</span>
+              <small>{small}</small>
+            </a>
+          ))}
+          <p>
+            {after} <a href={href}>{t}</a>
+          </p>
+        </div>
+      ))
+    }
+  </section>
+  <p class="note center row">
+    <span id="dl-ver">Version {version}</span>
+    <a href="https://github.com/vnappmob/noexplorer/blob/main/CHANGELOG.md">What's new</a>
+    <a href="https://github.com/vnappmob/noexplorer/releases">Older versions</a>
+    <a href="/docs/">Getting started</a>
+  </p>
+</Site>

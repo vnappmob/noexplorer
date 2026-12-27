@@ -1,7 +1,8 @@
 ---
-title: FAQ & troubleshooting
-description: Answers to common questions and problems.
+title: "FAQ and troubleshooting"
+description: "Answers to common NoExplorer questions: the Windows SmartScreen warning, HEIC photos, file counts after a backup, failed connection tests and where passwords are kept."
 sidebar:
+  label: "FAQ & troubleshooting"
   order: 8
 ---
 

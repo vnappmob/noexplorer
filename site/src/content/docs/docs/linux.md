@@ -1,7 +1,8 @@
 ---
-title: Linux
+title: "Install NoExplorer on Linux, and play HEVC video"
 description: Which NoExplorer file to download for Ubuntu, Debian, Fedora, openSUSE or Arch, and how to add the decoders that play HEVC video and open HEIC pictures.
 sidebar:
+  label: "Linux"
   order: 1.5
 ---
 

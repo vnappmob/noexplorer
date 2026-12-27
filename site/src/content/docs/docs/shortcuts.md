@@ -1,7 +1,8 @@
 ---
-title: Keyboard shortcuts
-description: Every keyboard shortcut in one table.
+title: "Keyboard shortcuts for Mac, Windows and Linux"
+description: "Every NoExplorer keyboard shortcut in one table: panes, tabs, files, the viewer, Office documents and transfers."
 sidebar:
+  label: "Keyboard shortcuts"
   order: 7
 ---
 

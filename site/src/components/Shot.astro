@@ -1,0 +1,28 @@
+---
+// One screenshot of the app: AVIF in three widths (WebP for old browsers), light and dark by the system.
+// Files: public/shots/<id>[-dark]-<800|1400|2200>.avif and <id>[-dark].webp, 1200 × 750 at 2×.
+interface Props {
+  id: string;
+  alt: string;
+  sizes?: string;
+  eager?: boolean;
+}
+const { id, alt, sizes = "(max-width: 1180px) 96vw, 1140px", eager = false } = Astro.props;
+const set = (n: string) => [800, 1400, 2200].map((w) => `/shots/${n}-${w}.avif ${w}w`).join(", ");
+const dark = "(prefers-color-scheme: dark)";
+---
+
+<picture>
+  <source media={dark} type="image/avif" srcset={set(`${id}-dark`)} sizes={sizes} />
+  <source media={dark} type="image/webp" srcset={`/shots/${id}-dark.webp`} />
+  <source type="image/avif" srcset={set(id)} sizes={sizes} />
+  <img
+    src={`/shots/${id}.webp`}
+    alt={alt}
+    width="1400"
+    height="875"
+    loading={eager ? "eager" : "lazy"}
+    decoding="async"
+    fetchpriority={eager ? "high" : "auto"}
+  />
+</picture>

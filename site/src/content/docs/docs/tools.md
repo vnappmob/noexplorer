@@ -1,7 +1,8 @@
 ---
-title: Compare, sizes & more
-description: Search, Compare folders with checksums, folder sizes, zip and unzip, speed test, grid view, favorites, the viewer, editing pictures and text, PDFs, EPUB books, printing, share links and the command palette.
+title: "Folder sizes, search, preview, zip and compare"
+description: "How NoExplorer's tools work: folder sizes, search, previews, photo and text editing, PDF, EPUB books, zip, share links, comparing folders by checksum, speed test."
 sidebar:
+  label: "Tools and preview"
   order: 4
 ---
 

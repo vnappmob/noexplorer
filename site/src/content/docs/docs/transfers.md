@@ -1,7 +1,8 @@
 ---
-title: Moving files
-description: Upload, download, copy between accounts, and follow progress.
+title: "Upload, download and copy between clouds"
+description: "Drag files between your computer and S3, Nextcloud, OneDrive or SFTP, copy from one cloud to another, and pause or resume big transfers."
 sidebar:
+  label: "Moving files"
   order: 3
 ---
 

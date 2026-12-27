@@ -1,0 +1,71 @@
+---
+// One page per guide (src/data/guides.ts).
+import Download from "../components/Download.astro";
+import Faq from "../components/Faq.astro";
+import Shot from "../components/Shot.astro";
+import { guides, type Guide } from "../data/guides";
+import { crumbs, faqLd, site, software } from "../data/site";
+import Site from "../layouts/Site.astro";
+
+export const getStaticPaths = () => guides.map((g) => ({ params: { guide: g.slug }, props: g }));
+const g = Astro.props as Guide;
+const url = `${site}${g.slug}/`;
+const ld = [
+  { "@type": "WebPage", "@id": url, url, name: g.title, description: g.description, about: { "@id": `${site}#app` } },
+  software,
+  crumbs(url, g.h1),
+  faqLd(url, g.faq),
+];
+---
+
+<Site title={g.title} description={g.description} path={`${g.slug}/`} {ld}>
+  <section class="hero guide">
+    <h1>{g.h1}</h1>
+    <p class="lead">{g.lead}</p>
+    <Download />
+    <div class="win"><Shot id={g.shot[0]} alt={g.shot[1]} eager /></div>
+  </section>
+
+  <section class="points" aria-label="What you get">
+    {g.points.map(([h, t]) => <div><h2>{h}</h2><p>{t}</p></div>)}
+  </section>
+
+  {
+    g.table && (
+      <section class="block">
+        <h2>{g.table.h2}</h2>
+        <div class="table" tabindex="0" role="region" aria-label={g.table.h2}>
+          <table>
+            <thead><tr>{g.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+            <tbody>
+              {g.table.rows.map((r) => (
+                <tr>{r.map((c, i) => (i ? <td>{/^(sudo|chmod) /.test(c) ? <code>{c}</code> : c}</td> : <th scope="row">{c}</th>))}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {g.table.note && <p class="note">{g.table.note}</p>}
+      </section>
+    )
+  }
+
+  {
+    g.second && (
+      <section class="block side">
+        <div>
+          <h2>{g.second.h2}</h2>
+          {g.second.text && <p>{g.second.text}</p>}
+          {g.second.steps && <ol>{g.second.steps.map((s) => <li>{s}</li>)}</ol>}
+        </div>
+        <div class="win"><Shot id={g.second.shot[0]} alt={g.second.shot[1]} sizes="(max-width: 860px) 96vw, 700px" /></div>
+      </section>
+    )
+  }
+
+  <Faq faq={g.faq} />
+
+  <nav class="next" aria-label="Read next">
+    <h2>Read next</h2>
+    {g.more.map(([t, href]) => <a href={href}>{t}</a>)}
+  </nav>
+</Site>

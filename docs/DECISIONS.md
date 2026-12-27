@@ -2487,6 +2487,14 @@ needs, it can still stop once. With a made-up 40 Mbps, 60 s, 294 MB file after t
 connection. Up to 160 MB of memory while a big video is open, and closing one early can
 waste up to 112 MB of download, which some S3 providers bill.
 
+**Update 2026-12-27, for the website.** Measured again on an Apple Silicon Mac, a simulated line of 100 Mbps with 30 ms
+delay, `ahead.rs`, `stream.rs` and `pace.ts` in a macOS web view: a made-up 4K file of 451 MB and 120 s starts after 1.05 to
+1.09 s (5 runs, median 1.06) and plays through with no stall, 458 MB fetched; the same file with no line in between, 0.31 s.
+Photos of 24 megapixels (3.2 MB) in the real preview, 0.6 s on each, from the key to the decoded picture: the next one takes
+84 ms from S3 on that line and 83 ms from the disk (median of 27 each), the first one 401 and 120 ms. From the maintainer's
+`perf.jsonl`, 8 to 25 December: a server folder opened again 6 ms (1,091 times), for the first time 106 (213), a local folder
+21 (1,808); a remote thumbnail 1 ms (13,495), 69 at the 90th percentile.
+
 <a id="adr-091"></a>
 
 ## ADR-091: A .csv is edited as text in a table, not as a small workbook

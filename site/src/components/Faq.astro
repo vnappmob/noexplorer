@@ -1,0 +1,18 @@
+---
+import type { QA } from "../data/site";
+interface Props {
+  faq: QA[];
+}
+---
+
+<section class="faq" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">Questions</h2>
+  {
+    Astro.props.faq.map(([q, a]) => (
+      <details>
+        <summary>{q}</summary>
+        <p>{a}</p>
+      </details>
+    ))
+  }
+</section>

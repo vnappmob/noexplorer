@@ -52,6 +52,19 @@ builds `site/dist`; `npm run site` builds it and serves it exactly as Cloudflare
 404 page) with `wrangler dev` on http://localhost:8787 (`.claude/launch.json` uses port 8765). For
 live editing: `npm run dev --prefix site`.
 
+### Website pages and screenshots
+
+- `site/src/pages/index.astro` is the home page, `download.astro` the installers, `[guide].astro` one page per entry of
+  `src/data/guides.ts` (what people search for: Finder alternative, S3 browser…). A new entry gets its page, sitemap
+  row and footer link by itself. `src/layouts/Site.astro` holds the head, nav and footer; `src/data/site.ts` the
+  structured data (the version comes from the root `package.json`).
+- Each title is at most about 65 characters and unique, each page has one `h1`, and claims must be true of the released
+  version. Docs pages have a title people search for and a short `sidebar.label`.
+- Screenshots: `site/public/shots/<id>[-dark]-<800|1400|2200>.avif` and `<id>[-dark].webp`, shown by
+  `src/components/Shot.astro`. They're the real `dist` frontend in headless Chrome at 1200 × 750, 2×, light and dark,
+  with a mocked Tauri backend, Office files answered by the Rust code, and sample files made for it (never real ones).
+  `windows` and `linux` are the same with that system's user agent. `og.png` (1200 × 630) is the title over `gallery`.
+
 ## Checks (the same as CI)
 
 ```bash

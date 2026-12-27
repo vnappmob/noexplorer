@@ -1,6 +1,6 @@
 ---
-title: Experimental features
-description: Features you can try in Settings → Experimental. They're off until you turn them on.
+title: "Experimental features"
+description: "Features you can try early in NoExplorer: iPhone and iPad by cable, bucket access policies, self-signed HTTPS and folder sync. Off until you turn them on."
 sidebar:
   order: 6
 ---
